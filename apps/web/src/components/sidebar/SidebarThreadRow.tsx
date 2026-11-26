@@ -1995,12 +1995,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               label={label}
               unreadCompletion={tideDone}
               text={
-                // Pinned rows without an outcome follow Thread row details.
-                tideText ??
-                (isCardRow && !props.needsYou
-                  ? (messagePreview ??
-                    (showsBranch && metaBranch === null ? (checkoutThread.branch ?? null) : null))
-                  : null)
+                // History rows stay to their title; pinned rows without an outcome follow Thread row details.
+                variantAction === "unsettle"
+                  ? null
+                  : (tideText ??
+                    (isCardRow && !props.needsYou
+                      ? (messagePreview ??
+                        (showsBranch && metaBranch === null
+                          ? (checkoutThread.branch ?? null)
+                          : null))
+                      : null))
               }
               maxLines={props.needsYou ? 3 : 2}
               meta={tideRowMeta({
