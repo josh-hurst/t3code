@@ -57,6 +57,7 @@ function fixture(
       disabled?: boolean;
       project_id?: string;
       id_token?: { chatgpt_account_id: string; plan_type?: string; chatgpt_plan_type?: string };
+      cooldowns?: Array<{ reason: string; scope: string; model_key?: string; retry_at: string }>;
     }>;
     upstream?: (request: RequestBody) => { status: number; body: unknown };
     cooldownStatus?: number;
@@ -703,6 +704,71 @@ describe("CLIProxyAPI built-in management API", () => {
           .filter((request) => request.path.endsWith("/reset-quota"))
           .map((request) => request.body?.auth_index),
       ).toEqual(["b", "b"]);
+    }),
+  );
+
+  it.effect("clears a hub quota cooldown only once the reading shows the limit has room", () =>
+    Effect.gen(function* () {
+      const quota = {
+        reason: "credential_quota",
+        scope: "credential",
+        retry_at: "2099-01-01T00:00:00Z",
+      };
+      const test = fixture({
+        accounts: [
+          { ...accounts[0]!, cooldowns: [quota] },
+          { ...accounts[1]!, cooldowns: [quota] },
+          {
+            ...accounts[0]!,
+            id: "third.json",
+            auth_index: "c",
+            cooldowns: [{ ...quota, reason: "unauthorized" }],
+          },
+          {
+            ...accounts[0]!,
+            id: "fourth.json",
+            auth_index: "d",
+            cooldowns: [{ ...quota, retry_at: "1970-01-01T00:00:00Z" }],
+          },
+          ...["claude-fable-5-2", "claude-opus-5-5"].map((model, index) => ({
+            ...accounts[0]!,
+            id: `claude-${index}.json`,
+            auth_index: `claude-${index}`,
+            provider: "claude",
+            cooldowns: [{ ...quota, reason: "quota", scope: "model", model_key: model }],
+          })),
+        ],
+        upstream: (request) => ({
+          status: 200,
+          body: request.url?.includes("anthropic.com")
+            ? {
+                seven_day: { utilization: 40, resets_at: "2099-01-01T00:00:00Z" },
+                limits: [
+                  {
+                    kind: "weekly_scoped",
+                    percent: 100,
+                    resets_at: "2099-01-01T00:00:00Z",
+                    scope: { model: { display_name: "Fable" } },
+                  },
+                ],
+              }
+            : {
+                rate_limit: {
+                  secondary_window: {
+                    used_percent: request.auth_index === "b" ? 100 : 40,
+                    reset_at: 4070908800,
+                    limit_window_seconds: 604800,
+                  },
+                },
+              },
+        }),
+      });
+      yield* (yield* test.api).readAccounts(config);
+      expect(
+        test.requests
+          .filter((request) => request.path.endsWith("/reset-quota"))
+          .map((request) => request.body?.auth_index),
+      ).toEqual(["a", "claude-1"]);
     }),
   );
 

@@ -22,7 +22,7 @@ import {
 } from "@t3tools/provider-grok/server";
 import { codexPlanLabel } from "../provider/CodexProvider.ts";
 import { codexRateLimitsToLimits } from "../provider/codexUsageLimits.ts";
-import { claudeUsageResponseToLimits } from "../provider/claudeUsageLimits.ts";
+import { claudeUsageResponseToLimits, windowLimitsModel } from "../provider/claudeUsageLimits.ts";
 import {
   antigravityAccountFingerprint,
   antigravitySummaryWindows,
@@ -52,6 +52,18 @@ const AuthFile = Schema.Struct({
       chatgpt_plan_type: Schema.optional(Schema.String),
       plan_type: Schema.optional(Schema.String),
     }),
+  ),
+  cooldowns: Schema.optional(
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          reason: Schema.optional(Schema.String),
+          scope: Schema.optional(Schema.String),
+          model_key: Schema.optional(Schema.String),
+          retry_at: Schema.optional(Schema.String),
+        }),
+      ),
+    ),
   ),
 });
 const AuthFiles = Schema.Struct({ files: Schema.Array(AuthFile) });
@@ -227,6 +239,34 @@ interface HubProvider {
     readonly call: HubCall;
     readonly checkedAt: string;
   }) => Effect.Effect<HubReading, UsageLimitSourceError | Schema.SchemaError, Digest.Digest>;
+}
+
+const QUOTA_COOLDOWN_REASONS = new Set(["quota", "credential_quota"]);
+
+/**
+ * The hub keeps a quota cooldown until the reset it saw, so a limit that resets early (plan
+ * upgrade, outside redemption, provider-wide reset) stays blocked. Lifted means every active
+ * block is a quota wait and the fresh reading shows room for what it covers.
+ */
+function quotaCooldownLifted(
+  account: AuthFile,
+  usageLimits: HubReading["usageLimits"],
+  now: number,
+): boolean {
+  const active = (account.cooldowns ?? []).filter(
+    (cooldown) => !(Date.parse(cooldown.retry_at ?? "") <= now),
+  );
+  if (active.length === 0 || usageLimits.unavailable || usageLimits.windows.length === 0) {
+    return false;
+  }
+  return active.every((cooldown) => {
+    if (!QUOTA_COOLDOWN_REASONS.has(cooldown.reason ?? "")) return false;
+    const model = cooldown.scope === "model" ? (cooldown.model_key ?? null) : undefined;
+    return !usageLimits.windows.some(
+      (window) =>
+        window.usedPercent >= 100 && (model === undefined || windowLimitsModel(window, model)),
+    );
+  });
 }
 
 const listedIdentity = (account: AuthFile) => ({
@@ -559,6 +599,17 @@ export const makeCliproxyApi = Effect.gen(function* () {
         ),
       ],
       { concurrency: 2 },
+    );
+    const now = DateTime.toEpochMillis(yield* DateTime.now);
+    yield* Effect.forEach(
+      readable.filter(({ account }, index) =>
+        quotaCooldownLifted(account, readings[index]!.usageLimits, now),
+      ),
+      ({ account }) =>
+        management(hub, "reset-quota", { auth_index: account.auth_index }).pipe(
+          Effect.ignoreCause({ log: true }),
+        ),
+      { concurrency: "unbounded", discard: true },
     );
     return readings.map((reading, index) => {
       const listed = models[index];
