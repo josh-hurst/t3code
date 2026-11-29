@@ -1202,14 +1202,37 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
     : null;
 }
 
+// An agent reads a notification that lands mid-run only when it gets to it, so the reply to the
+// earlier input can come after it. Without reply phases, every reply in that run may be an answer.
 function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<MessageId> {
   const ids = new Set<MessageId>();
+  const inputCountByRunId = new Map<RunId, number>();
+  const phasedRunIds = new Set<RunId>();
+  for (const entry of feed) {
+    if (startsResponse(entry)) {
+      const runId =
+        entry.type === "message"
+          ? entry.message.runId
+          : entry.type === "activity-group"
+            ? entry.runId
+            : null;
+      if (runId != null) inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
+      continue;
+    }
+    if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+    const item = entry.message.projectedItem?.item;
+    if (item?.type !== "assistant_message" || item.phase === undefined) continue;
+    if (entry.message.runId != null) phasedRunIds.add(entry.message.runId);
+    if (item.phase === "final_answer") ids.add(entry.message.id);
+  }
   for (const entry of feed) {
     if (
       entry.type === "message" &&
       entry.message.role === "assistant" &&
-      entry.message.projectedItem?.item.type === "assistant_message" &&
-      entry.message.projectedItem.item.phase === "final_answer"
+      !entry.message.streaming &&
+      entry.message.runId != null &&
+      !phasedRunIds.has(entry.message.runId) &&
+      (inputCountByRunId.get(entry.message.runId) ?? 0) > 1
     ) {
       ids.add(entry.message.id);
     }

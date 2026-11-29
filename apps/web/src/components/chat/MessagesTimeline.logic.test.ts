@@ -4497,6 +4497,78 @@ it.each([true, false])(
   },
 );
 
+it.each([
+  [undefined, true],
+  ["commentary", false],
+] as const)(
+  "keeps the answer that follows a mid-run notification visible, phase=%s",
+  (phase, kept) => {
+    const runId = RunId.make("run-1");
+    const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+    const work = (id: string, second: number, notification = false) => ({
+      kind: "work" as const,
+      id,
+      createdAt: time(second),
+      entry: {
+        id,
+        runId,
+        createdAt: time(second),
+        label: id,
+        tone: "info" as const,
+        ...(notification ? { itemType: "notification" as const } : {}),
+      },
+    });
+    const message = (
+      id: string,
+      role: "user" | "assistant",
+      second: number,
+      replyPhase?: "commentary" | "final_answer",
+    ) => ({
+      kind: "message" as const,
+      id,
+      createdAt: time(second),
+      message: {
+        id: MessageId.make(id),
+        role,
+        text: id,
+        runId,
+        createdAt: time(second),
+        updatedAt: time(second),
+        streaming: false,
+      },
+      ...(replyPhase === undefined
+        ? {}
+        : { projectedItem: { item: { type: "assistant_message", phase: replyPhase } } as never }),
+    });
+    for (const toolCallVisibility of ["showAll", "zen"] as const) {
+      const rows = deriveMessagesTimelineRows({
+        toolCallVisibility,
+        timelineEntries: [
+          message("question", "user", 0),
+          work("search", 1),
+          work("subagent-finished", 2, true),
+          message("answer", "assistant", 3, phase),
+          work("read-result", 4),
+          message(
+            "result-report",
+            "assistant",
+            5,
+            phase === undefined ? undefined : "final_answer",
+          ),
+        ],
+        latestRun: { runId, status: "completed", startedAt: time(0), completedAt: time(5) },
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+      });
+      const ids = rows.map((row) => row.id);
+      expect(ids.includes("answer")).toBe(kept);
+      expect(ids).toContain("result-report");
+      expect(ids).not.toContain("read-result");
+    }
+  },
+);
+
 it("keeps the working header in place across worktree setup handoff", () => {
   const snapshot: WorktreeSetupSnapshot = {
     threadId: ThreadId.make("thread-setup"),

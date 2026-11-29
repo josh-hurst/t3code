@@ -842,7 +842,38 @@ function retainedAssistantReplyEntryIds(
       replyEntryIds.add(entry.id);
     }
   }
+  for (const id of midRunNotificationReplyIds(timelineEntries)) replyEntryIds.add(id);
   return replyEntryIds;
+}
+
+// An agent reads a notification that lands mid-run only when it gets to it, so the reply to the
+// earlier input can come after it. Without reply phases, every reply in that run may be an answer.
+function midRunNotificationReplyIds(timelineEntries: ReadonlyArray<TimelineEntry>): string[] {
+  const inputCountByRunId = new Map<RunId, number>();
+  const phasedRunIds = new Set<RunId>();
+  for (const entry of timelineEntries) {
+    const runId = responseBoundaryRunId(entry);
+    if (runId === null) continue;
+    if (timelineEntryStartsResponse(entry)) {
+      inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
+    } else if (
+      entry.kind === "message" &&
+      entry.projectedItem?.item.type === "assistant_message" &&
+      entry.projectedItem.item.phase !== undefined
+    ) {
+      phasedRunIds.add(runId);
+    }
+  }
+  return timelineEntries.flatMap((entry) =>
+    entry.kind === "message" &&
+    entry.message.role === "assistant" &&
+    !entry.message.streaming &&
+    entry.message.runId != null &&
+    !phasedRunIds.has(entry.message.runId) &&
+    (inputCountByRunId.get(entry.message.runId) ?? 0) > 1
+      ? [entry.id]
+      : [],
+  );
 }
 
 function deriveSupersededAttemptFolds(
