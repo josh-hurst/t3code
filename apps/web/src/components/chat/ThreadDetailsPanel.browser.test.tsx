@@ -300,10 +300,26 @@ it("still shows Contents when the card is too short for full density", async () 
   await expect.element(card).toHaveAttribute("data-density", "full");
   await expect.element(page.getByRole("region", { name: "Contents" })).toBeVisible();
 
-  // The card measures its content, inside the scroll area's padding; one pixel short of it is too short.
-  const fullHeight = document.querySelector<HTMLElement>(".group\\/details-items")!.offsetHeight;
-  await screen.rerender(<Panel fixture={fixture} height={fullHeight - 1} />);
+  // The card excludes scrollable lists like Contents from density fitting; one pixel short of the rest is too short.
+  const detailsHeight = document.querySelector<HTMLElement>(".group\\/details-items")!.offsetHeight;
+  const contentsHeight = document.querySelector<HTMLElement>(
+    "[data-thread-contents-panel]",
+  )!.offsetHeight;
+  await screen.rerender(<Panel fixture={fixture} height={detailsHeight - contentsHeight - 1} />);
   await expect.element(card).toHaveAttribute("data-density", "compact");
   await expect.element(page.getByRole("region", { name: "Contents" })).toBeVisible();
   await expect.element(page.getByRole("link", { name: "Topic 3" })).toBeVisible();
+});
+
+it("keeps full density when many Contents topics make the card tall", async () => {
+  using fixture = setup({
+    workspaceRoot: SCRATCH_ROOT,
+    folder: `${SCRATCH_ROOT}/thread`,
+    pullRequests: [linkedPullRequest],
+    entries: topics(20),
+  });
+  await using _screen = await render(<Panel fixture={fixture} height={400} />);
+  const card = page.getByRole("region", { name: "Thread details" });
+  await expect.element(page.getByRole("region", { name: "Contents" })).toBeVisible();
+  await expect.element(card).toHaveAttribute("data-density", "full");
 });

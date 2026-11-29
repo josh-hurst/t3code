@@ -56,13 +56,14 @@ export function ThreadContentsSection(props: {
     <ThreadDetailsSection
       headingId="thread-details-contents-heading"
       title="Contents"
+      data-thread-contents-panel
       actions={
         <span className="text-2xs text-muted-foreground tabular-nums">
           {contentsCount(entries)}
         </span>
       }
     >
-      {/* Capped so a long thread's topics scroll here instead of pushing the card to a density that hides them. */}
+      {/* Capped so a long thread's topics scroll here instead of pushing later sections down. */}
       <ol className="flex max-h-[min(20rem,40dvh)] flex-col overflow-y-auto">
         {entries.map((entry) => {
           const owed = entryOwedLabel(entry.open);
