@@ -163,6 +163,18 @@ word or phrase you say to flag a correction, such as "scratch that". Cleanup
 applies the correction only where the context shows one and drops the cue, and
 the model hears the cue as a dictionary hint.
 
+## Read replies aloud
+
+Press the speaker button under a finished reply to hear it, and press it again to
+stop. Code blocks, links, and markdown are skipped. The voice is your device's own,
+preferring an enhanced voice in your language when one is installed.
+
+Turn on **Settings → Voice → Read a spoken summary** to hear a short summary
+written for listening instead of the reply word for word. The reply is sent to the
+environment's cleanup model, or its text generation model when no cleanup model
+is picked. If the summary fails, the full reply is read instead. The setting is
+kept per device.
+
 ## Test and troubleshoot
 
 In **Settings → Voice**, voice input uses the first connected microphone in the

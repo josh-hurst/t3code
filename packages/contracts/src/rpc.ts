@@ -172,7 +172,9 @@ import {
   VcsStatusSubscriptionInput,
   VcsRefreshStatusResult,
   VcsStatusStreamEvent,
+  TextGenerationError,
 } from "./git.ts";
+import { SpokenSummaryInput, SpokenSummaryResult } from "./speech.ts";
 import {
   ReviewBranchCommitsInput,
   ReviewBranchCommitsResult,
@@ -624,6 +626,7 @@ export const WS_METHODS = {
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
   serverPrepareTriage: "server.prepareTriage",
+  serverSpokenSummary: "server.spokenSummary",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
@@ -1155,6 +1158,12 @@ const WsServerPrepareTriageRpc = Rpc.make(WS_METHODS.serverPrepareTriage, {
   payload: ServerPrepareTriageInput,
   success: ServerPrepareTriageResult,
   error: Schema.Union([ServerPrepareTriageError, EnvironmentAuthorizationError]),
+});
+
+const WsServerSpokenSummaryRpc = Rpc.make(WS_METHODS.serverSpokenSummary, {
+  payload: SpokenSummaryInput,
+  success: SpokenSummaryResult,
+  error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
@@ -2600,6 +2609,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerCheckOtlpEndpointRpc,
   WsServerListTextGeneratorModelsRpc,
   WsServerPrepareTriageRpc,
+  WsServerSpokenSummaryRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,

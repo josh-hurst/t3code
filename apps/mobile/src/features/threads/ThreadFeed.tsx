@@ -1,4 +1,6 @@
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -309,6 +311,8 @@ import { useThreadSelection } from "../../state/use-thread-selection";
 import { useEnvironmentQuery } from "../../state/query";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { serverEnvironment } from "../../state/server";
+import { mobilePreferencesAtom } from "../../state/preferences";
+import { readAloud, readAloudSupported, useReadAloudState } from "../../native/readAloud";
 import { useModelMentions } from "../../state/model-mentions";
 import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
 import * as Option from "effect/Option";
@@ -459,6 +463,70 @@ function UserMessageCopyButton(props: {
     >
       {button}
     </Menu>
+  );
+}
+
+function AssistantReadAloudButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly messageId: string;
+  readonly text: string;
+  readonly iconColor: ColorValue;
+  readonly buttonSize: number;
+  readonly iconSize: number;
+}) {
+  const gt = useGT();
+  const state = useReadAloudState(props.messageId);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const summaryEnabled =
+    AsyncResult.isSuccess(preferences) && preferences.value.readAloudSummary === true;
+  const canSummarize = useAtomValue(
+    serverEnvironment.spokenSummary.permissionAtom(props.environmentId),
+  );
+  const spokenSummary = useAtomCommand(serverEnvironment.spokenSummary, { reportFailure: false });
+  const summarize = async (markdown: string) => {
+    const result = await spokenSummary({
+      environmentId: props.environmentId,
+      input: { text: markdown },
+    });
+    if (result._tag === "Success") return result.value.text;
+    // The full reply plays instead; the haptic says the summary did not come.
+    if (!isAtomCommandInterrupted(result))
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    return null;
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={state === "idle" ? gt("Read aloud") : gt("Stop reading")}
+      accessibilityState={{ selected: state !== "idle" }}
+      hitSlop={8}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        readAloud.toggle(
+          props.messageId,
+          props.text,
+          summaryEnabled && canSummarize ? summarize : undefined,
+        );
+      }}
+      className="h-7 w-7 items-center justify-center"
+      style={
+        Platform.OS === "android"
+          ? { width: props.buttonSize, height: props.buttonSize }
+          : undefined
+      }
+    >
+      {state === "preparing" ? (
+        <AppActivityIndicator size="small" />
+      ) : (
+        <SymbolView
+          name={state === "speaking" ? "stop.fill" : "speaker.wave.2"}
+          size={props.iconSize}
+          tintColor={props.iconColor}
+          type="monochrome"
+        />
+      )}
+    </Pressable>
   );
 }
 
@@ -2731,6 +2799,16 @@ function renderFeedEntry(
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
             />
+            {readAloudSupported && renderedText.trim().length > 0 ? (
+              <AssistantReadAloudButton
+                environmentId={props.environmentId}
+                messageId={message.id}
+                text={renderedText}
+                iconColor={iconSubtleColor}
+                buttonSize={props.replyActionSize.button}
+                iconSize={props.replyActionSize.icon}
+              />
+            ) : null}
             {message.projectedItem ? (
               <AssistantForkButton
                 environmentId={props.environmentId}

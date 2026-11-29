@@ -1485,6 +1485,10 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverRunStorageCleanup,
       concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
     }),
+    spokenSummary: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:spoken-summary",
+      tag: WS_METHODS.serverSpokenSummary,
+    }),
     prepareTriage: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:prepare-triage",
       tag: WS_METHODS.serverPrepareTriage,

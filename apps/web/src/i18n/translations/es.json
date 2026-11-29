@@ -4408,6 +4408,8 @@
   "c92a0bab54261695": "Responder a esta respuesta",
   "154bec57dbece73c": "Detener lectura",
   "0eceb5780908eb6c": "Leer en voz alta",
+  "b7a3705acf4c4e3d": "No se pudo resumir esta respuesta",
+  "97bd8bb103fe1b5f": "Se leerá la respuesta completa.",
   "405a3e88ee6e62b3": "No se pueden listar los cambios de este turno en este repositorio.",
   "f6958f38dc87c712": "Bifurcar desde esta respuesta",
   "7675bbb6efe56f65": "Chat lateral desde aquí",
@@ -11711,6 +11713,8 @@
   "c652ed4a9a70f77f": "Instrucciones de limpieza personalizadas",
   "1c2d9ac371d77eea": "Frase de corrección",
   "4f6141a8af8dc570": "La frase que dices para corregir un error, como «borra eso».",
+  "0daf4ef79402e592": "Leer un resumen hablado",
+  "a5e5e540c640cb4a": "En lugar de la respuesta palabra por palabra, escucha un resumen breve que un modelo escribe para escuchar.",
   "f7158c1af1da3afb": [
     "Usando tu archivo en ",
     {
@@ -11943,6 +11947,7 @@
   "727503f98847dbe2": "voz habla vad silero pausas ruido",
   "478fad1b0125bfec": "voz habla transcripción vacilación eh em limpieza",
   "2b342e0bfa614b2d": "voz transcripción pulir limpiar proveedor prompt posprocesamiento",
+  "180983236db85f25": "leer en voz alta texto a voz tts escuchar voz respuesta resumen",
   "27a24333bf51a1fe": "voz habla stt descargar whisper parakeet canary moonshine precisión velocidad benchmark idiomas",
   "5d6fa21b6ed066a0": "Hardware de transcripción y descarga del modelo",
   "f0b3e874fb5ae828": "voz habla stt avanzado gpu cpu aceleración memoria descargar inactivo",

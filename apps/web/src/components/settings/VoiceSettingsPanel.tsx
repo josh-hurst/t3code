@@ -1901,6 +1901,25 @@ export function VoiceSettingsPanel() {
           />
         ) : null}
       </SettingsSection>
+
+      <SettingsSection id="voice-read-aloud" title={gt("Read aloud")}>
+        <SettingsRow
+          {...setting("read-aloud-summary")}
+          title={gt("Read a spoken summary")}
+          description={gt(
+            "Instead of the reply word for word, hear a short summary a model writes for listening.",
+          )}
+          control={
+            <Switch
+              aria-label={gt("Read a spoken summary")}
+              checked={settings.readAloudSummary}
+              onCheckedChange={(checked) =>
+                void updateClientSettings({ readAloudSummary: checked })
+              }
+            />
+          }
+        />
+      </SettingsSection>
     </SettingsPageContainer>
   );
 }

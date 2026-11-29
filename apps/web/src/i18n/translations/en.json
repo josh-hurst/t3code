@@ -4410,6 +4410,8 @@
   "c92a0bab54261695": "Reply to this response",
   "154bec57dbece73c": "Stop reading",
   "0eceb5780908eb6c": "Read aloud",
+  "b7a3705acf4c4e3d": "Could not summarize this reply",
+  "97bd8bb103fe1b5f": "Reading the full reply instead.",
   "405a3e88ee6e62b3": "This turn's changes in this repository cannot be listed.",
   "f6958f38dc87c712": "Fork from this response",
   "7675bbb6efe56f65": "Side chat from here",
@@ -11726,6 +11728,8 @@
   "c652ed4a9a70f77f": "Custom cleanup instructions",
   "1c2d9ac371d77eea": "Correction cue",
   "4f6141a8af8dc570": "The phrase you say to fix a mistake, like “scratch that”.",
+  "0daf4ef79402e592": "Read a spoken summary",
+  "a5e5e540c640cb4a": "Instead of the reply word for word, hear a short summary a model writes for listening.",
   "f7158c1af1da3afb": [
     "Using your file at ",
     {
@@ -11958,6 +11962,7 @@
   "727503f98847dbe2": "voice speech vad silero pauses noise",
   "478fad1b0125bfec": "voice speech transcription hesitation um uh cleanup",
   "2b342e0bfa614b2d": "speech transcription polish clean provider prompt post-processing",
+  "180983236db85f25": "read aloud text to speech tts listen voice reply summary",
   "27a24333bf51a1fe": "speech voice stt download whisper parakeet canary moonshine accuracy speed benchmark languages",
   "5d6fa21b6ed066a0": "Transcription hardware and model unloading",
   "f0b3e874fb5ae828": "speech voice stt advanced gpu cpu acceleration memory unload idle",

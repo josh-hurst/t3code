@@ -4411,6 +4411,8 @@
   "c92a0bab54261695": "Auf diese Antwort antworten",
   "154bec57dbece73c": "Vorlesen beenden",
   "0eceb5780908eb6c": "Vorlesen",
+  "b7a3705acf4c4e3d": "Diese Antwort konnte nicht zusammengefasst werden",
+  "97bd8bb103fe1b5f": "Stattdessen wird die vollständige Antwort vorgelesen.",
   "405a3e88ee6e62b3": "Die Änderungen dieser Runde in diesem Repository können nicht aufgelistet werden.",
   "f6958f38dc87c712": "Ab dieser Antwort forken",
   "7675bbb6efe56f65": "Nebenchat ab hier",
@@ -11717,6 +11719,8 @@
   "c652ed4a9a70f77f": "Eigene Bereinigungsanweisungen",
   "1c2d9ac371d77eea": "Korrektursignal",
   "4f6141a8af8dc570": "Die Phrase, die du sagst, um einen Fehler zu korrigieren, etwa „streich das“.",
+  "0daf4ef79402e592": "Gesprochene Zusammenfassung vorlesen",
+  "a5e5e540c640cb4a": "Statt der Antwort Wort für Wort hörst du eine kurze Zusammenfassung, die ein Modell zum Zuhören schreibt.",
   "f7158c1af1da3afb": [
     "Deine Datei unter ",
     {
@@ -11950,6 +11954,7 @@
   "727503f98847dbe2": "spracheingabe sprache vad silero pausen rauschen",
   "478fad1b0125bfec": "spracheingabe sprache transkription zögern äh ähm bereinigung",
   "2b342e0bfa614b2d": "sprache transkription aufpolieren bereinigen anbieter prompt nachbearbeitung",
+  "180983236db85f25": "vorlesen text zu sprache tts anhören stimme antwort zusammenfassung",
   "27a24333bf51a1fe": "sprache spracheingabe stt herunterladen whisper parakeet canary moonshine genauigkeit geschwindigkeit benchmark sprachen",
   "5d6fa21b6ed066a0": "Transkriptions-Hardware und Entladen des Modells",
   "f0b3e874fb5ae828": "sprache spracheingabe stt erweitert gpu cpu beschleunigung speicher entladen inaktiv",

@@ -760,6 +760,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("speech transcription polish clean provider prompt post-processing")],
   },
   {
+    id: "read-aloud-summary",
+    title: msg("Read a spoken summary"),
+    to: "/settings/voice",
+    searchTerms: [msg("read aloud text to speech tts listen voice reply summary")],
+  },
+  {
     id: "speech-models",
     title: msg("Transcription models"),
     to: "/settings/voice",

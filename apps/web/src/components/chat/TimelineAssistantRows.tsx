@@ -1,6 +1,7 @@
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { MessageId, type RunId, type ThreadId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { memo, use, useState } from "react";
@@ -8,7 +9,11 @@ import { type ChatMessage, type TurnDiffSummary } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, MessagesSquareIcon, ReplyIcon, SquareIcon, Volume2Icon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
-import { readAloudSupported, toggleReadAloud, useReadingAloud } from "~/speech/readAloud";
+import { readAloud, readAloudSupported, useReadAloudState } from "~/speech/readAloud";
+import { useClientSettings } from "~/hooks/useSettings";
+import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { toastManager } from "../ui/toast";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -390,8 +395,29 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
 
 function AssistantReadAloudButton({ message }: { message: ChatMessage }) {
   const gt = useGT();
-  const reading = useReadingAloud(message.id);
+  const ctx = use(TimelineRowCtx);
+  const state = useReadAloudState(message.id);
+  const reading = state !== "idle";
   const label = reading ? gt("Stop reading") : gt("Read aloud");
+  const summaryEnabled = useClientSettings((settings) => settings.readAloudSummary);
+  const canSummarize = useAtomValue(
+    serverEnvironment.spokenSummary.permissionAtom(ctx.activeThreadEnvironmentId),
+  );
+  const spokenSummary = useAtomCommand(serverEnvironment.spokenSummary, { reportFailure: false });
+  const summarize = async (markdown: string) => {
+    const result = await spokenSummary({
+      environmentId: ctx.activeThreadEnvironmentId,
+      input: { text: markdown },
+    });
+    if (result._tag === "Success") return result.value.text;
+    if (!isAtomCommandInterrupted(result))
+      toastManager.add({
+        type: "warning",
+        title: gt("Could not summarize this reply"),
+        description: gt("Reading the full reply instead."),
+      });
+    return null;
+  };
 
   return (
     <Tooltip>
@@ -401,16 +427,22 @@ function AssistantReadAloudButton({ message }: { message: ChatMessage }) {
             type="button"
             size="xs"
             variant="ghost-muted"
-            onClick={() => toggleReadAloud(message.id, message.text)}
+            onClick={() =>
+              readAloud.toggle(
+                message.id,
+                message.text,
+                summaryEnabled && canSummarize ? summarize : undefined,
+              )
+            }
             aria-label={label}
             aria-pressed={reading}
           />
         }
       >
-        {reading ? (
+        {state === "speaking" ? (
           <SquareIcon className="size-3 fill-current" />
         ) : (
-          <Volume2Icon className="size-3" />
+          <Volume2Icon className={cn("size-3", state === "preparing" && "animate-pulse")} />
         )}
       </TooltipTrigger>
       <TooltipPopup side="top">{label}</TooltipPopup>

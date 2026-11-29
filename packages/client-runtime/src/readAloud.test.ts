@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { pickReadAloudVoice, speakableText, speechChunks } from "./readAloud";
+import { createReadAloud, pickReadAloudVoice, speakableText, speechChunks } from "./readAloud.ts";
 
 const voice = (name: string, voiceURI: string, lang = "en-US", isDefault = false) => ({
   name,
@@ -65,5 +65,60 @@ describe("speechChunks", () => {
     expect(chunks.length).toBe(4);
     expect(chunks.every((chunk) => chunk.length <= 220)).toBe(true);
     expect(chunks.at(-1)).toBe("Short tail.");
+  });
+});
+
+describe("createReadAloud", () => {
+  const setup = () => {
+    const spoken: string[][] = [];
+    let end: (() => void) | null = null;
+    const readAloud = createReadAloud({
+      speak: (chunks, onEnd) => {
+        spoken.push([...chunks]);
+        end = onEnd;
+      },
+      stop: () => {
+        end = null;
+      },
+    });
+    return { readAloud, spoken, finish: () => end?.() };
+  };
+
+  it("speaks the summary, then replays it from cache without asking again", async () => {
+    const { readAloud, spoken, finish } = setup();
+    let calls = 0;
+    const summarize = () => {
+      calls += 1;
+      return Promise.resolve("Fixed the **bug**.");
+    };
+    readAloud.toggle("m1", "A long reply.", summarize);
+    expect(readAloud.state("m1")).toBe("preparing");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readAloud.state("m1")).toBe("speaking");
+    expect(spoken).toEqual([["Fixed the bug."]]);
+    finish();
+    expect(readAloud.state("m1")).toBe("idle");
+
+    readAloud.toggle("m1", "A long reply.", summarize);
+    expect(spoken.at(-1)).toEqual(["Fixed the bug."]);
+    expect(calls).toBe(1);
+  });
+
+  it("reads the reply itself when the summary fails, and nothing when stopped while preparing", async () => {
+    const { readAloud, spoken } = setup();
+    readAloud.toggle("m1", "Full reply.", () => Promise.reject(new Error("offline")));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(spoken).toEqual([["Full reply."]]);
+
+    let resolve: (summary: string) => void = () => {};
+    readAloud.toggle("m2", "Other reply.", () => new Promise((done) => (resolve = done)));
+    readAloud.toggle("m2", "Other reply.");
+    expect(readAloud.state("m2")).toBe("idle");
+    resolve("Late summary.");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(spoken).toHaveLength(1);
   });
 });

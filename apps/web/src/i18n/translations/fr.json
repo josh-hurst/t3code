@@ -4409,6 +4409,8 @@
   "c92a0bab54261695": "Répondre à cette réponse",
   "154bec57dbece73c": "Arrêter la lecture",
   "0eceb5780908eb6c": "Lire à voix haute",
+  "b7a3705acf4c4e3d": "Impossible de résumer cette réponse",
+  "97bd8bb103fe1b5f": "Lecture de la réponse complète à la place.",
   "405a3e88ee6e62b3": "Impossible de lister les modifications de ce tour dans ce dépôt.",
   "f6958f38dc87c712": "Créer un fork depuis cette réponse",
   "7675bbb6efe56f65": "Discussion annexe à partir d’ici",
@@ -11716,6 +11718,8 @@
   "c652ed4a9a70f77f": "Instructions de nettoyage personnalisées",
   "1c2d9ac371d77eea": "Formule de correction",
   "4f6141a8af8dc570": "La phrase que vous dites pour corriger une erreur, comme « annule ça ».",
+  "0daf4ef79402e592": "Lire un résumé parlé",
+  "a5e5e540c640cb4a": "Au lieu de la réponse mot pour mot, écoutez un court résumé qu’un modèle rédige pour l’écoute.",
   "f7158c1af1da3afb": [
     "Utilise votre fichier dans ",
     {
@@ -11948,6 +11952,7 @@
   "727503f98847dbe2": "voix parole vad silero pauses bruit",
   "478fad1b0125bfec": "voix parole transcription hésitation euh heu nettoyage",
   "2b342e0bfa614b2d": "parole transcription peaufiner nettoyer fournisseur prompt post-traitement",
+  "180983236db85f25": "lire à voix haute synthèse vocale tts écouter voix réponse résumé",
   "27a24333bf51a1fe": "parole voix stt télécharger whisper parakeet canary moonshine précision vitesse benchmark langues",
   "5d6fa21b6ed066a0": "Matériel de transcription et déchargement du modèle",
   "f0b3e874fb5ae828": "parole voix stt avancé gpu cpu accélération mémoire décharger inactif",

@@ -173,6 +173,8 @@ export interface Preferences {
   readonly voiceCleanupEnabled?: boolean;
   /** Unset means on: on-device dictation transcribes while recording where supported. */
   readonly liveDictationEnabled?: boolean;
+  /** Unset means off: read aloud speaks the reply itself, not a model-written summary. */
+  readonly readAloudSummary?: boolean;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -273,6 +275,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     microphones?: ReadonlyArray<MicrophoneEntry>;
     voiceCleanupEnabled?: boolean;
     liveDictationEnabled?: boolean;
+    readAloudSummary?: boolean;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -410,6 +413,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.liveDictationEnabled === "boolean") {
     preferences.liveDictationEnabled = parsed.liveDictationEnabled;
+  }
+  if (typeof parsed.readAloudSummary === "boolean") {
+    preferences.readAloudSummary = parsed.readAloudSummary;
   }
   if (typeof parsed.projectGroupingEnabled === "boolean") {
     preferences.projectGroupingEnabled = parsed.projectGroupingEnabled;

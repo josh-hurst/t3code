@@ -4409,6 +4409,8 @@
   "c92a0bab54261695": "Svara på det här svaret",
   "154bec57dbece73c": "Sluta läsa upp",
   "0eceb5780908eb6c": "Läs upp",
+  "b7a3705acf4c4e3d": "Det gick inte att sammanfatta svaret",
+  "97bd8bb103fe1b5f": "Läser upp hela svaret i stället.",
   "405a3e88ee6e62b3": "Den här omgångens ändringar i det här repot kan inte listas.",
   "f6958f38dc87c712": "Forka från det här svaret",
   "7675bbb6efe56f65": "Sidochatt härifrån",
@@ -11724,6 +11726,8 @@
   "c652ed4a9a70f77f": "Anpassade instruktioner för rensning",
   "1c2d9ac371d77eea": "Rättelsefras",
   "4f6141a8af8dc570": "Frasen du säger för att rätta ett misstag, till exempel ”stryk det”.",
+  "0daf4ef79402e592": "Läs upp en talad sammanfattning",
+  "a5e5e540c640cb4a": "I stället för svaret ord för ord hör du en kort sammanfattning som en modell skriver för att lyssnas på.",
   "f7158c1af1da3afb": [
     "Använder din fil på ",
     {
@@ -11956,6 +11960,7 @@
   "727503f98847dbe2": "röst tal vad silero pauser brus",
   "478fad1b0125bfec": "röst tal transkribering tvekan öh eh rensning",
   "2b342e0bfa614b2d": "tal transkribering putsa rensa leverantör prompt efterbearbetning",
+  "180983236db85f25": "läs upp text till tal tts lyssna röst svar sammanfattning",
   "27a24333bf51a1fe": "tal röst stt ladda ner whisper parakeet canary moonshine noggrannhet hastighet benchmark språk",
   "5d6fa21b6ed066a0": "Maskinvara för transkribering och urladdning av modeller",
   "f0b3e874fb5ae828": "tal röst stt avancerat gpu cpu acceleration minne avlasta inaktiv",

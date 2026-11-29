@@ -223,6 +223,10 @@
       "types": "./src/state/attachmentUploads.ts",
       "default": "./src/state/attachmentUploads.ts"
     },
+    "./read-aloud": {
+      "types": "./src/readAloud.ts",
+      "default": "./src/readAloud.ts"
+    },
     "./text-paste": {
       "types": "./src/textPaste.ts",
       "default": "./src/textPaste.ts"
