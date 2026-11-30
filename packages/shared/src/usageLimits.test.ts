@@ -13,7 +13,6 @@ import {
   type LimitAccount,
   type LimitPoolWindow,
   displayLimitWindows,
-  isMinorLimitWindow,
   cursorUsageWindowDetails,
   collectProviderUsageLimits,
   sameUsageLimitCommandCoverage,
@@ -134,9 +133,6 @@ describe("new thread model fallback", () => {
     ["cursor", ["autoPercentUsed"], "claude-opus-5-5", false, undefined, undefined],
     ["cursor", ["autoPercentUsed"], "composer-2.5", false, undefined, undefined],
     ["cursor", ["autoPercentUsed", "apiPercentUsed"], "composer-2.5", true, undefined, undefined],
-    ["antigravity", ["gemini-weekly"], "claude-opus-5-5", false, undefined, undefined],
-    ["antigravity", ["3p-weekly"], "claude-opus-5-5", true, undefined, undefined],
-    ["antigravity", ["gemini-weekly"], "antigravity-default", true, undefined, undefined],
     ["codex", ["individual"], "gpt-5.5", true, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode/big-pickle", false, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode-go/big-pickle", true, undefined, undefined],
@@ -1220,17 +1216,6 @@ describe("pooled account columns", () => {
     expect(visible.map((window) => window.id)).toEqual(ids);
     expect(visible.map((window) => window.remainingPercent)).toEqual(remaining);
     expect(cursorUsageWindowDetails(ids.at(-1)!, pool)?.label).toBe(label);
-  });
-
-  it.each([
-    ["antigravity", "gemini-5h", "session", false],
-    ["antigravity", "gemini-weekly", "weekly", false],
-    ["antigravity", "gemini-quota", "other", true],
-    ["antigravity", "gemini-argon-5h", "session", true],
-    ["antigravity", "3p-weekly", "weekly", true],
-    ["codex", "secondary", "weekly", false],
-  ] as const)("%s window %s is minor: %s", (driver, id, kind, minor) => {
-    expect(isMinorLimitWindow(ProviderDriverKind.make(driver), { id, kind })).toBe(minor);
   });
 
   it.each([
