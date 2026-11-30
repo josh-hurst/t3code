@@ -876,7 +876,7 @@
   "4bed196a655ab14f": "{live} de {total} agentes trabajando",
   "ba1727ddc7a0a0b6": "{count, plural, one {{count} agente terminado} other {{count} agentes terminados}}",
   "4dd09c829329a994": "Mensaje en cola",
-  "5cf5934d6763d793": "Se resolverá pronto",
+  "4f9b87c4b4ba3a2f": "Se resolverá tras tu próximo mensaje",
   "2b50ff48cfbf1ebe": "Se resolverá en {minutes} min",
   "35399bbae69d9177": "{hours, plural, one {Posponer # hora} other {Posponer # horas}}",
   "3ae618cdab12eab0": "{days, plural, one {Posponer # día} other {Posponer # días}}",

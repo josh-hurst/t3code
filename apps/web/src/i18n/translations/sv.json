@@ -876,7 +876,7 @@
   "4bed196a655ab14f": "{live} av {total} agenter arbetar",
   "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent klar} other {{count} agenter klara}}",
   "4dd09c829329a994": "Köat meddelande",
-  "5cf5934d6763d793": "Markeras snart som klar",
+  "4f9b87c4b4ba3a2f": "Markeras som klar efter ditt nästa meddelande",
   "2b50ff48cfbf1ebe": "Markeras som klar om {minutes} min",
   "35399bbae69d9177": "{hours, plural, one {Skjut upp # timme} other {Skjut upp # timmar}}",
   "3ae618cdab12eab0": "{days, plural, one {Skjut upp # dag} other {Skjut upp # dagar}}",

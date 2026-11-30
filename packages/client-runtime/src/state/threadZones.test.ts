@@ -492,13 +492,15 @@ describe("threadLaterLead", () => {
     ]) {
       expect(threadAutoSettleAt(quiet(stale))).toBeNull();
     }
-    // The last half hour counts down; before that, and once the time is past, it is soon.
+    // The last hour counts down; once the time is past, it waits for the owner.
     const settlesAt = Date.parse(T3);
     const before = (minutes: number) => new Date(settlesAt - minutes * 60_000).toISOString();
-    expect(threadSettlingStatus(settlesAt, { now: before(45) })).toBe("Settling soon");
+    expect(threadSettlingStatus(settlesAt, { now: before(45) })).toBe("Settling in 45 min");
     expect(threadSettlingStatus(settlesAt, { now: before(30) })).toBe("Settling in 30 min");
     expect(threadSettlingStatus(settlesAt, { now: before(0.5) })).toBe("Settling in 1 min");
-    expect(threadSettlingStatus(settlesAt, { now: before(-5) })).toBe("Settling soon");
+    expect(threadSettlingStatus(settlesAt, { now: before(-5) })).toBe(
+      "Settling after your next message",
+    );
     // A postpone holds the thread at once; each one in the same quiet stretch doubles.
     const postponed = quiet({
       autoSettlePostpone: { at: Date.parse(T2), count: 1 },
@@ -511,7 +513,7 @@ describe("threadLaterLead", () => {
     ).toBe("Dismiss for 2 days");
     expect(threadAutoSettleLabel(Date.parse(T3), { now: T1 })).toBe("Settles in 2h");
     expect(threadAutoSettleLabel(Date.parse(T1), { now: T2 })).toBe(
-      "Settles soon after your next message",
+      "Settles after your next message",
     );
   });
 

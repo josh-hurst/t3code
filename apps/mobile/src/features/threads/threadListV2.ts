@@ -480,7 +480,7 @@ export interface ThreadListV2ThreadListItem {
   readonly item: ThreadListV2Item;
   readonly snoozeWakeLabelText: string | undefined;
   readonly timeLabel: string;
-  /** "Settling soon" or its countdown, from the list's clock, in a quiet row's last hour. */
+  /** "Settling in 12 min", from the list's clock, in a quiet row's last hour. */
   readonly settlingLabel: string | undefined;
   readonly snoozePresetMinute: string | undefined;
   readonly showTrailingDivider: boolean;

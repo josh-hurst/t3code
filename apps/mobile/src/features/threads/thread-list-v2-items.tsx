@@ -1072,7 +1072,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly cardLine?: string | null;
   /** A slim row's project, on its own line above the title. */
   readonly projectLine?: string | null;
-  /** "Settling soon" or its countdown, in a quiet row's last hour before it settles. */
+  /** "Settling in 12 min", in a quiet row's last hour before it settles. */
   readonly settlingLabel?: string;
   /** The self-filing list, where card rows share the slim rows' anatomy. */
   readonly selfFiling?: boolean;

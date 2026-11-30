@@ -876,7 +876,7 @@
   "4bed196a655ab14f": "{live} de {total} agentes trabalhando",
   "ba1727ddc7a0a0b6": "{count, plural, one {{count} agente concluído} other {{count} agentes concluídos}}",
   "4dd09c829329a994": "Mensagem na fila",
-  "5cf5934d6763d793": "Será concluído em breve",
+  "4f9b87c4b4ba3a2f": "Será concluído após sua próxima mensagem",
   "2b50ff48cfbf1ebe": "Será concluído em {minutes} min",
   "35399bbae69d9177": "{hours, plural, one {Adiar por # hora} other {Adiar por # horas}}",
   "3ae618cdab12eab0": "{days, plural, one {Adiar por # dia} other {Adiar por # dias}}",

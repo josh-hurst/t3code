@@ -219,7 +219,7 @@ function AutoSettleNote(props: { atMs: number }) {
   return <>{threadAutoSettleLabel(props.atMs, { now: `${nowMinute}:00.000Z` })}</>;
 }
 
-/** "Settling soon" on a row opens a menu that puts the settle off. */
+/** "Settling in 12 min" on a row opens a menu that puts the settle off. */
 function SettlingStatusMenu(props: {
   word: string;
   thread: Pick<SidebarThreadSummary, "autoSettlePlan" | "autoSettlePostpone">;

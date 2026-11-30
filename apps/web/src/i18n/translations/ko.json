@@ -876,7 +876,7 @@
   "4bed196a655ab14f": "에이전트 {total}개 중 {live}개 작업 중",
   "ba1727ddc7a0a0b6": "{count, plural, other {에이전트 {count}개 완료}}",
   "4dd09c829329a994": "대기 메시지",
-  "5cf5934d6763d793": "곧 정리됨",
+  "4f9b87c4b4ba3a2f": "다음 메시지 후 정리됨",
   "2b50ff48cfbf1ebe": "{minutes}분 후 정리됨",
   "35399bbae69d9177": "{hours, plural, other {#시간 미루기}}",
   "3ae618cdab12eab0": "{days, plural, other {#일 미루기}}",

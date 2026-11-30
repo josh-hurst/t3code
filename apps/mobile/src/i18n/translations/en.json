@@ -876,7 +876,7 @@
   "4bed196a655ab14f": "{live} of {total} agents working",
   "ba1727ddc7a0a0b6": "{count, plural, one {{count} agent done} other {{count} agents done}}",
   "4dd09c829329a994": "Queued message",
-  "5cf5934d6763d793": "Settling soon",
+  "4f9b87c4b4ba3a2f": "Settling after your next message",
   "2b50ff48cfbf1ebe": "Settling in {minutes} min",
   "35399bbae69d9177": "{hours, plural, one {Dismiss for # hour} other {Dismiss for # hours}}",
   "3ae618cdab12eab0": "{days, plural, one {Dismiss for # day} other {Dismiss for # days}}",

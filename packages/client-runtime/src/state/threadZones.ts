@@ -368,10 +368,8 @@ export function threadLaterStatusLabel(
   return when === "due" ? `${word}, due` : `${word}, wakes in ${when}`;
 }
 
-/** How long before its settle time a quiet thread's row says so. */
+/** How long before its settle time a quiet thread's row counts the minutes down. */
 export const AUTO_SETTLE_SOON_MS = 60 * 60 * 1_000;
-/** Inside this, the row counts the minutes down. */
-const AUTO_SETTLE_COUNTDOWN_MS = 30 * 60 * 1_000;
 
 type AutoSettleInput = Pick<
   EnvironmentThreadShell,
@@ -405,12 +403,12 @@ export function threadAutoSettleAt(thread: AutoSettleInput): number | null {
 /** "Settles in 3h". A time already past is held until the owner is back, which the server decides. */
 export function threadAutoSettleLabel(atMs: number, options: { readonly now: string }): string {
   const when = snoozeWakeLabel(DateTime.formatIso(DateTime.makeUnsafe(atMs)), options);
-  return when === "now" ? "Settles soon after your next message" : `Settles in ${when}`;
+  return when === "now" ? "Settles after your next message" : `Settles in ${when}`;
 }
 
 /**
- * A quiet row's status inside `AUTO_SETTLE_SOON_MS` of its settle time: "Settling soon", then
- * "Settling in 12 min". A time already past waits for the owner to be back, so it stays soon.
+ * A quiet row's status inside `AUTO_SETTLE_SOON_MS` of its settle time: "Settling in 12 min".
+ * A time already past waits for the owner to be back.
  */
 export function threadSettlingStatus(
   atMs: number,
@@ -418,8 +416,12 @@ export function threadSettlingStatus(
   resolve: MFunctionType = mFallback,
 ): string {
   const leftMs = atMs - Date.parse(options.now);
-  if (leftMs <= 0 || leftMs > AUTO_SETTLE_COUNTDOWN_MS) {
-    return resolve(msg("Settling soon", { $context: "thread status, about to settle on its own" }));
+  if (leftMs <= 0) {
+    return resolve(
+      msg("Settling after your next message", {
+        $context: "thread status, settles on its own once the user is back",
+      }),
+    );
   }
   return resolve(
     msg("Settling in {minutes} min", {

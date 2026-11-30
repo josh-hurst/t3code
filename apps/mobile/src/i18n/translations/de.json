@@ -876,7 +876,7 @@
   "4bed196a655ab14f": "{live} von {total} Agenten arbeiten",
   "ba1727ddc7a0a0b6": "{count, plural, one {{count} Agent fertig} other {{count} Agenten fertig}}",
   "4dd09c829329a994": "Eingereihte Nachricht",
-  "5cf5934d6763d793": "Wird bald erledigt",
+  "4f9b87c4b4ba3a2f": "Wird nach deiner nächsten Nachricht erledigt",
   "2b50ff48cfbf1ebe": "Wird in {minutes} Min. erledigt",
   "35399bbae69d9177": "{hours, plural, one {Für # Stunde aufschieben} other {Für # Stunden aufschieben}}",
   "3ae618cdab12eab0": "{days, plural, one {Für # Tag aufschieben} other {Für # Tage aufschieben}}",
