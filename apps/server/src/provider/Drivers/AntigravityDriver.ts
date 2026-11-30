@@ -70,6 +70,7 @@ import {
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import { ProviderDriverError } from "../Errors.ts";
 import { makeAntigravityProvider } from "../AntigravityProvider.ts";
+import { ANTIGRAVITY_QUOTA_ARGS, makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
@@ -223,6 +224,8 @@ export const AntigravityDriver: ProviderDriver<
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
+      // A seconds-long quota read skips the lease that keeps an upgrade from removing the binary.
+      lease = true,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -238,7 +241,11 @@ export const AntigravityDriver: ProviderDriver<
           detail: authConfigIssue,
         });
       }
-      const executable = yield* installation.acquire(settings.binaryPath, processEnvironment).pipe(
+      const executable = yield* (
+        lease
+          ? installation.acquire(settings.binaryPath, processEnvironment)
+          : installation.resolve(settings.binaryPath, processEnvironment)
+      ).pipe(
         Effect.mapError(
           (cause) =>
             new ProviderSetupError({
@@ -523,7 +530,11 @@ export const AntigravityDriver: ProviderDriver<
     const authFlow: AntigravityAuth = yield* makeAntigravityAuth({
       instanceId,
       makeRuntime: makeDisposableRuntime,
-      onAuthenticated: publishCatalog,
+      // A new sign-in may be another account; drop any in-flight quota read first.
+      onAuthenticated: (started, runtime) =>
+        Effect.suspend(() => provider.onSignedIn).pipe(
+          Effect.andThen(publishCatalog(started, runtime)),
+        ),
       onSignedOut: Effect.suspend(() => provider.onSignedOut),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
@@ -568,10 +579,34 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
+    // The same binary, profile and environment as a turn, in print mode instead of ACP.
+    const runQuota = Effect.gen(function* () {
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-antigravity-quota-" });
+      const { spawn } = yield* prepareSpawn(cwd, processEnvironment, false);
+      const child = yield* spawner.spawn(
+        ChildProcess.make(spawn.command, [...ANTIGRAVITY_QUOTA_ARGS], {
+          cwd,
+          env: spawn.env,
+          extendEnv: false,
+          shell: false,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "ignore",
+          forceKillAfter: "1 second",
+        }),
+      );
+      const [stdout, exitCode] = yield* Effect.all(
+        [Stream.mkString(Stream.decodeText(child.stdout)), child.exitCode],
+        { concurrency: 2 },
+      );
+      return { exitCode: Number(exitCode), stdout };
+    }).pipe(Effect.scoped);
+    const usageProbe = makeAntigravityUsageProbe({ authMethod: auth.authMethod, runQuota });
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
       probe,
+      probeUsage: usageProbe,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>

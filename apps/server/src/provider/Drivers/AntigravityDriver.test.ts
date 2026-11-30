@@ -55,6 +55,20 @@ const blockedCredentialKeys = new Set([
   "GOOGLE_GENAI_USE_VERTEXAI",
 ]);
 
+const QUOTA_OUTPUT = JSON.stringify({
+  status: "SUCCESS",
+  command: {
+    data: {
+      groups: [
+        {
+          name: "Gemini Models",
+          buckets: [{ id: "gemini-5h", window: "5h", remaining_fraction: 0.5 }],
+        },
+      ],
+    },
+  },
+});
+
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
@@ -103,6 +117,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        `[ "$1" = -p ] && { printf '%s\\n' ${shellQuote(QUOTA_OUTPUT)}; exit 0; }`,
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -137,6 +152,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     failResolution: boolean;
     beforeAcquire: Effect.Effect<void>;
   } = { selected: first, failResolution: false, beforeAcquire: Effect.void };
+  const quotaRuns: Array<ReadonlyArray<string>> = [];
   const acquisitions: Array<{ binaryPath: string | undefined; path: string | undefined }> = [];
   const releases: Array<string | null> = [];
   const launches: Array<{
@@ -197,6 +213,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       if (command._tag !== "StandardCommand")
         return yield* Effect.die("Unexpected process pipeline.");
       const handle = yield* spawner.spawn(command);
+      if (command.args[0] === "-p") {
+        quotaRuns.push(command.args.map(String));
+        return handle;
+      }
       const environment = command.options.env ?? {};
       const env = (name: string) => {
         const value = environment[name];
@@ -274,6 +294,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     acquisitions,
     releases,
     launches,
+    quotaRuns,
     readRequests,
     assertClosed,
   };
