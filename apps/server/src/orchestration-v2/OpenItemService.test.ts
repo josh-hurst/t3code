@@ -87,7 +87,9 @@ function makeHarness() {
             Layer.mergeAll(
               layerThreadManagement,
               layerServerSettings,
-              ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+              ProjectionStore.layer.pipe(
+                Layer.provide(Layer.merge(layerDatabase, NodeCrypto.layerDigest)),
+              ),
             ),
           ),
         ),

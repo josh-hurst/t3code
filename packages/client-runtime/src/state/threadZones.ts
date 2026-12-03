@@ -12,8 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, part, plural, type M } from "gt-i18n";
 
 import type { EnvironmentThreadShell, ThreadRunSummary, ThreadRuntimeSummary } from "./models.ts";
 import {
@@ -364,7 +363,8 @@ export function threadLaterStatusLabel(
 ): string {
   const word = threadLaterLead(thread, options)?.word ?? "Snoozed";
   const when = laterWhenLabel(thread, options);
-  if (when === null || when === "now") return word;
+  // An indefinite snooze never wakes on its own.
+  if (when === null || when === "now" || when === "∞") return word;
   return when === "due" ? `${word}, due` : `${word}, wakes in ${when}`;
 }
 
@@ -413,44 +413,44 @@ export function threadAutoSettleLabel(atMs: number, options: { readonly now: str
 export function threadSettlingStatus(
   atMs: number,
   options: { readonly now: string },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   const leftMs = atMs - Date.parse(options.now);
   if (leftMs <= 0) {
     return resolve(
-      msg("Settling after your next message", {
-        $context: "thread status, settles on its own once the user is back",
-      }),
+      msg({
+        context: "thread status, settles on its own once the user is back",
+      })`Settling after your next message`,
     );
   }
   return resolve(
-    msg("Settling in {minutes} min", {
-      minutes: Math.ceil(leftMs / 60_000),
-      $context: "thread status, minutes until it settles on its own",
-    }),
+    msg({
+      context: "thread status, minutes until it settles on its own",
+    })`Settling in ${{ minutes: Math.ceil(leftMs / 60_000) }} min`,
   );
 }
 
 /** The action that puts off a settle, with how long it holds: "Dismiss for 3 hours". */
 export function threadSettlePostponeLabel(
   thread: Pick<EnvironmentThreadShell, "autoSettlePlan" | "autoSettlePostpone">,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   // How long it holds depends only on how many came before, so any time gives the same answer.
   const next = nextAutoSettlePostpone(thread, 0);
   const hours = Math.round((autoSettlePostponedUntil(next) - next.at) / 3_600_000);
+  const days = Math.round(hours / 24);
   return hours < 24
     ? resolve(
-        msg("{hours, plural, one {Dismiss for # hour} other {Dismiss for # hours}}", {
-          hours,
-          $context: "puts off a thread settling on its own",
-        }),
+        msg({ context: "puts off a thread settling on its own" })`${plural(
+          { hours },
+          { one: part`Dismiss for ${{ hours }} hour`, other: part`Dismiss for ${{ hours }} hours` },
+        )}`,
       )
     : resolve(
-        msg("{days, plural, one {Dismiss for # day} other {Dismiss for # days}}", {
-          days: Math.round(hours / 24),
-          $context: "puts off a thread settling on its own",
-        }),
+        msg({ context: "puts off a thread settling on its own" })`${plural(
+          { days },
+          { one: part`Dismiss for ${{ days }} day`, other: part`Dismiss for ${{ days }} days` },
+        )}`,
       );
 }
 

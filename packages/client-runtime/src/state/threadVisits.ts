@@ -4,7 +4,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { type AtomCommand, runAtomCommand } from "./runtime.ts";
-import { claimThreadOpen } from "./threadSearch.ts";
+import { claimThreadOpen, releaseThreadOpen } from "./threadSearch.ts";
 import type { VisitThreadInput } from "../operations/commands.ts";
 
 const IDLE_TRACKER: Atom.Atom<void> = Atom.make(undefined).pipe(
@@ -53,6 +53,12 @@ export interface ThreadVisitTrackerOptions {
   readonly looking?: ThreadVisitLooking;
 }
 
+/** A scheduled wake later than `updatedAt` is activity the server never sent. */
+function activityOf(shell: VisitedShell): string {
+  const wokeAtMs = shell.wokeAt ? Date.parse(shell.wokeAt) : NaN;
+  return wokeAtMs > Date.parse(shell.updatedAt) && shell.wokeAt ? shell.wokeAt : shell.updatedAt;
+}
+
 /** The watermark an open sends: the thread's last visit, so opening alone marks nothing read. */
 export function openVisitedAt(shell: Pick<VisitedShell, "updatedAt" | "lastVisitedAt">): string {
   return shell.lastVisitedAt ?? shell.updatedAt;
@@ -60,8 +66,8 @@ export function openVisitedAt(shell: Pick<VisitedShell, "updatedAt" | "lastVisit
 
 /**
  * Mounting records one open (it feeds search ranking) without marking anything read;
- * leaving marks read what arrived up to then. A reply landing on a screen nobody
- * watches stays unread until the user moves on.
+ * leaving marks read what was shown while the user was looking. A reply landing on a
+ * screen nobody watches stays unread until the user moves on.
  */
 export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
   const family = Atom.family((key: string) => {
@@ -160,6 +166,12 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         );
       };
       armHeld();
+      // Activity that arrives while the user looks elsewhere is seen once they look back.
+      const see = () => {
+        if (shell === null || !looking.current()) return;
+        const activityAt = activityOf(shell);
+        if (seenAt === null || Date.parse(activityAt) > Date.parse(seenAt)) seenAt = activityAt;
+      };
       const stopLooking = looking.subscribe(() => {
         const nowMs = Date.now();
         if (!looking.current()) {
@@ -168,6 +180,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         } else if (lookingSinceMs === null) {
           lookingSinceMs = nowMs;
         }
+        see();
         armHeld();
       });
 
@@ -175,6 +188,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         active = false;
         stopLooking();
         clearTimeout(heldTimer);
+        releaseThreadOpen(ref.environmentId, ref.threadId);
         if (shell === null) return;
         const seenAtMs = seenAt === null ? NaN : Date.parse(seenAt);
         // Activity seen while here, unless a mark-unread made here keeps it unread.
@@ -200,9 +214,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         if (Number.isNaN(updatedAtMs)) return;
         const previous = shell;
         shell = next;
-        const wokeAtMs = next.wokeAt ? Date.parse(next.wokeAt) : NaN;
-        const activityAt = wokeAtMs > updatedAtMs && next.wokeAt ? next.wokeAt : next.updatedAt;
-        if (seenAt === null || Date.parse(activityAt) > Date.parse(seenAt)) seenAt = activityAt;
+        see();
 
         if (next.lastVisitedAt === undefined) return;
         sendPendingOpen();
@@ -212,7 +224,9 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         const previousVisitedAtMs = previous?.lastVisitedAt
           ? Date.parse(previous.lastVisitedAt)
           : NaN;
-        if (lastVisitedAtMs < previousVisitedAtMs) keepUnreadThroughMs = Date.parse(seenAt);
+        if (lastVisitedAtMs < previousVisitedAtMs) {
+          keepUnreadThroughMs = Date.parse(activityOf(next));
+        }
       };
 
       // `subscribe`, not `get`: a rebuild would reset the open and the seen

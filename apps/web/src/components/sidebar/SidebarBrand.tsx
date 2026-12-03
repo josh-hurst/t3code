@@ -9,7 +9,7 @@ export function SidebarBrand({ className }: { className?: string }) {
   const gt = useGT();
   return (
     <Link
-      aria-label={gt("T3 Code home")}
+      aria-label={gt`T3 Code home`}
       className={cn(
         "flex h-7 min-w-0 items-center overflow-hidden rounded-md px-(--sidebar-row-content-inset) text-sidebar-foreground outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset",
         className,

@@ -216,6 +216,7 @@ function digestTurnItem(item: OrchestrationV2TurnItem): {
     case "secret_request":
     case "link_request":
     case "feedback_request":
+    case "handoff_request":
       return { line: null };
   }
 }

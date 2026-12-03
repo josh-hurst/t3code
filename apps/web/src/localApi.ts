@@ -59,7 +59,7 @@ export function createLocalApi(): LocalApi {
         if (window.desktopBridge) {
           return window.desktopBridge.showContextMenu(items, position, source) as Promise<T | null>;
         }
-        return showContextMenuFallback(items, position, view.document);
+        return showContextMenuFallback(items, position, source, view.document);
       },
       // Unlike native menus, the DOM fallback needs dismissal when underlying state disappears.
       close: async () => {

@@ -15,6 +15,7 @@
     "project-changelog": "node --env-file-if-exists=../.env project-changelog/run.ts",
     "topic-regroup": "node --env-file-if-exists=../.env topic-regroup/run.ts",
     "test-signal": "node --env-file-if-exists=../.env test-signal/run.ts",
+    "workflow-authoring": "node --env-file-if-exists=../.env workflow-authoring/run.ts",
     "typecheck": "effect-tsgo tsrs --noEmit",
     "test": "vp test run --config ../vite.config.ts --dir ."
   },

@@ -44,7 +44,7 @@ export function AppIconSettingsRow() {
       resetAction={
         icon !== "copper" ? (
           <SettingResetButton
-            ariaLabel={gt("Reset app icon to default")}
+            ariaLabel={gt`Reset app icon to default`}
             onClick={() => choose("copper")}
           />
         ) : null

@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
@@ -85,7 +86,7 @@ const makeTestLayer = (options?: {
   );
   return Layer.mergeAll(
     SemanticSearchService.layer.pipe(Layer.provide(Layer.mergeAll(embedderLayer, settingsLayer))),
-    ProjectionStore.layer,
+    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
     ProjectStore.layer,
   ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
 };
@@ -361,7 +362,7 @@ it.effect("re-embeds changed content or model versions and removes orphaned vect
     // Seed an orphan thread row and a stale model_id row directly in SQLite.
     const staleVec = new Uint8Array(new Float32Array([1, 0, 0, 0]).buffer);
     yield* sql`
-      INSERT INTO thread_search_embeddings (
+      INSERT INTO tide_thread_search_embeddings (
         thread_id, chunk_key, chunk_kind, message_id, message_created_at,
         content_hash, model_id, snippet, embedding, updated_at
       ) VALUES (
@@ -414,7 +415,7 @@ it.effect("re-embeds changed content or model versions and removes orphaned vect
     });
     yield* semantic.syncThread(threadId);
     const remaining = yield* sql<{ readonly count: number }>`
-      SELECT COUNT(*) AS count FROM thread_search_embeddings
+      SELECT COUNT(*) AS count FROM tide_thread_search_embeddings
     `;
     assert.equal(remaining[0]?.count, 0);
   }).pipe(Effect.provide(makeTestLayer({ embedder: fake.layer })));

@@ -7,7 +7,7 @@ export const SIDEBAR_FOOTER_ITEMS = [
   { id: "pullRequests", label: msg("Pull requests"), defaultVisible: false },
   {
     id: "issues",
-    label: msg("Issues", { $context: "sidebar link to the list of issues" }),
+    label: msg({ context: "sidebar link to the list of issues" })`Issues`,
     defaultVisible: false,
   },
   { id: "changes", label: msg("Changes"), defaultVisible: true },

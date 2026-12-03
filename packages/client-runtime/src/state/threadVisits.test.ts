@@ -15,6 +15,7 @@ interface Shell {
   readonly id: ThreadId;
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null;
+  readonly opens?: { readonly openedAt: number } | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
   readonly wokeAt?: string | null;
 }
@@ -176,7 +177,10 @@ it("keeps a mark-unread made on the open thread until new activity lands", () =>
   t.update({ updatedAt: at(10), lastVisitedAt: at(2) });
   t.update({ updatedAt: at(30) });
   t.leave(unmount);
-  expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(30) }]);
+  expect(t.visits.slice(1)).toEqual([
+    { threadId: t.ref.threadId, visitedAt: at(10), opened: true },
+    { threadId: t.ref.threadId, visitedAt: at(30) },
+  ]);
 });
 
 it("waits for the shell and records local visits for servers without tracking", () => {
@@ -290,4 +294,23 @@ it("retries rejected opens only once per connection generation", async () => {
   t.update({ updatedAt: at(20), latestRun: { completedAt: at(20) } });
   await vi.advanceTimersByTimeAsync(30_000);
   expect(opens()).toHaveLength(2);
+});
+
+it("sends a fresh open when returning to a thread within the ten-minute dedupe window", () => {
+  using t = setup("thread-reopen-after-leave", {
+    updatedAt: at(10),
+    lastVisitedAt: at(10),
+    latestRun: null,
+  });
+  const unmount = t.mount();
+  expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10), opened: true }]);
+  unmount();
+
+  vi.advanceTimersByTime(1_000);
+  t.mount();
+  expect(t.visits).toEqual([
+    { threadId: t.ref.threadId, visitedAt: at(10), opened: true },
+    { threadId: t.ref.threadId, visitedAt: at(10) },
+    { threadId: t.ref.threadId, visitedAt: at(10), opened: true },
+  ]);
 });

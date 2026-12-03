@@ -22,13 +22,11 @@ export function SidebarFooterItemsRow() {
   return (
     <SettingsRow
       {...searchableSetting("sidebar-footer-items")}
-      description={gt(
-        "Choose which buttons sit beside Settings at the bottom of the sidebar. You can also right-click them.",
-      )}
+      description={gt`Choose which buttons sit beside Settings at the bottom of the sidebar. You can also right-click them.`}
       resetAction={
         isDefaultSidebarFooterVisibility(visibility) ? null : (
           <SettingResetButton
-            ariaLabel={gt("Reset sidebar footer to default")}
+            ariaLabel={gt`Reset sidebar footer to default`}
             onClick={() => updateClientSettings(RESET_SIDEBAR_FOOTER_ITEMS)}
           />
         )
@@ -41,10 +39,7 @@ export function SidebarFooterItemsRow() {
                 variant="outline"
                 size="sm"
                 className="w-full justify-between sm:w-40"
-                aria-label={gt("Sidebar footer: {enabled} of {total} on", {
-                  enabled,
-                  total: SIDEBAR_FOOTER_ITEMS.length,
-                })}
+                aria-label={gt`Sidebar footer: ${{ enabled }} of ${{ total: SIDEBAR_FOOTER_ITEMS.length }} on`}
               />
             }
           >

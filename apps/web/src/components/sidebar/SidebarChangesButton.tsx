@@ -53,7 +53,7 @@ export function SidebarChangesButton(props: {
   );
   if (props.projects.length === 0) return null;
 
-  const label = gt("Changes");
+  const label = gt`Changes`;
   const shown = props.projects.filter((project) => !hiddenKeys.includes(project.projectKey));
   const openProject = (projectKey: string) => {
     props.onNavigate?.();

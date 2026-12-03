@@ -24,7 +24,7 @@ export function ThreadListActiveFilters(props: {
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("Reset thread filters")}
+        accessibilityLabel={gt`Reset thread filters`}
         hitSlop={10}
         onPress={props.onReset}
         className="ml-0.5"

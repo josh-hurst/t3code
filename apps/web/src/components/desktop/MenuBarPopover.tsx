@@ -86,7 +86,7 @@ function compactRelativeTime(timestamp: string | null, nowMs: number, resolve: M
   if (timestamp === null) return null;
   const parts = formatRelativeTime(timestamp, nowMs, resolve);
   if (parts === null) return null;
-  return parts.suffix === null ? resolve(msg("now", { $context: "relative time" })) : parts.value;
+  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
 }
 
 function laterTimeLabel(label: string): string {
@@ -356,7 +356,7 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
           ? ({
               kind: "status",
               tone: "auto-settled",
-              word: gt("Auto settled", { $context: "thread status, settled on its own" }),
+              word: gt({ context: "thread status, settled on its own" })`Auto settled`,
             } as const)
           : null);
     const label =
@@ -464,27 +464,27 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
     },
     {
       id: "needsYou",
-      label: gt("Needs you", { $context: "sidebar section" }),
+      label: gt({ context: "sidebar section" })`Needs you`,
       rows: orderedRows.filter((row) => row.section === "needsYou"),
     },
     {
       id: "trail",
-      label: gt("Recent", { $context: "sidebar section" }),
+      label: gt({ context: "sidebar section" })`Recent`,
       rows: orderedRows.filter((row) => row.section === "trail"),
     },
     {
       id: "working",
-      label: gt("Working", { $context: "sidebar section" }),
+      label: gt({ context: "sidebar section" })`Working`,
       rows: orderedRows.filter((row) => row.section === "working"),
     },
     {
       id: "snoozed",
-      label: gt("Later", { $context: "sidebar section" }),
+      label: gt({ context: "sidebar section" })`Later`,
       rows: orderedRows.filter((row) => row.section === "snoozed"),
     },
     {
       id: "settled",
-      label: gt("History", { $context: "sidebar section" }),
+      label: gt({ context: "sidebar section" })`History`,
       rows: orderedRows.filter((row) => row.section === "settled"),
     },
   ];
@@ -501,8 +501,8 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
           ref={inputRef}
           type="text"
           value={prompt}
-          aria-label={gt("Start a new thread")}
-          placeholder={gt("Start a new thread…")}
+          aria-label={gt`Start a new thread`}
+          placeholder={gt`Start a new thread…`}
           onChange={(event) => {
             setPrompt(event.currentTarget.value);
             if (highlightedIndex !== -1) setHighlightedIndex(-1);
@@ -514,7 +514,7 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
       <div
         ref={listRef}
         role="region"
-        aria-label={gt("Threads")}
+        aria-label={gt`Threads`}
         className="min-h-0 flex-1 overflow-y-auto px-(--sidebar-content-inset) py-1.5"
       >
         {orderedRows.length === 0 ? (

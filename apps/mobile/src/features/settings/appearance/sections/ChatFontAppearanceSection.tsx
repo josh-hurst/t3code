@@ -8,14 +8,13 @@ import {
   MIN_BASE_FONT_SIZE,
 } from "../../../../lib/appearancePreferences";
 import { CHAT_FONTS } from "../../../../lib/chatFonts";
-import { FONT_FAMILIES } from "../../../../lib/fontFamilies";
 import { SettingsSection } from "../../components/SettingsSection";
 import { SettingsSwitchRow } from "../../components/SettingsSwitchRow";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
 import { FontSizeSliderRow } from "../components/FontSizeSliderRow";
 
 export function ChatFontAppearanceSection() {
-  const { isReady, appearance, chatFont, setChatFont, setChatFontSize } =
+  const { isReady, appearance, chatFont, fontFamilies, setChatFont, setChatFontSize } =
     useAppearancePreferences();
   const customSize = appearance.isChatFontSizeCustom;
   return (
@@ -49,7 +48,7 @@ export function ChatFontAppearanceSection() {
               leading={
                 <Text
                   className="w-8 text-center text-foreground"
-                  style={{ fontFamily: font.family ?? FONT_FAMILIES.regular, fontSize: 20 }}
+                  style={{ fontFamily: font.family ?? fontFamilies.regular, fontSize: 20 }}
                 >
                   Aa
                 </Text>

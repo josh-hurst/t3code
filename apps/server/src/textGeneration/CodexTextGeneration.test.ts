@@ -224,6 +224,7 @@ function withFakeCodexEnv<A, E, R>(
     liteHome?: "override" | "off";
     /** The CODEX_HOME codex-lite must run with. */
     liteCodexHome?: CodexHome;
+    cliVersion?: string | null;
   },
   effectFn: (textGeneration: TextGeneration.TextGeneration["Service"]) => Effect.Effect<A, E, R>,
 ) {
@@ -271,15 +272,16 @@ function withFakeCodexEnv<A, E, R>(
     const textGeneration = yield* makeCodexTextGeneration(
       config,
       environment === undefined ? undefined : { ...process.env, ...environment },
-      Effect.succeed(
-        (input.models ?? []).map((slug) => ({
+      Effect.succeed({
+        version: input.cliVersion ?? null,
+        models: (input.models ?? []).map((slug) => ({
           slug,
           name: slug,
           isCustom: false,
           ...(slug === input.defaultModel ? { isDefault: true } : {}),
           capabilities: null,
         })),
-      ),
+      }),
       input.managedRuntime
         ? Effect.succeed({
             config,
@@ -511,6 +513,52 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
             modelSelection: DEFAULT_TEST_MODEL_SELECTION,
           });
           expect(result.title).toBe("Remove default shapes");
+        }),
+    ),
+  );
+
+  it.effect.each([
+    { cliVersion: "0.166.0", expected: true },
+    { cliVersion: "0.149.0", expected: false },
+    { cliVersion: null, expected: false },
+  ])(
+    "marks text generation threads as not user threads ($cliVersion)",
+    ({ cliVersion, expected }) =>
+      withFakeCodexEnv(
+        {
+          output: JSON.stringify({ title: "Remove default shapes" }),
+          cliVersion,
+          ...(expected
+            ? { requireArg: "--thread-source thread_title" }
+            : { forbidArg: "--thread-source" }),
+        },
+        (textGeneration) =>
+          Effect.gen(function* () {
+            const result = yield* textGeneration.generateThreadTitle({
+              cwd: process.cwd(),
+              message: "Remove default shapes from characters",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            });
+            expect(result.title).toBe("Remove default shapes");
+          }),
+      ),
+  );
+
+  it.effect("tags each text generation operation with its own thread source", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ branch: "remove-default-shapes" }),
+        cliVersion: "0.166.0",
+        requireArg: "--thread-source branch_name",
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateBranchName({
+            cwd: process.cwd(),
+            message: "Remove default shapes from characters",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.branch).toBe("remove-default-shapes");
         }),
     ),
   );
@@ -822,6 +870,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
           const error = yield* textGeneration
             .generateReviewGuide({
               cwd: process.cwd(),
+              projectCwd: process.cwd(),
               number: 1,
               title: "Add codex-lite login lookup",
               description: "",
@@ -1172,6 +1221,7 @@ it.effect(
         );
       const input = {
         cwd: "/tmp",
+        projectCwd: "/tmp",
         number: 1,
         title: "Change",
         description: "",

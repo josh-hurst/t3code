@@ -75,6 +75,8 @@ const clientSettings: ClientSettings = {
   threadDetailsUsageEnabled: false,
   threadDetailsItems: {},
   sidebarFooterItems: {},
+  threadDetailsOrder: [],
+  sidebarRowLayout: {},
   sidebarWorkingShelfEnabled: false,
   sharedProjectTerminals: false,
   loadBalancingEnabled: false,

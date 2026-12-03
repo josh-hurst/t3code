@@ -40,6 +40,9 @@ vi.mock("react-native-reanimated", () => ({
   useReducedMotion: () => mocks.reducedMotion,
   withTiming: mocks.workletTiming,
 }));
+vi.mock("react-native-worklets", () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
+}));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("../../lib/appState", async () => {
   const { useSyncExternalStore } = await import("react");

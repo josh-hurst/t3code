@@ -30,33 +30,33 @@ function formatKeepRunningStatus(
   status: ProjectKeepRunningStatus | undefined,
   gt: ReturnType<typeof useGT>,
 ): string {
-  if (!status) return gt("Not running");
+  if (!status) return gt`Not running`;
   switch (status.state) {
     case "starting":
-      return gt("Starting");
+      return gt`Starting`;
     case "running":
-      return status.pid !== null ? gt("Running · PID {pid}", { pid: status.pid }) : gt("Running");
+      return status.pid !== null ? gt`Running · PID ${{ pid: status.pid }}` : gt`Running`;
     case "restarting":
       if (status.lastExitSignal !== null) {
-        return gt("Restarting · {signal}", { signal: status.lastExitSignal });
+        return gt`Restarting · ${{ signal: status.lastExitSignal }}`;
       }
       if (status.lastExitCode !== null) {
-        return gt("Restarting · exit {code}", { code: status.lastExitCode });
+        return gt`Restarting · exit ${{ code: status.lastExitCode }}`;
       }
-      return gt("Restarting");
+      return gt`Restarting`;
     case "stopped":
-      return gt("Stopped");
+      return gt`Stopped`;
     case "failed":
       if (status.failureMessage) {
-        return gt("Failed · {message}", { message: status.failureMessage });
+        return gt`Failed · ${{ message: status.failureMessage }}`;
       }
       if (status.lastExitSignal !== null) {
-        return gt("Failed · {signal}", { signal: status.lastExitSignal });
+        return gt`Failed · ${{ signal: status.lastExitSignal }}`;
       }
       if (status.lastExitCode !== null) {
-        return gt("Failed · exit {code}", { code: status.lastExitCode });
+        return gt`Failed · exit ${{ code: status.lastExitCode }}`;
       }
-      return gt("Failed");
+      return gt`Failed`;
   }
 }
 
@@ -121,7 +121,7 @@ function KeepRunningActionRow({
           const error = squashAtomCommandFailure(result);
           setOutputState((current) => ({
             ...current,
-            error: thrownErrorMessage(error, m) ?? gt("Failed to load output."),
+            error: thrownErrorMessage(error, m) ?? gt`Failed to load output.`,
             loaded: true,
             sequence: statusSequence,
           }));
@@ -148,9 +148,9 @@ function KeepRunningActionRow({
         type: "error",
         title:
           action === "stop"
-            ? gt("Could not stop {name}", { name: script.name })
-            : gt("Could not restart {name}", { name: script.name }),
-        description: thrownErrorMessage(error, m) ?? gt("An unexpected error occurred."),
+            ? gt`Could not stop ${{ name: script.name }}`
+            : gt`Could not restart ${{ name: script.name }}`,
+        description: thrownErrorMessage(error, m) ?? gt`An unexpected error occurred.`,
       });
     }
   };
@@ -207,7 +207,7 @@ function KeepRunningActionRow({
             <Button
               size="icon-xs"
               variant="ghost-muted"
-              aria-label={gt("Edit {name}", { name: script.name })}
+              aria-label={gt`Edit ${{ name: script.name }}`}
               disabled={disabled}
               onClick={() => onEdit(script)}
             >
@@ -296,7 +296,7 @@ export function ProjectActionsList({
             ) : null}
             {!isKeepRunningProjectScript(script) && script.runOnWorktreeCreate ? (
               <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
-                {gt("setup", { $context: "badge, action runs when a worktree is created" })}
+                {gt({ context: "badge, action runs when a worktree is created" })`setup`}
               </span>
             ) : null}
             {!isKeepRunningProjectScript(script) && script.runOnSettle ? (
@@ -321,7 +321,7 @@ export function ProjectActionsList({
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("Edit {name}", { name: script.name })}
+                aria-label={gt`Edit ${{ name: script.name }}`}
                 disabled={disabled}
                 onClick={() => onEdit(script)}
               >

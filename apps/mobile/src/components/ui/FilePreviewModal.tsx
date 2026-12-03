@@ -43,10 +43,7 @@ function NativeFilePreview(props: {
   const onOpenError = useEffectEvent((error: unknown) => {
     if (props.onOpenError) props.onOpenError(error);
     else
-      Dialog.alert(
-        gt("Could not open preview"),
-        gt("The file could not be loaded. Please try again."),
-      );
+      Dialog.alert(gt`Could not open preview`, gt`The file could not be loaded. Please try again.`);
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- presents the native file preview and dismisses it on cleanup
@@ -56,7 +53,7 @@ function NativeFilePreview(props: {
     onPresent(() => NativeControls.isFilePreviewFinished(identifier));
     void NativeControls.presentFile(
       uri,
-      name ?? m(msg("Preview", { $context: "noun, preview window title" })),
+      name ?? m(msg({ context: "noun, preview window title" })`Preview`),
       sourceIdentifier ?? "",
       identifier,
     )

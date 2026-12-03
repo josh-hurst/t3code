@@ -388,7 +388,7 @@ const make = Effect.gen(function* () {
         chunk_key AS "chunkKey",
         content_hash AS "contentHash",
         model_id AS "modelId"
-      FROM thread_search_embeddings
+      FROM tide_thread_search_embeddings
       WHERE thread_id IN (SELECT value FROM json_each(${threadIds}))
     `,
   });
@@ -402,7 +402,7 @@ const make = Effect.gen(function* () {
         threads.project_id AS "projectId",
         emb.chunk_key AS "chunkKey",
         emb.embedding AS embedding
-      FROM thread_search_embeddings AS emb
+      FROM tide_thread_search_embeddings AS emb
       INNER JOIN orchestration_v2_projection_threads AS threads
         ON threads.thread_id = emb.thread_id
       INNER JOIN projection_projects AS projects
@@ -429,7 +429,7 @@ const make = Effect.gen(function* () {
         emb.message_id AS "messageId",
         emb.message_created_at AS "messageCreatedAt",
         emb.snippet AS snippet
-      FROM thread_search_embeddings AS emb
+      FROM tide_thread_search_embeddings AS emb
       INNER JOIN orchestration_v2_projection_threads AS threads
         ON threads.thread_id = emb.thread_id
       INNER JOIN projection_projects AS projects
@@ -468,7 +468,7 @@ const make = Effect.gen(function* () {
   const deleteThreadVectors = Effect.fn("SemanticSearchService.deleteThreadVectors")(function* (
     threadId: ThreadId,
   ) {
-    yield* sql`DELETE FROM thread_search_embeddings WHERE thread_id = ${threadId}`;
+    yield* sql`DELETE FROM tide_thread_search_embeddings WHERE thread_id = ${threadId}`;
     cache?.removeThread(threadId);
   });
 
@@ -607,18 +607,18 @@ const make = Effect.gen(function* () {
     yield* sql.withTransaction(
       Effect.gen(function* () {
         for (const threadId of input.deleteThreads) {
-          yield* sql`DELETE FROM thread_search_embeddings WHERE thread_id = ${threadId}`;
+          yield* sql`DELETE FROM tide_thread_search_embeddings WHERE thread_id = ${threadId}`;
         }
         for (const target of input.deletes) {
           yield* sql`
-            DELETE FROM thread_search_embeddings
+            DELETE FROM tide_thread_search_embeddings
             WHERE thread_id = ${target.threadId} AND chunk_key = ${target.chunkKey}
           `;
         }
         for (const { chunk, vector } of input.items) {
           const blob = encodeFloat32Vector(vector);
           yield* sql`
-            INSERT INTO thread_search_embeddings (
+            INSERT INTO tide_thread_search_embeddings (
               thread_id,
               chunk_key,
               chunk_kind,
@@ -711,7 +711,7 @@ const make = Effect.gen(function* () {
     const orphans = yield* readOnly(
       sql<{ readonly threadId: ThreadId }>`
         SELECT DISTINCT emb.thread_id AS "threadId"
-        FROM thread_search_embeddings AS emb
+        FROM tide_thread_search_embeddings AS emb
         LEFT JOIN orchestration_v2_projection_threads AS threads
           ON threads.thread_id = emb.thread_id
         LEFT JOIN projection_projects AS projects

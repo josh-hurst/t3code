@@ -14,6 +14,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { INDEFINITE_SNOOZE_UNTIL } from "./threadSettled.ts";
 import {
   createOpenThreadPlacementHold,
   sortLaterThreads,
@@ -521,6 +522,9 @@ describe("threadLaterLead", () => {
     const at = { now: T0, recheckLimit: 3 };
     expect(threadLaterStatusLabel(held({ snoozedUntil: T3 }), at)).toBe("Snoozed, wakes in 3h");
     expect(threadLaterStatusLabel(held({}), at)).toBe("Set aside");
+    expect(threadLaterStatusLabel(held({ snoozedUntil: INDEFINITE_SNOOZE_UNTIL }), at)).toBe(
+      "Set aside",
+    );
     expect(
       threadLaterStatusLabel(held({ followUp: followUp({ quietCount: 1, dueAt: T0 }) }), {
         ...at,

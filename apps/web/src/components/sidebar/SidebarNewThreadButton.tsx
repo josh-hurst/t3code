@@ -134,10 +134,10 @@ export function SidebarNewThreadButton({
     );
     rawPickerItems.splice(noProjectIndex, 0, {
       value: NO_PROJECT_VALUE,
-      label: gt("No project"),
+      label: gt`No project`,
     });
   }
-  rawPickerItems.push({ value: ADD_PROJECT_VALUE, label: gt("Add project") });
+  rawPickerItems.push({ value: ADD_PROJECT_VALUE, label: gt`Add project` });
 
   // Pinning from a row keeps rows in place while the picker is open.
   const pickerItems = useOrderWhileOpen(rawPickerItems, (item) => item.value, pickerOpen);
@@ -180,18 +180,16 @@ export function SidebarNewThreadButton({
   const noProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");
 
   const newThreadLabel = newThreadShortcutLabel
-    ? gt("New thread ({shortcut})", { shortcut: newThreadShortcutLabel })
-    : gt("New thread");
+    ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
+    : gt`New thread`;
 
   const newThreadTooltip = !createsDirectly ? (
     <span className="flex flex-col gap-0.5">
       <span>{newThreadLabel}</span>
       <span className="text-muted-foreground">
         {newThreadInProjectShortcutLabel
-          ? gt("New thread in current project: Shift+click ({shortcut})", {
-              shortcut: newThreadInProjectShortcutLabel,
-            })
-          : gt("New thread in current project: Shift+click")}
+          ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+          : gt`New thread in current project: Shift+click`}
       </span>
     </span>
   ) : (
@@ -235,14 +233,14 @@ export function SidebarNewThreadButton({
           render={
             <SidebarMenuButton
               type="button"
-              aria-label={gt("New thread")}
+              aria-label={gt`New thread`}
               disabled={disabled}
               onClick={(event) => startDirectNewThread(event.shiftKey)}
             />
           }
         >
           <SquarePenIcon />
-          <span className="truncate">{gt("New thread")}</span>
+          <span className="truncate">{gt`New thread`}</span>
         </TooltipTrigger>
         <TooltipPopup side="right">{newThreadTooltip}</TooltipPopup>
       </Tooltip>
@@ -305,17 +303,13 @@ export function SidebarNewThreadButton({
           render={
             <ComboboxTrigger
               render={
-                <SidebarMenuButton
-                  type="button"
-                  aria-label={gt("New thread")}
-                  disabled={disabled}
-                />
+                <SidebarMenuButton type="button" aria-label={gt`New thread`} disabled={disabled} />
               }
             />
           }
         >
           <SquarePenIcon />
-          <span className="truncate">{gt("New thread")}</span>
+          <span className="truncate">{gt`New thread`}</span>
         </TooltipTrigger>
         <TooltipPopup side="right">{newThreadTooltip}</TooltipPopup>
       </Tooltip>
@@ -327,8 +321,8 @@ export function SidebarNewThreadButton({
         finalFocus={(closeType) => closeType === "keyboard"}
       >
         <ComboboxSearchInput
-          aria-label={gt("Search projects")}
-          placeholder={gt("Search projects...")}
+          aria-label={gt`Search projects`}
+          placeholder={gt`Search projects...`}
           value={pickerQuery}
           onChange={(event) => setPickerQuery(event.target.value)}
           onKeyDown={(event) => {

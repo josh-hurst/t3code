@@ -103,6 +103,9 @@ const makeFakeSpawner = () =>
         const handle = ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(pid),
           exitCode: Deferred.await(exitDeferred),
+          exitStatus: Deferred.await(exitDeferred).pipe(
+            Effect.map((code) => ({ _tag: "Exited" as const, code })),
+          ),
           isRunning: Deferred.isDone(exitDeferred).pipe(Effect.map((done) => !done)),
           kill: () =>
             closeOutputs.pipe(Effect.andThen(Deferred.succeed(released, undefined)), Effect.asVoid),

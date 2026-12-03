@@ -1,10 +1,9 @@
 import { msg } from "gt-react-native";
-import { Platform, type ViewStyle } from "react-native";
+import type { ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
 
-export const THREAD_LIST_V2_MONO_FONT = Platform.OS === "ios" ? "ui-monospace" : "monospace";
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-5 py-3";
 export const THREAD_LIST_V2_ROW_DIVIDERS = true;
 export const THREAD_LIST_V2_SIDEBAR_ROW_STYLE = {

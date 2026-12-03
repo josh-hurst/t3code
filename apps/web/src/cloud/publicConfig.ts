@@ -48,6 +48,9 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
   };
 }
 
+/** Relay trace export is disabled in this fork, so the server's opt-in is ignored. */
+export function setServerRelayTelemetry(_allowed: boolean | null): void {}
+
 /** Relay trace export is disabled in this fork. */
 export function relayTelemetryEnabled(): boolean | null {
   return false;

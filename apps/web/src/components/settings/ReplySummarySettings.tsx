@@ -93,7 +93,7 @@ export function ReplySummarySettings() {
           resetAction={
             isModelDirty ? (
               <SettingResetButton
-                ariaLabel={gt("Reset reply summary model to default")}
+                ariaLabel={gt`Reset reply summary model to default`}
                 onClick={() =>
                   updateSettings({
                     threadReplySummaryModelSelection:

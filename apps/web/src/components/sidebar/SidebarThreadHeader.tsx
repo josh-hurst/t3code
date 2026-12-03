@@ -12,7 +12,7 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SidebarBrand } from "./SidebarBrand";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
@@ -90,8 +90,8 @@ export function SidebarThreadHeader({
             value={searchQuery}
             onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
             onKeyDown={onSearchKeyDown}
-            placeholder={gt("Search", { $context: "search field placeholder" })}
-            aria-label={gt("Search threads")}
+            placeholder={gt({ context: "search field placeholder" })`Search`}
+            aria-label={gt`Search threads`}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={resultsVisible}
@@ -109,7 +109,7 @@ export function SidebarThreadHeader({
               size="icon-micro"
               variant="ghost-muted"
               className="shrink-0"
-              aria-label={gt("Clear thread search")}
+              aria-label={gt`Clear thread search`}
               onClick={() => {
                 onClearSearch();
                 searchInputRef.current?.focus();
@@ -159,42 +159,38 @@ function SidebarFocusStrip(props: {
       <span className="min-w-0 truncate">
         Only <span className="font-medium text-sidebar-foreground">{props.projects}</span>
       </span>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="icon-micro"
-              variant="ghost-muted"
-              className="shrink-0"
-              aria-label="Show all projects"
-              onClick={props.onShowAllProjects}
-            />
-          }
-        >
-          <XIcon />
-        </TooltipTrigger>
-        <TooltipPopup side="top">Show all projects</TooltipPopup>
-      </Tooltip>
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-micro"
+            variant="ghost-muted"
+            className="shrink-0"
+            aria-label="Show all projects"
+            onClick={props.onShowAllProjects}
+          />
+        }
+        label="Show all projects"
+      >
+        <XIcon />
+      </SharedTooltipTrigger>
       <span className="flex-1" />
       {props.needsYouElsewhere > 0 ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                aria-label={elsewhereLabel}
-                onClick={props.onShowAllProjects}
-                className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-0.5 font-medium text-primary hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              />
-            }
-          >
-            {/* The Needs you bell and colour say what the count is. */}
-            <BellDotIcon aria-hidden className="size-3.5" />
-            {props.needsYouElsewhere} elsewhere
-          </TooltipTrigger>
-          <TooltipPopup side="top">{elsewhereLabel}</TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-label={elsewhereLabel}
+              onClick={props.onShowAllProjects}
+              className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-0.5 font-medium text-primary hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            />
+          }
+          label={elsewhereLabel}
+        >
+          {/* The Needs you bell and colour say what the count is. */}
+          <BellDotIcon aria-hidden className="size-3.5" />
+          {props.needsYouElsewhere} elsewhere
+        </SharedTooltipTrigger>
       ) : null}
     </div>
   );
@@ -216,25 +212,23 @@ export function SidebarHeaderIconButton({
   "children" | "className" | "tooltip" | "isActive" | "aria-label"
 >) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <SidebarMenuButton
-            size="icon"
-            type="button"
-            aria-label={label}
-            {...rest}
-            className={cn("relative size-7 shrink-0", className)}
-          />
-        }
-      >
-        {children}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+    <SharedTooltipTrigger
+      render={
+        <SidebarMenuButton
+          size="icon"
+          type="button"
+          aria-label={label}
+          {...rest}
+          className={cn("relative size-7 shrink-0", className)}
         />
-      </TooltipTrigger>
-      <TooltipPopup side="top">{tooltip}</TooltipPopup>
-    </Tooltip>
+      }
+      label={tooltip}
+    >
+      {children}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+      />
+    </SharedTooltipTrigger>
   );
 }

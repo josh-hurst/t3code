@@ -45,10 +45,10 @@ export function ThreadSearchMatchExcerpt(props: {
         )}
       >
         {isUser
-          ? gt("You:", { $context: "label before a search snippet the user wrote" })
+          ? gt({ context: "label before a search snippet the user wrote" })`You:`
           : isSummary
-            ? gt("Summary:", { $context: "label before a search snippet from a thread summary" })
-            : gt("Agent:", { $context: "label before a search snippet the agent wrote" })}{" "}
+            ? gt({ context: "label before a search snippet from a thread summary" })`Summary:`
+            : gt({ context: "label before a search snippet the agent wrote" })`Agent:`}{" "}
       </Text>
       {parts.map((part) => (
         <Text

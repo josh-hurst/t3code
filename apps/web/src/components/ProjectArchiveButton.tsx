@@ -16,7 +16,7 @@ export function ProjectArchiveButton(props: {
         variant="ghost-muted"
         tabIndex={-1}
         aria-hidden="true"
-        title={gt("Archive {name}", { name: props.name })}
+        title={gt`Archive ${{ name: props.name }}`}
         onPointerDown={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => {

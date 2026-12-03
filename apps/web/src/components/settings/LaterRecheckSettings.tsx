@@ -24,7 +24,7 @@ export function LaterRecheckSettings() {
       resetAction={
         limit !== DEFAULT_SERVER_SETTINGS.laterRecheckLimit ? (
           <SettingResetButton
-            ariaLabel={gt("Reset unattended re-checks to default")}
+            ariaLabel={gt`Reset unattended re-checks to default`}
             onClick={() =>
               updateSettings({ laterRecheckLimit: DEFAULT_SERVER_SETTINGS.laterRecheckLimit })
             }
