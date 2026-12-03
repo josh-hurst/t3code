@@ -52,6 +52,8 @@ const USAGE_OUTPUT = {
   },
 };
 
+const USER_HOME = "/home/agy-user";
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 const probeWith = Effect.fn("probeWith")(function* (input: {
@@ -76,7 +78,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   const usage = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: "oauth-personal",
-    environment: { PATH: "/usr/bin:/bin" },
+    environment: { PATH: "/usr/bin:/bin", HOME: USER_HOME },
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
@@ -164,10 +166,34 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("asks for sign-in without running agy when the instance has no token", () =>
+    it.effect("reads the keyring sign-in from the user's home when the instance has no token", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({ script: "exit 9", signedIn: false });
+        const limits = yield* probeWith({
+          signedIn: false,
+          script: [
+            `[ "$HOME" = ${shellQuote(USER_HOME)} ] || exit 8`,
+            `[ -z "$AGY_ACP_FORCE_FILE_STORAGE$SSH_CONNECTION" ] || exit 7`,
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
+        });
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows.map((window) => window.id)).toEqual([
+          "3p-5h",
+          "gemini-5h",
+          "gemini-weekly",
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("asks for sign-in when the keyring has none, even though agy exits 0", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          signedIn: false,
+          script:
+            "echo 'Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.' >&2",
+        });
         expect(limits.unavailable).toEqual({
           reason: "unsupported",
           message: "Sign in with Google to see Antigravity limits.",

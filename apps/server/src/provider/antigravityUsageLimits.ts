@@ -144,14 +144,6 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
       return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
     }
-    if (!(yield* fs.exists(tokenPath))) {
-      yield* fs.remove(usageTokenPath, { force: true });
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: SIGN_IN_MESSAGE,
-      });
-    }
     const executable = yield* input.executable;
     if (
       executable.version !== null &&
@@ -163,14 +155,25 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: UPDATE_MESSAGE,
       });
     }
-    // Copy each time so the read follows the instance's current sign-in, not an older account.
+    // On macOS agy 1.5 can keep the instance's sign-in in the shared keyring with no token file;
+    // sessions then read that entry, and `agy usage` finds it only under the user's real home.
+    const hasTokenFile = yield* fs.exists(tokenPath);
     yield* fs.makeDirectory(path.dirname(usageTokenPath), { recursive: true, mode: 0o700 });
-    yield* fs.copyFile(tokenPath, usageTokenPath);
-    yield* fs.chmod(usageTokenPath, 0o600);
+    if (hasTokenFile) {
+      // Copy each time so the read follows the instance's current sign-in, not an older account.
+      yield* fs.copyFile(tokenPath, usageTokenPath);
+      yield* fs.chmod(usageTokenPath, 0o600);
+    } else {
+      yield* fs.remove(usageTokenPath, { force: true });
+    }
     const child = yield* spawner.spawn(
       ChildProcess.make(executable.executablePath, ["usage", "--json"], {
         cwd: usageHome,
-        env: antigravityUsageEnvironment(input.environment, usageHome, caBundlePath),
+        env: antigravityUsageEnvironment(
+          input.environment,
+          hasTokenFile ? usageHome : undefined,
+          caBundlePath,
+        ),
         extendEnv: false,
         shell: false,
         stdin: "ignore",
@@ -184,7 +187,10 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       ],
       { concurrency: "unbounded" },
     );
-    if (Number(exitCode) === 0) return antigravityUsageOutputToLimits(stdout.text, checkedAt);
+    // A keyring miss prints "Please sign in" and still exits 0.
+    if (Number(exitCode) === 0 && stdout.text.trim() !== "") {
+      return antigravityUsageOutputToLimits(stdout.text, checkedAt);
+    }
     if (/please sign in/i.test(stderr.text)) {
       return makeUnavailableUsageLimits({
         checkedAt,
