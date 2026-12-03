@@ -94,6 +94,7 @@ type TypographySettings = Pick<
   | "fontSizeSidebar"
   | "fontSizeChat"
   | "fontSmoothing"
+  | "bionicReading"
 >;
 
 export function getChangedTypographySettingLabels(
@@ -127,6 +128,9 @@ export function getChangedTypographySettingLabels(
       : []),
     ...(settings.fontSmoothing !== DEFAULT_UNIFIED_SETTINGS.fontSmoothing
       ? [resolve(msg("Font smoothing"))]
+      : []),
+    ...(settings.bionicReading !== DEFAULT_UNIFIED_SETTINGS.bionicReading
+      ? [resolve(msg("Bionic reading"))]
       : []),
   ];
 }

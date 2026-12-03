@@ -1,12 +1,15 @@
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import {
   markdownForNativeRendering,
+  markdownWithBionicReading,
   markdownWithFileEmbeds,
   markdownForNativeParsing,
   markdownWithInlineFileLinks,
   markdownWithTableBreaks,
   markdownWithTextDirection,
+  withoutBionicMarkers,
 } from "../lib/markdownDocument";
+import * as Clipboard from "expo-clipboard";
 import { useGT } from "gt-react-native";
 import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, Share, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -34,6 +37,7 @@ import { attachComposerContextClipboard } from "../lib/composerContextClipboard"
 import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerContext";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import type { HighlightScheme } from "../lib/highlights";
+import { themeColorFadedBy } from "../lib/mobileTheme";
 import {
   ENRICHED_INLINE_FILE_LINK_REGEX,
   enrichedTextLinkRegex,
@@ -238,7 +242,8 @@ function codeBlockElement(
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
-  const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
+  const { themeAppearance, mathRenderingEnabled, bionicReadingEnabled } =
+    useAppearancePreferences();
   // The library fills in {n}, {content} and {speech} itself when VoiceOver or TalkBack speaks.
   const accessibilityLabels = useMemo<AccessibilityLabels>(
     () => ({
@@ -273,10 +278,12 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [gt],
   );
   const { markdown, fileHrefs } = useMemo(() => {
+    const bionic = (markdown: string) =>
+      bionicReadingEnabled ? markdownWithBionicReading(markdown) : markdown;
     if (!fileEmbedLabel) {
       return {
         markdown: markdownWithTextDirection(
-          markdownForNativeRendering(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX),
+          bionic(markdownForNativeRendering(props.markdown, ENRICHED_INLINE_FILE_LINK_REGEX)),
         ),
         fileHrefs: new Set<string>(),
       };
@@ -288,9 +295,9 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     const files = markdownWithFileEmbeds(content, fileEmbedLabel);
     return {
       ...files,
-      markdown: markdownWithTextDirection(markdownWithTableBreaks(files.markdown)),
+      markdown: markdownWithTextDirection(bionic(markdownWithTableBreaks(files.markdown))),
     };
-  }, [props.markdown, fileEmbedLabel]);
+  }, [props.markdown, fileEmbedLabel, bionicReadingEnabled]);
   const [parsedLinkUrls, setParsedLinkUrls] = useState<ReadonlyArray<string>>([]);
   const onLinksChange = (links: MarkdownLinkOccurrence[]) => {
     const urls = [...new Set(links.map((link) => link.url))];
@@ -377,25 +384,39 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     () => decodeComposerContextFragment(props.contextClipboardFragment),
     [props.contextClipboardFragment],
   );
-  const onSelectionCopy = contextClipboardFragment
-    ? (event: SelectionCopyEvent) => {
-        writeCopiedSelectionComposerContext(
-          event,
-          contextClipboardFragment,
-          attachComposerContextClipboard,
-        );
-      }
-    : undefined;
+  const onSelectionCopy =
+    contextClipboardFragment || bionicReadingEnabled
+      ? (event: SelectionCopyEvent) => {
+          const text =
+            bionicReadingEnabled && event.format === "markdown"
+              ? withoutBionicMarkers(event.text)
+              : event.text;
+          const attachContext = () => {
+            if (!contextClipboardFragment) return;
+            writeCopiedSelectionComposerContext(
+              { ...event, text },
+              contextClipboardFragment,
+              attachComposerContextClipboard,
+            );
+          };
+          if (text === event.text) attachContext();
+          else void Clipboard.setStringAsync(text).then(attachContext, () => {});
+        }
+      : undefined;
   const { fontScale } = useWindowDimensions();
   const baseMarkdownStyle = useMemo(() => {
-    const style = enrichedStyle(props.textStyle, themeAppearance === "dark", fontScale);
+    // Bionic reading: the rest of each word recedes a little behind its bold start.
+    const textStyle = bionicReadingEnabled
+      ? { ...props.textStyle, color: themeColorFadedBy(props.textStyle.color, 0.75) }
+      : props.textStyle;
+    const style = enrichedStyle(textStyle, themeAppearance === "dark", fontScale);
     return {
       ...style,
       paragraph: props.textAlign
         ? { ...style.paragraph, textAlign: props.textAlign }
         : style.paragraph,
     };
-  }, [props.textStyle, props.textAlign, themeAppearance, fontScale]);
+  }, [props.textStyle, props.textAlign, themeAppearance, fontScale, bionicReadingEnabled]);
   // Link variants change as a message streams. The code renderer reads only the base style, so
   // it stays the same function and the library keeps its rendered blocks.
   const markdownStyle = useMemo(

@@ -53,6 +53,7 @@ const clientSettings: ClientSettings = {
   fontSizeSidebar: null,
   fontSizeTerminal: 12,
   fontSmoothing: true,
+  bionicReading: false,
   glassOpacity: 80,
   onboardingCompletedAt: null,
   panelAnimationDurationMs: 0,

@@ -89,6 +89,8 @@ interface AppearancePreferencesContextValue {
   readonly setCodeWordBreak: (value: boolean) => void;
   readonly mathRenderingEnabled: boolean;
   readonly setMathRenderingEnabled: (value: boolean) => void;
+  readonly bionicReadingEnabled: boolean;
+  readonly setBionicReadingEnabled: (value: boolean) => void;
   readonly chatFont: ChatFontId;
   readonly setChatFont: (value: ChatFontId) => void;
   readonly setChatFontSize: (value: number | null) => void;
@@ -337,6 +339,9 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const mathRenderingEnabled = storedPreferences?.mathRenderingEnabled === true;
   const setMathRenderingEnabled = (value: boolean) =>
     updatePreferences({ mathRenderingEnabled: value });
+  const bionicReadingEnabled = storedPreferences?.bionicReadingEnabled === true;
+  const setBionicReadingEnabled = (value: boolean) =>
+    updatePreferences({ bionicReadingEnabled: value });
 
   // Android draws bold through per-weight font files, which a single chosen family lacks.
   const chatFont =
@@ -374,6 +379,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setCodeWordBreak,
       mathRenderingEnabled,
       setMathRenderingEnabled,
+      bionicReadingEnabled,
+      setBionicReadingEnabled,
       chatFont,
       setChatFont,
       setChatFontSize,
@@ -404,6 +411,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setCodeWordBreak,
       mathRenderingEnabled,
       setMathRenderingEnabled,
+      bionicReadingEnabled,
+      setBionicReadingEnabled,
       chatFont,
       setChatFont,
       setChatFontSize,

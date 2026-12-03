@@ -332,6 +332,36 @@ function FontSmoothingRow() {
   );
 }
 
+function BionicReadingRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("bionic-reading")}
+      description={gt`Bold the start of each word in chat messages, so your eye can skim from word to word. Code and links stay as written.`}
+      resetAction={
+        settings.bionicReading !== DEFAULT_UNIFIED_SETTINGS.bionicReading ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset bionic reading to default`}
+            onClick={() =>
+              updateSettings({ bionicReading: DEFAULT_UNIFIED_SETTINGS.bionicReading })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={settings.bionicReading}
+          onCheckedChange={(checked) => updateSettings({ bionicReading: Boolean(checked) })}
+          aria-label={gt`Bionic reading`}
+        />
+      }
+    />
+  );
+}
+
 function WordWrapRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
@@ -452,6 +482,7 @@ export function TypographySection() {
   return (
     <SettingsSection id="typography" title={gt`Typography`}>
       {showAdvanced ? <FontSettingsGroup /> : <SimpleFontRows />}
+      <BionicReadingRow />
       <WordWrapRow />
       <AdvancedSettings
         targetIds={[searchableSetting("separate-fonts").id, searchableSetting("font-smoothing").id]}

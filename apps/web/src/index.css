@@ -2330,6 +2330,24 @@ code {
   font-weight: 700;
 }
 
+/* Bionic reading: the rest of each word recedes a little behind its bold start. */
+.chat-markdown[data-bionic-reading] {
+  --bionic-ink: var(--foreground);
+}
+
+.chat-markdown.user-message-markdown[data-bionic-reading] {
+  --bionic-ink: var(--contrast-message-foreground);
+}
+
+:where(.chat-markdown[data-bionic-reading] > *) {
+  color: color-mix(in srgb, currentColor 80%, transparent);
+}
+
+:where(.chat-markdown[data-bionic-reading])
+  :where([data-bionic], strong, th, h1, h2, h3, h4, h5, h6):not(a *) {
+  color: var(--bionic-ink);
+}
+
 .chat-markdown pre {
   max-width: 100%;
   overflow-x: auto;

@@ -526,6 +526,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     macOnly: true,
   },
   {
+    id: "bionic-reading",
+    title: msg("Bionic reading"),
+    to: "/settings/appearance",
+    searchTerms: [msg("typography bold word starts skim focus adhd dyslexia chat messages")],
+  },
+  {
     id: "word-wrap",
     title: msg("Word wrap"),
     to: "/settings/appearance",

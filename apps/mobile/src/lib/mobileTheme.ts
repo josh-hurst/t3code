@@ -323,6 +323,14 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
+/** `color` with its own alpha scaled by `factor`. */
+export function themeColorFadedBy(color: string, factor: number): string {
+  const hexAlpha = /^#[\da-f]{6}([\da-f]{2})$/i.exec(color)?.[1];
+  const rgbAlpha = /^rgba?\(\s*\d+[,\s]+\d+[,\s]+\d+[,\s/]+([\d.]+)\s*\)$/i.exec(color.trim())?.[1];
+  const alpha = hexAlpha ? Number.parseInt(hexAlpha, 16) / 255 : rgbAlpha ? Number(rgbAlpha) : 1;
+  return themeColorWithAlpha(color, alpha * factor);
+}
+
 export function createMobileThemeVariables(
   colors: ThemeColors,
   appearance: MobileThemeAppearance,

@@ -756,3 +756,32 @@ describe("wordsHast", () => {
     expect(preserved).not.toContain('id="user-content-user-content-fnref-1"');
   });
 });
+
+describe("bionic reading", () => {
+  // `[Rea]ding` marks a bold fixation; other tags drop out.
+  const marked = (markdown: string) =>
+    wordsHtml(markdown, { bionic: true })
+      .replace(/<span class="font-semibold" data-bionic="">([^<]*)<\/span>/g, "[$1]")
+      .replace(/<(?!\/?(?:code|a|strong|h1)\b)[^>]+>/g, "")
+      .replace(/<(\/?\w+)[^>]*>/g, "<$1>");
+
+  it("bolds the start of prose words and keeps the text", () => {
+    expect(marked("The quick, “brown” fox's well-known jump.")).toBe(
+      "[Th]e [qui]ck, “[bro]wn” [fox]'s [well]-known [ju]mp.",
+    );
+  });
+
+  it("keeps code, links, headings, emphasis and non-word tokens whole", () => {
+    expect(
+      marked(
+        "# Heading\n\nRun `npm test` on src/app.ts with $skill and model:codex/gpt, see [docs](https://x.y) and **bold** 你好世界.",
+      ),
+    ).toBe(
+      "<h1>Heading</h1>\n[Ru]n <code>npm test</code> [o]n src/app.ts [wi]th $skill [an]d model:codex/gpt, [se]e <a>docs</a> [an]d <strong>bold</strong> 你好世界.",
+    );
+  });
+
+  it("is off by default", () => {
+    expect(wordsHtml("Reading mode")).not.toContain("data-bionic");
+  });
+});

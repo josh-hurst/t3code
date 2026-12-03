@@ -14,6 +14,7 @@ import {
 } from "@t3tools/shared/markdownLinks";
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { hasRightToLeftLetter, textDirection } from "@t3tools/shared/textDirection";
+import { bionicFixations } from "@t3tools/shared/bionicReading";
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkKeepWindowsProsePaths);
 export type MarkdownNode = Root | RootContent;
@@ -765,4 +766,58 @@ export function markdownWithTextDirection(markdown: string): string {
     mark(block);
   }
   return applyMarkdownEdits(markdown, edits);
+}
+
+// Already bold, or text whose markers would collide with the wrappers or change a destination.
+const BIONIC_SKIPPED = new Set<MarkdownNode["type"]>([
+  "heading",
+  "strong",
+  "emphasis",
+  "delete",
+  "link",
+  "linkReference",
+]);
+
+/**
+ * Bionic reading: wraps the start of each prose word in `**`, as the web bolds it. The native
+ * renderer has no inline weight of its own, so Copy as Markdown strips these markers again.
+ */
+export function markdownWithBionicReading(markdown: string): string {
+  const [, source] = splitLeadingBom(markdown);
+  const edits: MarkdownEdit[] = [];
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "text") {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start === undefined || end === undefined) return;
+      // Raw source keeps escapes and container markers out of words, so offsets stay exact.
+      for (const fixation of bionicFixations(source.slice(start, end))) {
+        const open = start + fixation.start;
+        const close = start + fixation.end;
+        // A `*` beside a wrapper would merge into one delimiter run.
+        if (source[open - 1] === "*" || source[close] === "*") continue;
+        edits.push({ start: open, end: open, content: "**" });
+        edits.push({ start: close, end: close, content: "**" });
+      }
+      return;
+    }
+    if (BIONIC_SKIPPED.has(node.type) || !("children" in node)) return;
+    // Math is plain text to remark but a formula to the native renderer.
+    if (
+      (node.type === "paragraph" || node.type === "tableCell") &&
+      /\$|\\[([]/.test(source.slice(node.position?.start.offset, node.position?.end.offset))
+    )
+      return;
+    node.children.forEach(visit);
+  };
+  visit(parser.parse(markdown));
+  return applyMarkdownEdits(markdown, edits);
+}
+
+const BIONIC_WORD_START = /\*\*([\p{L}\p{M}'’-]+)\*\*(?=[\p{L}\p{M}])/gu;
+const BIONIC_ONE_LETTER_WORD = /(?<![\p{L}\p{M}*])\*\*(\p{L})\*\*(?![\p{L}\p{M}*])/gu;
+
+/** Copied Markdown without the markers `markdownWithBionicReading` added. */
+export function withoutBionicMarkers(markdown: string): string {
+  return markdown.replace(BIONIC_WORD_START, "$1").replace(BIONIC_ONE_LETTER_WORD, "$1");
 }

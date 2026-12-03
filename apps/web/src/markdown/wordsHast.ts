@@ -21,6 +21,7 @@ import {
   sanitizeChatHast,
 } from "@t3tools/shared/markdownHast";
 
+import { addBionicFixations } from "../components/chat/markdownBionic";
 import { rehypeChipPunctuation } from "../components/chat/markdownChipPunctuation";
 import { rehypeHeadingIds } from "../components/chat/markdownFragments";
 import { rehypeTextDirection } from "../components/chat/markdownTextDirection";
@@ -63,6 +64,8 @@ export interface WordsHastOptions {
   readonly escapeHtml: boolean;
   /** `★ Insight ───` blocks render as insight callouts. */
   readonly insights: boolean;
+  /** Bionic reading: the start of each prose word renders bold. */
+  readonly bionic?: boolean;
   readonly extensions: MarkdownExtensions;
 }
 
@@ -1322,6 +1325,7 @@ export function wordsHast(text: string, options: WordsHastOptions): Root {
   addHeadingIds(hast);
   addTextDirection(hast as never);
   groupChipPunctuation(hast as never);
+  if (options.bionic) addBionicFixations(hast);
   return hast;
 }
 

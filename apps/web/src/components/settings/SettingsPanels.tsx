@@ -858,6 +858,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       fontFamilyChat: DEFAULT_UNIFIED_SETTINGS.fontFamilyChat,
       fontSizeChat: DEFAULT_UNIFIED_SETTINGS.fontSizeChat,
       fontSmoothing: DEFAULT_UNIFIED_SETTINGS.fontSmoothing,
+      bionicReading: DEFAULT_UNIFIED_SETTINGS.bionicReading,
       browserDefaultViewport: DEFAULT_UNIFIED_SETTINGS.browserDefaultViewport,
       browserDefaultZoomFactor: DEFAULT_UNIFIED_SETTINGS.browserDefaultZoomFactor,
       browserDefaultAppearance: DEFAULT_UNIFIED_SETTINGS.browserDefaultAppearance,

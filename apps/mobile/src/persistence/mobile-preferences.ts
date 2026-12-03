@@ -164,6 +164,7 @@ export interface Preferences {
   readonly codeFontSize?: number | null;
   readonly codeWordBreak?: boolean;
   readonly mathRenderingEnabled?: boolean;
+  readonly bionicReadingEnabled?: boolean;
   readonly chatFont?: ChatFontId;
   readonly chatFontSize?: number | null;
   /** Unset means on: crash reports are sent unless the user turns them off. */
@@ -284,6 +285,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     codeFontSize?: number | null;
     codeWordBreak?: boolean;
     mathRenderingEnabled?: boolean;
+    bionicReadingEnabled?: boolean;
     chatFont?: ChatFontId;
     chatFontSize?: number | null;
     crashReportsEnabled?: boolean;
@@ -403,6 +405,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.codeWordBreak === "boolean") preferences.codeWordBreak = parsed.codeWordBreak;
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
+  if (typeof parsed.bionicReadingEnabled === "boolean")
+    preferences.bionicReadingEnabled = parsed.bionicReadingEnabled;
   if (typeof parsed.chatFont === "string")
     preferences.chatFont = normalizeChatFont(parsed.chatFont);
   if (typeof parsed.chatFontSize === "number" || parsed.chatFontSize === null) {

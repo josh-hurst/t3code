@@ -47,6 +47,10 @@
       "types": "./src/themePreview.ts",
       "import": "./src/themePreview.ts"
     },
+    "./bionicReading": {
+      "types": "./src/bionicReading.ts",
+      "import": "./src/bionicReading.ts"
+    },
     "./textDirection": {
       "types": "./src/textDirection.ts",
       "import": "./src/textDirection.ts"

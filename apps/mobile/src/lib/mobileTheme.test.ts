@@ -18,6 +18,7 @@ import {
   DEFAULT_MOBILE_THEME_ID,
   flattenThemeColor,
   getMobileThemeColors,
+  themeColorFadedBy,
   getMobileThemeVariables,
   resolveMobileThemeIds,
   themeColorWithAlpha,
@@ -319,5 +320,14 @@ describe("mobile themes", () => {
         contrastRatio(variables["--color-md-user-code-text"], codeSurface),
       ).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe("themeColorFadedBy", () => {
+  it("scales a color's own alpha", () => {
+    expect(themeColorFadedBy("#112233", 0.5)).toBe("rgba(17, 34, 51, 0.5)");
+    expect(themeColorFadedBy("#11223380", 0.5)).toBe(`rgba(17, 34, 51, ${(128 / 255) * 0.5})`);
+    expect(themeColorFadedBy("rgba(1, 2, 3, 0.8)", 0.5)).toBe("rgba(1, 2, 3, 0.4)");
+    expect(themeColorFadedBy("rgb(1, 2, 3)", 0.5)).toBe("rgba(1, 2, 3, 0.5)");
   });
 });

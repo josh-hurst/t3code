@@ -97,6 +97,8 @@ export function TextAppearanceSection() {
     setMonoFontId,
     mathRenderingEnabled,
     setMathRenderingEnabled,
+    bionicReadingEnabled,
+    setBionicReadingEnabled,
   } = useAppearancePreferences();
 
   return (
@@ -138,6 +140,14 @@ export function TextAppearanceSection() {
         label={gt`Render math`}
         value={mathRenderingEnabled}
         onValueChange={setMathRenderingEnabled}
+      />
+      <SettingsSwitchRow
+        disabled={!isReady}
+        icon="bold"
+        label={gt`Bionic reading`}
+        subtitle={gt`Bold the start of each word in chat messages, so your eye can skim from word to word.`}
+        value={bionicReadingEnabled}
+        onValueChange={setBionicReadingEnabled}
       />
     </SettingsSection>
   );
