@@ -4498,17 +4498,30 @@ it.each([true, false])(
 );
 
 it.each([
-  [undefined, true],
-  ["commentary", false],
+  ["notification", undefined, true],
+  ["notification", "commentary", false],
+  ["steer", undefined, true],
+  ["steer", "commentary", false],
+  ["restart", undefined, false],
 ] as const)(
-  "keeps the answer that follows a mid-run notification visible, phase=%s",
-  (phase, kept) => {
+  "keeps the answer to the question visible across a mid-run %s, phase=%s",
+  (input, phase, kept) => {
     const runId = RunId.make("run-1");
     const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+    // A steer the agent reads in place stays in the run's one attempt.
+    const attempt = {
+      id: RunAttemptId.make("attempt-1"),
+      runId,
+      attemptOrdinal: 1,
+      rootNodeId: NodeId.make("node-root"),
+      status: "completed" as const,
+      completedAt: DateTime.makeUnsafe(time(5)),
+    };
     const work = (id: string, second: number, notification = false) => ({
       kind: "work" as const,
       id,
       createdAt: time(second),
+      attempt,
       entry: {
         id,
         runId,
@@ -4523,15 +4536,18 @@ it.each([
       role: "user" | "assistant",
       second: number,
       replyPhase?: "commentary" | "final_answer",
+      inputIntent?: "steer",
     ) => ({
       kind: "message" as const,
       id,
       createdAt: time(second),
+      attempt,
       message: {
         id: MessageId.make(id),
         role,
         text: id,
         runId,
+        ...(inputIntent === undefined ? {} : { inputIntent }),
         createdAt: time(second),
         updatedAt: time(second),
         streaming: false,
@@ -4543,11 +4559,15 @@ it.each([
     for (const toolCallVisibility of ["showAll", "zen"] as const) {
       const rows = deriveMessagesTimelineRows({
         toolCallVisibility,
+        // A notification reaches the run before the answer; a child's message steers in after it.
         timelineEntries: [
           message("question", "user", 0),
           work("search", 1),
-          work("subagent-finished", 2, true),
+          ...(input === "notification" ? [work("subagent-finished", 2, true)] : []),
           message("answer", "assistant", 3, phase),
+          ...(input === "notification"
+            ? []
+            : [message("child-update", "user", 3, undefined, "steer")]),
           work("read-result", 4),
           message(
             "result-report",
@@ -4555,7 +4575,12 @@ it.each([
             5,
             phase === undefined ? undefined : "final_answer",
           ),
-        ],
+        ].map((entry, index, entries) =>
+          // A steer that cancels and restarts the run opens a new attempt.
+          input === "restart" && index >= entries.findIndex(({ id }) => id === "child-update")
+            ? { ...entry, attempt: { ...attempt, id: RunAttemptId.make("attempt-2") } }
+            : entry,
+        ),
         latestRun: { runId, status: "completed", startedAt: time(0), completedAt: time(5) },
         isWorking: false,
         turnDiffSummaries: [],

@@ -842,20 +842,28 @@ function retainedAssistantReplyEntryIds(
       replyEntryIds.add(entry.id);
     }
   }
-  for (const id of midRunNotificationReplyIds(timelineEntries)) replyEntryIds.add(id);
+  for (const id of midRunInputReplyIds(timelineEntries)) replyEntryIds.add(id);
   return replyEntryIds;
 }
 
-// An agent reads a notification that lands mid-run only when it gets to it, so the reply to the
-// earlier input can come after it. Without reply phases, every reply in that run may be an answer.
-function midRunNotificationReplyIds(timelineEntries: ReadonlyArray<TimelineEntry>): string[] {
+// An agent that reads an input sent mid-run (a notification, a steer) only when it gets to it
+// can answer the earlier input after that input lands. Without reply phases, every reply in that
+// attempt may be an answer. A steer that restarts the run opens a new attempt, so a steer counts
+// only with the other inputs of its own known attempt.
+function midRunInputReplyIds(timelineEntries: ReadonlyArray<TimelineEntry>): string[] {
   const inputCountByRunId = new Map<RunId, number>();
+  const inputCountByAttemptId = new Map<RunAttemptId, number>();
   const phasedRunIds = new Set<RunId>();
   for (const entry of timelineEntries) {
     const runId = responseBoundaryRunId(entry);
     if (runId === null) continue;
-    if (timelineEntryStartsResponse(entry)) {
-      inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
+    const startsResponse = timelineEntryStartsResponse(entry);
+    if (startsResponse || timelineEntryIsSteer(entry)) {
+      if (startsResponse) inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
+      const attemptId = entry.attempt?.id;
+      if (attemptId !== undefined) {
+        inputCountByAttemptId.set(attemptId, (inputCountByAttemptId.get(attemptId) ?? 0) + 1);
+      }
     } else if (
       entry.kind === "message" &&
       entry.projectedItem?.item.type === "assistant_message" &&
@@ -870,7 +878,8 @@ function midRunNotificationReplyIds(timelineEntries: ReadonlyArray<TimelineEntry
     !entry.message.streaming &&
     entry.message.runId != null &&
     !phasedRunIds.has(entry.message.runId) &&
-    (inputCountByRunId.get(entry.message.runId) ?? 0) > 1
+    ((inputCountByRunId.get(entry.message.runId) ?? 0) > 1 ||
+      (entry.attempt !== undefined && (inputCountByAttemptId.get(entry.attempt.id) ?? 0) > 1))
       ? [entry.id]
       : [],
   );

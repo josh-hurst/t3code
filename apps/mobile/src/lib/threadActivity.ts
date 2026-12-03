@@ -144,6 +144,7 @@ export interface ThreadFeedMessage {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly runId: RunId | null;
+  readonly attemptId?: RunAttemptId | null;
   readonly streaming: boolean;
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
   readonly createdBy?: OrchestrationV2Actor;
@@ -1202,24 +1203,36 @@ function feedEntryFoldRunId(entry: ThreadFeedEntry, runlessKey: RunId | null): R
     : null;
 }
 
-// An agent reads a notification that lands mid-run only when it gets to it, so the reply to the
-// earlier input can come after it. Without reply phases, every reply in that run may be an answer.
+// An agent that reads an input sent mid-run (a notification, a steer) only when it gets to it
+// can answer the earlier input after that input lands. Without reply phases, every reply in that
+// attempt may be an answer. A steer that restarts the run opens a new attempt, so a steer counts
+// only with the other inputs of its own known attempt.
 function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<MessageId> {
   const ids = new Set<MessageId>();
   const inputCountByRunId = new Map<RunId, number>();
+  const inputCountByAttemptId = new Map<RunAttemptId, number>();
   const phasedRunIds = new Set<RunId>();
+  const countInput = (runId: RunId, attemptId: RunAttemptId | null | undefined, steer: boolean) => {
+    if (!steer) inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
+    if (attemptId != null) {
+      inputCountByAttemptId.set(attemptId, (inputCountByAttemptId.get(attemptId) ?? 0) + 1);
+    }
+  };
   for (const entry of feed) {
-    if (startsResponse(entry)) {
-      const runId =
-        entry.type === "message"
-          ? entry.message.runId
-          : entry.type === "activity-group"
-            ? entry.runId
-            : null;
-      if (runId != null) inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
+    if (entry.type === "message" && entry.message.role === "user") {
+      if (entry.message.runId == null) continue;
+      countInput(entry.message.runId, entry.message.attemptId, isSteerMessage(entry.message));
       continue;
     }
-    if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+    if (entry.type === "activity-group") {
+      for (const activity of entry.activities) {
+        if (activity.projectedItem.item.type !== "notification" || activity.runId === null)
+          continue;
+        countInput(activity.runId, activity.attemptId, false);
+      }
+      continue;
+    }
+    if (entry.type !== "message") continue;
     const item = entry.message.projectedItem?.item;
     if (item?.type !== "assistant_message" || item.phase === undefined) continue;
     if (entry.message.runId != null) phasedRunIds.add(entry.message.runId);
@@ -1232,7 +1245,9 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
       !entry.message.streaming &&
       entry.message.runId != null &&
       !phasedRunIds.has(entry.message.runId) &&
-      (inputCountByRunId.get(entry.message.runId) ?? 0) > 1
+      ((inputCountByRunId.get(entry.message.runId) ?? 0) > 1 ||
+        (entry.message.attemptId != null &&
+          (inputCountByAttemptId.get(entry.message.attemptId) ?? 0) > 1))
     ) {
       ids.add(entry.message.id);
     }
@@ -2740,6 +2755,7 @@ export function buildThreadFeed(
           ...(item.type === "user_message" && item.context ? { context: item.context } : {}),
           attachments: item.attachments ?? [],
           runId: item.runId,
+          attemptId,
           streaming: item.type === "assistant_message" && item.streaming,
           ...(item.type === "user_message"
             ? {
