@@ -590,11 +590,18 @@ function useSidebarThreads(input: {
   const settledAwayThreads = tide
     ? threadsSettledWhileAway(settledThreads, settledAwayStretches)
     : EMPTY_THREADS;
-  // Rows drawn under their parent in the same list, and how deep.
+  // Rows drawn under their parent, and how deep. Children whose parent sits in another section
+  // gather under one header naming it.
+  const allThreadsByKey = new Map(
+    threads.map((thread) => [threadShellKey(thread), thread] as const),
+  );
+  const hasThread = (key: string) => allThreadsByKey.has(key);
   const nestDepthByKey = new Map<string, number>();
+  const parentHeaderByKey = new Map<string, string>();
   const nest = (list: readonly EnvironmentThreadShell[]) => {
-    const nested = nestSidebarRows(list, threadShellKey, sidebarThreadParentKey);
+    const nested = nestSidebarRows(list, threadShellKey, sidebarThreadParentKey, hasThread);
     for (const [key, depth] of nested.depthByKey) nestDepthByKey.set(key, depth);
+    for (const [key, parent] of nested.parentHeaderByKey) parentHeaderByKey.set(key, parent);
     return nested.rows;
   };
   const pinnedThreads = nest(partition.pinnedThreads);
@@ -632,7 +639,12 @@ function useSidebarThreads(input: {
     const arranged = arrangeTide(partition.activeThreads);
     const visibleTrail = nest(arranged.visibleTrail);
     const rehome = <Label,>(labels: ReadonlyMap<string, Label>) =>
-      rehomeSidebarRowLabels(arranged.visibleTrail.map(threadShellKey), nestDepthByKey, labels);
+      rehomeSidebarRowLabels(
+        arranged.visibleTrail.map(threadShellKey),
+        nestDepthByKey,
+        labels,
+        parentHeaderByKey,
+      );
     const divider = arranged.groupDividerKey;
     return {
       ...arranged,
@@ -658,7 +670,9 @@ function useSidebarThreads(input: {
     }
     const arranged = arrangeTide(list);
     const nestedKeys = (rows: readonly EnvironmentThreadShell[]) =>
-      nestSidebarRows(rows, threadShellKey, sidebarThreadParentKey).rows.map(threadShellKey);
+      nestSidebarRows(rows, threadShellKey, sidebarThreadParentKey, hasThread).rows.map(
+        threadShellKey,
+      );
     return {
       order: [...arranged.needsYou, ...arranged.trail].map(threadShellKey),
       zones: {
@@ -707,9 +721,8 @@ function useSidebarThreads(input: {
   const arrangeSettledKeys =
     tide && groupProjectOf !== null
       ? (keys: readonly string[]) => {
-          const byKey = new Map(threads.map((thread) => [threadShellKey(thread), thread] as const));
           return arrangeTideHistory(
-            keys.flatMap((key) => byKey.get(key) ?? []),
+            keys.flatMap((key) => allThreadsByKey.get(key) ?? []),
             { nowMs, projectOf: groupProjectOf },
           ).threads.map(threadShellKey);
         }
@@ -722,6 +735,7 @@ function useSidebarThreads(input: {
           unnestedSettledRows.map(threadShellKey),
           nestDepthByKey,
           tideHistory.groupLabelByKey,
+          parentHeaderByKey,
         )),
   ]);
   const visibleSnoozedThreads = nest(
@@ -787,17 +801,10 @@ function useSidebarThreads(input: {
   ] as const) {
     for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
   }
-  // A nested thread drawn away from its parent names it instead of indenting.
   const nestedUnderTitleByKey = new Map<string, string>();
-  const detached = orderedThreads.filter(
-    (thread) => thread.nestedUnder && !nestDepthByKey.has(threadShellKey(thread)),
-  );
-  if (detached.length > 0) {
-    const byKey = new Map(threads.map((thread) => [threadShellKey(thread), thread] as const));
-    for (const thread of detached) {
-      const parent = byKey.get(sidebarThreadParentKey(thread) ?? "");
-      if (parent) nestedUnderTitleByKey.set(threadShellKey(thread), parent.title);
-    }
+  for (const [key, parentKey] of parentHeaderByKey) {
+    const parent = allThreadsByKey.get(parentKey);
+    if (parent) nestedUnderTitleByKey.set(key, parent.title);
   }
   return {
     nestedUnderTitleByKey,
@@ -1213,6 +1220,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   const rowDetail = useClientSettings((s) => s.sidebarRowDetail);
+  const rowText = useClientSettings((s) => s.sidebarRowText);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const {
     settleThread,
@@ -4574,6 +4582,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               EMPTY_PROVIDER_ENTRIES
                             }
                             rowDetail={rowDetail}
+                            rowText={rowText}
                             tide={tide}
                             tideTimeAt={tideTimeAtByKey.get(threadKey) ?? null}
                             needsYou={needsYouKeys.has(threadKey)}

@@ -76,6 +76,8 @@ export interface SettingsSearchItem {
   readonly textGeneratorsOnly?: boolean;
   /** Rows that only apply to, and only show with, the classic sidebar. */
   readonly classicSidebarOnly?: boolean;
+  /** Rows that only apply to, and only show with, the new sidebar. */
+  readonly newSidebarOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
 }
@@ -579,6 +581,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Thread row details"),
     to: "/settings/general",
     searchTerms: ["sidebar branch latest message preview last reply subtitle second line"],
+  },
+  {
+    id: "sidebar-row-text",
+    title: msg("Thread row text"),
+    to: "/settings/general",
+    searchTerms: [msg("sidebar third line outcome summary question compact two line rows hide")],
+    newSidebarOnly: true,
   },
   {
     id: "sidebar-footer-items",
@@ -1820,7 +1829,8 @@ export function filterAvailableSettingsSearchItems(
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
-      (!item.classicSidebarOnly || availability.sidebarClassicEnabled === true),
+      (!item.classicSidebarOnly || availability.sidebarClassicEnabled === true) &&
+      (!item.newSidebarOnly || availability.sidebarClassicEnabled !== true),
   );
 }
 

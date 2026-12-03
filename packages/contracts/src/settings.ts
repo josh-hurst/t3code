@@ -627,6 +627,8 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),
   ),
   sidebarRowDetail: SidebarRowDetail.pipe(Schema.withDecodingDefault(Effect.succeed("branch"))),
+  // The new layout's line of text under a thread row's title; its status word stays when off.
+  sidebarRowText: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarNeedsYouPlacement: SidebarNeedsYouPlacement.pipe(
     Schema.withDecodingDefault(Effect.succeed("off")),
   ),
@@ -2245,6 +2247,7 @@ export const ClientSettingsPatch = Schema.Struct({
   newThreadProjectRankingThreads: Schema.optionalKey(NewThreadProjectRankingThreads),
   sidebarThreadSortOrder: Schema.optionalKey(SidebarThreadSortOrder),
   sidebarRowDetail: Schema.optionalKey(SidebarRowDetail),
+  sidebarRowText: Schema.optionalKey(Schema.Boolean),
   sidebarNeedsYouPlacement: Schema.optionalKey(SidebarNeedsYouPlacement),
   sidebarNeedsYouIncludesCompleted: Schema.optionalKey(Schema.Boolean),
   timestampFormat: Schema.optionalKey(TimestampFormat),

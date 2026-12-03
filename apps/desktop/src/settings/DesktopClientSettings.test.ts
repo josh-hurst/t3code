@@ -67,6 +67,7 @@ const clientSettings: ClientSettings = {
   sidebarProjectSortOrder: "manual",
   sidebarThreadSortOrder: "created_at",
   sidebarRowDetail: "branch",
+  sidebarRowText: true,
   sidebarNeedsYouPlacement: "off",
   sidebarNeedsYouIncludesCompleted: true,
   boringSidebarEnabled: false,

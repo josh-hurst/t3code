@@ -358,32 +358,51 @@ export function sidebarThreadParentKey(
 }
 
 const NO_NEST_DEPTHS: ReadonlyMap<string, number> = new Map();
+const NO_PARENT_HEADERS: ReadonlyMap<string, string> = new Map();
 
 /**
  * Puts each row whose parent is in the same list right under it, children in list order, and
- * gives each such row its depth. A row whose parent is elsewhere keeps its place.
+ * gives each such row its depth. Rows whose parent is elsewhere keep their place, unless
+ * `headsParent` accepts that parent: then its children gather at the first one's place, one level
+ * in, under a header for the parent that `parentHeaderByKey` hangs on the first of them.
  */
 export function nestSidebarRows<T>(
   rows: readonly T[],
   keyOf: (row: T) => string,
   parentKeyOf: (row: T) => string | null,
-): { readonly rows: readonly T[]; readonly depthByKey: ReadonlyMap<string, number> } {
+  headsParent?: (parentKey: string) => boolean,
+): {
+  readonly rows: readonly T[];
+  readonly depthByKey: ReadonlyMap<string, number>;
+  readonly parentHeaderByKey: ReadonlyMap<string, string>;
+} {
   const keys = new Set(rows.map(keyOf));
   const childrenByKey = new Map<string, T[]>();
-  const roots: T[] = [];
+  const roots: Array<{ readonly row: T } | { readonly headerFor: string }> = [];
   for (const row of rows) {
     const parentKey = parentKeyOf(row);
-    if (parentKey === null || parentKey === keyOf(row) || !keys.has(parentKey)) {
-      roots.push(row);
+    const elsewhere = parentKey !== null && !keys.has(parentKey);
+    if (
+      parentKey === null ||
+      parentKey === keyOf(row) ||
+      (elsewhere && headsParent?.(parentKey) !== true)
+    ) {
+      roots.push({ row });
       continue;
     }
     const siblings = childrenByKey.get(parentKey);
     if (siblings) siblings.push(row);
-    else childrenByKey.set(parentKey, [row]);
+    else {
+      childrenByKey.set(parentKey, [row]);
+      if (elsewhere) roots.push({ headerFor: parentKey });
+    }
   }
-  if (childrenByKey.size === 0) return { rows, depthByKey: NO_NEST_DEPTHS };
+  if (childrenByKey.size === 0) {
+    return { rows, depthByKey: NO_NEST_DEPTHS, parentHeaderByKey: NO_PARENT_HEADERS };
+  }
   const ordered: T[] = [];
   const depthByKey = new Map<string, number>();
+  const parentHeaderByKey = new Map<string, string>();
   const placed = new Set<string>();
   const place = (row: T, depth: number) => {
     const key = keyOf(row);
@@ -393,30 +412,41 @@ export function nestSidebarRows<T>(
     if (depth > 0) depthByKey.set(key, depth);
     for (const child of childrenByKey.get(key) ?? []) place(child, depth + 1);
   };
-  for (const root of roots) place(root, 0);
+  for (const root of roots) {
+    if ("row" in root) {
+      place(root.row, 0);
+      continue;
+    }
+    const children = childrenByKey.get(root.headerFor) ?? [];
+    if (children[0] !== undefined) parentHeaderByKey.set(keyOf(children[0]), root.headerFor);
+    for (const child of children) place(child, 1);
+  }
   // A loop in a stale snapshot has no root, so its rows end the list unnested.
   for (const row of rows) if (!placed.has(keyOf(row))) ordered.push(row);
-  return { rows: ordered, depthByKey };
+  return { rows: ordered, depthByKey, parentHeaderByKey };
 }
 
 /**
  * A label above a row that nesting indents moves to the next row that kept its place, unless
- * another group starts first; the indented row now belongs to its parent's group.
+ * another group starts first; the indented row now belongs to its parent's group. A row under a
+ * parent header starts its own block, so it keeps its label.
  */
 export function rehomeSidebarRowLabels<Label>(
   keys: readonly string[],
   depthByKey: ReadonlyMap<string, number>,
   labels: ReadonlyMap<string, Label>,
+  parentHeaderByKey: ReadonlyMap<string, string> = NO_PARENT_HEADERS,
 ): ReadonlyMap<string, Label> {
-  if (![...labels.keys()].some((key) => depthByKey.has(key))) return labels;
+  const indented = (key: string) => depthByKey.has(key) && !parentHeaderByKey.has(key);
+  if (![...labels.keys()].some(indented)) return labels;
   const rehomed = new Map(labels);
   keys.forEach((key, index) => {
     const label = labels.get(key);
-    if (label === undefined || !depthByKey.has(key)) return;
+    if (label === undefined || !indented(key)) return;
     rehomed.delete(key);
     for (const candidate of keys.slice(index + 1)) {
       if (labels.has(candidate)) return;
-      if (!depthByKey.has(candidate)) {
+      if (!indented(candidate)) {
         rehomed.set(candidate, label);
         return;
       }

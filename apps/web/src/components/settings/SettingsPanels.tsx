@@ -578,6 +578,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarRowDetail !== DEFAULT_UNIFIED_SETTINGS.sidebarRowDetail
       ? ["Thread row details"]
       : []),
+    ...(settings.sidebarRowText !== DEFAULT_UNIFIED_SETTINGS.sidebarRowText
+      ? [gt("Thread row text")]
+      : []),
     ...(settings.sidebarNeedsYouPlacement !== DEFAULT_UNIFIED_SETTINGS.sidebarNeedsYouPlacement
       ? ["Needs you section"]
       : []),
@@ -785,6 +788,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarFloatingEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarFloatingEnabled,
       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
       sidebarRowDetail: DEFAULT_UNIFIED_SETTINGS.sidebarRowDetail,
+      sidebarRowText: DEFAULT_UNIFIED_SETTINGS.sidebarRowText,
       sidebarNeedsYouPlacement: DEFAULT_UNIFIED_SETTINGS.sidebarNeedsYouPlacement,
       sidebarNeedsYouIncludesCompleted: DEFAULT_UNIFIED_SETTINGS.sidebarNeedsYouIncludesCompleted,
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
@@ -1131,56 +1135,87 @@ export function GeneralSettingsPanel() {
             }
           />
         ) : null}
-        <SettingsRow
-          {...setting("sidebar-row-detail")}
-          description={
-            settings.sidebarClassicEnabled ? (
-              "Choose what shows under each thread's title: its branch, the start of its latest message, or both."
-            ) : (
-              <>
-                Choose what shows under the title of pinned and working threads. Other rows show the
-                thread's outcome line, written when{" "}
-                <Link
-                  to="/settings/threads"
-                  hash={setting("reply-summaries").id}
-                  className="underline underline-offset-2"
-                >
-                  Summarize latest reply
-                </Link>{" "}
-                is on in Threads.
-              </>
-            )
-          }
-          resetAction={
-            settings.sidebarRowDetail !== DEFAULT_UNIFIED_SETTINGS.sidebarRowDetail ? (
-              <SettingResetButton
-                ariaLabel={gt("Reset thread row details to default")}
-                onClick={() =>
-                  updateSettings({ sidebarRowDetail: DEFAULT_UNIFIED_SETTINGS.sidebarRowDetail })
-                }
+        {settings.sidebarClassicEnabled ? null : (
+          <SettingsRow
+            {...setting("sidebar-row-text")}
+            description={
+              <T>
+                Show a line of text under each thread's title, such as its outcome or the question
+                it is waiting on. When off, rows keep only their status there; hover a row to read
+                its outcome.
+              </T>
+            }
+            resetAction={
+              settings.sidebarRowText !== DEFAULT_UNIFIED_SETTINGS.sidebarRowText ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset thread row text to default")}
+                  onClick={() =>
+                    updateSettings({ sidebarRowText: DEFAULT_UNIFIED_SETTINGS.sidebarRowText })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.sidebarRowText}
+                onCheckedChange={(checked) => updateSettings({ sidebarRowText: Boolean(checked) })}
+                aria-label={gt("Thread row text")}
               />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.sidebarRowDetail}
-              onValueChange={(value) => {
-                if (isSidebarRowDetail(value)) updateSettings({ sidebarRowDetail: value });
-              }}
-            >
-              <SelectTrigger size="sm" className="w-full sm:w-44" aria-label="Thread row details">
-                <SelectValue>{SIDEBAR_ROW_DETAIL_LABELS[settings.sidebarRowDetail]}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {SidebarRowDetail.literals.map((detail) => (
-                  <SelectItem hideIndicator key={detail} value={detail}>
-                    {SIDEBAR_ROW_DETAIL_LABELS[detail]}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          }
-        />
+            }
+          />
+        )}
+        {settings.sidebarClassicEnabled || settings.sidebarRowText ? (
+          <SettingsRow
+            {...setting("sidebar-row-detail")}
+            description={
+              settings.sidebarClassicEnabled ? (
+                "Choose what shows under each thread's title: its branch, the start of its latest message, or both."
+              ) : (
+                <>
+                  Choose what shows under the title of pinned and working threads. Other rows show
+                  the thread's outcome line, written when{" "}
+                  <Link
+                    to="/settings/threads"
+                    hash={setting("reply-summaries").id}
+                    className="underline underline-offset-2"
+                  >
+                    Summarize latest reply
+                  </Link>{" "}
+                  is on in Threads.
+                </>
+              )
+            }
+            resetAction={
+              settings.sidebarRowDetail !== DEFAULT_UNIFIED_SETTINGS.sidebarRowDetail ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset thread row details to default")}
+                  onClick={() =>
+                    updateSettings({ sidebarRowDetail: DEFAULT_UNIFIED_SETTINGS.sidebarRowDetail })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Select
+                value={settings.sidebarRowDetail}
+                onValueChange={(value) => {
+                  if (isSidebarRowDetail(value)) updateSettings({ sidebarRowDetail: value });
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full sm:w-44" aria-label="Thread row details">
+                  <SelectValue>{SIDEBAR_ROW_DETAIL_LABELS[settings.sidebarRowDetail]}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {SidebarRowDetail.literals.map((detail) => (
+                    <SelectItem hideIndicator key={detail} value={detail}>
+                      {SIDEBAR_ROW_DETAIL_LABELS[detail]}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            }
+          />
+        ) : null}
         {settings.sidebarClassicEnabled ? (
           <SettingsRow
             {...setting("needs-you-placement")}

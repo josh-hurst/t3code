@@ -800,6 +800,8 @@ type SidebarThreadRowProps = {
   project: EnvironmentProject | null;
   projectDisplayName: string | null;
   rowDetail: SidebarRowDetail;
+  // In the self-filing layout, whether a row shows text after its status word on the line under its title.
+  rowText: boolean;
   // The self-filing layout: the card's line shows under the title whatever `rowDetail` says,
   // slim rows grow a line, and Needs you cards give the line the full width.
   tide: boolean;
@@ -818,7 +820,7 @@ type SidebarThreadRowProps = {
   onProjectMenu?: TideProjectMenuOpener;
   // How many levels this row sits under a parent drawn above it.
   nestDepth?: number;
-  // The parent's title, for a nested thread drawn away from its parent.
+  // The parent's title, drawn one level out above the first of its children listed away from it.
   nestedUnderTitle?: string | null;
   // A dragged thread will nest under this row when dropped.
   isNestTarget?: boolean;
@@ -1664,16 +1666,28 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       (panel === "first" || panel === "only") && "mt-0.5 rounded-t-lg",
       (panel === "last" || panel === "only") && "rounded-b-lg pb-1",
     );
+  // Labels above a row under a parent header sit at the header's column, not the row's.
+  const outdentClassName = props.nestedUnderTitle ? "-ms-3" : null;
   const panelLabel =
     panel === "first" || panel === "only" ? (
-      <div className="flex h-6 items-center gap-1.5 px-2 text-xs font-medium text-primary">
+      <div
+        className={cn(
+          "flex h-6 items-center gap-1.5 px-2 text-xs font-medium text-primary",
+          outdentClassName,
+        )}
+      >
         <BellDotIcon aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">Needs you</span>
         {props.panelLabelAction}
       </div>
     ) : null;
   const nestedUnderLabel = props.nestedUnderTitle ? (
-    <div className="flex h-5 items-center gap-1 px-2.5 text-2xs text-sidebar-muted-foreground/80">
+    <div
+      className={cn(
+        "flex h-5 items-center gap-1 px-2.5 text-2xs text-sidebar-muted-foreground/80",
+        outdentClassName,
+      )}
+    >
       <CornerDownRightIcon aria-hidden className="size-3 shrink-0" />
       <span className="sr-only">
         <T>Nested under</T>
@@ -1938,7 +1952,12 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         )}
       >
         {panel === "first" || panel === "only" ? (
-          <div className="flex h-6 items-center gap-1.5 px-2.5 text-xs font-medium text-primary">
+          <div
+            className={cn(
+              "flex h-6 items-center gap-1.5 px-2.5 text-xs font-medium text-primary",
+              outdentClassName,
+            )}
+          >
             <BellDotIcon aria-hidden className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate">Needs you</span>
             {props.panelLabelAction}
@@ -1949,6 +1968,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             className={cn(
               "flex h-6 items-end truncate px-2.5 pb-1 text-2xs font-medium text-sidebar-muted-foreground/80",
               props.groupDivider && "border-t border-sidebar-border",
+              outdentClassName,
             )}
           >
             {props.groupLabel}
@@ -1996,7 +2016,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               unreadCompletion={tideDone}
               text={
                 // History rows stay to their title; pinned rows without an outcome follow Thread row details.
-                variantAction === "unsettle"
+                variantAction === "unsettle" || !props.rowText
                   ? null
                   : (tideText ??
                     (isCardRow && !props.needsYou

@@ -390,6 +390,25 @@ describe("nested rows", () => {
     });
   });
 
+  it("gathers children of a parent listed elsewhere under one header for it", () => {
+    const keyOf = (row: string) => row.split("<")[0]!;
+    const nested = nestSidebarRows(
+      ["a", "c<p", "b", "d<p", "e<c", "f<gone"],
+      keyOf,
+      (row) => row.split("<")[1] ?? null,
+      (parentKey) => parentKey === "p",
+    );
+    expect({
+      keys: nested.rows.map(keyOf),
+      depths: Object.fromEntries(nested.depthByKey),
+      headers: Object.fromEntries(nested.parentHeaderByKey),
+    }).toEqual({
+      keys: ["a", "c", "e", "d", "b", "f"],
+      depths: { c: 1, e: 2, d: 1 },
+      headers: { c: "p" },
+    });
+  });
+
   it("keeps a stale loop listed, unnested", () => {
     expect(nest(["x<y", "y<x", "z"])).toEqual({ keys: ["z", "x", "y"], depths: {} });
   });
@@ -411,6 +430,10 @@ describe("nested rows", () => {
       r1: "Today",
       r5: "Older",
     });
+    // A row under a parent header starts its block, so its label stays.
+    expect(
+      Object.fromEntries(rehomeSidebarRowLabels(keys, depths, labels, new Map([["c2", "p"]]))),
+    ).toEqual({ r1: "Today", c2: "Earlier", r5: "Older" });
   });
 
   it("finds a thread nested at any depth so a drop cannot make a loop", () => {

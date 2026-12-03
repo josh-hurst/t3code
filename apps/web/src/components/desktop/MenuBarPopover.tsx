@@ -28,6 +28,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { openCommandPalette } from "../../commandPaletteBus";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useSidebarProjectGroups } from "../../hooks/useSidebarProjectGroups";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import type { MessageResolver } from "../../i18n/messages";
@@ -109,6 +110,7 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
   const nowMinute = useNowMinute();
   const routeTarget = useThreadRouteTarget();
   const newThreadContext = useHandleNewThread();
+  const rowText = useClientSettings((s) => s.sidebarRowText);
 
   const nowMs = Date.parse(`${nowMinute}Z`);
   const nowIso = `${nowMinute}:00.000Z`;
@@ -437,7 +439,7 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
               ) : null
             }
             label={label}
-            text={tideLead.text}
+            text={rowText ? tideLead.text : null}
             maxLines={section === "needsYou" ? 3 : 2}
             meta={tideRowMeta({
               project,
