@@ -169,6 +169,8 @@ final class Hub: @unchecked Sendable {
 
   private func viewerClosed(_ viewer: Viewer) {
     viewers.removeAll { $0 === viewer }
+    // Its fingers and keys never lift by themselves: without this the character keeps running.
+    studio?.sendText("{\"t\":\"release\"}")
     Output.event("{\"event\":\"viewers\",\"count\":\(viewers.count)}")
     if viewers.isEmpty, capturing { stopCapturing() }
   }

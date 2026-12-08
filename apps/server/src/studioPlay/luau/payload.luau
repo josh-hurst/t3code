@@ -11,6 +11,7 @@ local URL = "__T3_STUDIO_PLAY_URL__"
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -207,7 +208,7 @@ end
 -- The engine has one pointer, so only one finger can be a real touch at a time. The newest finger holds it; when
 -- that finger lifts, the one before it gets the pointer back. One button change per frame.
 
-local touches = {} -- viewer touch id -> { kind = "stick"|"jump"|"pointer", position, ... }
+local touches = {} -- viewer touch id -> { kind = "stick"|"jump"|"pointer"|"virtual", position, ... }
 local stack = {} -- pointer touches still down, oldest first; the last one holds the pointer
 local holder = nil -- the touch whose press the game currently sees
 local taps: { Vector2 } = {} -- fingers that lifted before their press could be sent
@@ -259,6 +260,21 @@ local function pump()
 	end
 end
 
+-- Extra fingers ---------------------------------------------------------------------------------------------------
+-- A game that includes StudioPlayTouch.luau takes the fingers the pointer cannot carry: while one finger holds the
+-- pointer, every other finger goes to the game's own touch code through this event, so they all play at once.
+
+local function touchBridge(): BindableEvent?
+	local event = ReplicatedStorage:FindFirstChild("T3StudioPlayTouch")
+	return if event and event:IsA("BindableEvent") then event else nil
+end
+
+-- InputObject.Position is in GUI space, which starts at the device screen's top-left inset corner.
+local function sendVirtual(touch, id: number, phase: string, position: Vector2)
+	local at = position + screenGui.AbsolutePosition
+	touch.bridge:Fire(id, phase, at.X, at.Y)
+end
+
 local function onTouch(id: number, action: string, position: Vector2)
 	local touch = touches[id]
 	if action == "d" then
@@ -273,19 +289,29 @@ local function onTouch(id: number, action: string, position: Vector2)
 			touch = { kind = "jump" }
 			jumps += 1
 		else
-			touch = { kind = "pointer", position = position, origin = position, pressed = false }
-			table.insert(stack, touch)
+			local bridge = if #stack > 0 or tapping or #taps > 0 then touchBridge() else nil
+			if bridge then
+				touch = { kind = "virtual", bridge = bridge }
+				sendVirtual(touch, id, "down", position)
+			else
+				touch = { kind = "pointer", position = position, origin = position, pressed = false }
+				table.insert(stack, touch)
+			end
 		end
 		touches[id] = touch
 	elseif not touch then
 		return
 	elseif action == "m" then
-		if touch.kind ~= "jump" then
+		if touch.kind == "virtual" then
+			sendVirtual(touch, id, "move", position)
+		elseif touch.kind ~= "jump" then
 			touch.position = position
 		end
 	elseif action == "u" or action == "c" then
 		touches[id] = nil
-		if touch.kind == "stick" then
+		if touch.kind == "virtual" then
+			sendVirtual(touch, id, if action == "u" then "up" else "cancel", position)
+		elseif touch.kind == "stick" then
 			releaseStick()
 		elseif touch.kind == "jump" then
 			jumps -= 1
@@ -303,6 +329,11 @@ local function onTouch(id: number, action: string, position: Vector2)
 end
 
 local function releaseAll()
+	for id, touch in touches do
+		if touch.kind == "virtual" then
+			touch.bridge:Fire(id, "cancel", 0, 0)
+		end
+	end
 	table.clear(touches)
 	table.clear(taps)
 	table.clear(stack)
@@ -364,6 +395,8 @@ local function onMessage(text: string)
 		end
 	elseif message.t == "calib" then
 		showCalibration(message.show == true)
+	elseif message.t == "release" then
+		releaseAll()
 	end
 end
 

@@ -20,8 +20,21 @@ The stats button in the corner shows frame rate, how old each frame is when it l
 
 - **The Mac must be unlocked and awake.** A playtest cannot start while the screen is locked.
 - **Roblox Studio comes to the front on the Mac while you play.** Studio only runs at full frame rate when it is the active app; your previous app comes back when you stop.
-- **The game gets one touch at a time.** Roblox Studio accepts a single touch, so a second finger takes over from the first, and the first carries on when the second lifts. Roblox's standard thumbstick and jump button are the exception: with those you can move with one thumb and look around with the other. A game with its own on-screen controls cannot move and aim at the same moment.
+- **Two thumbs at once may need a module in the game.** See [Play with more than one finger](#play-with-more-than-one-finger).
 - **Agents leave your playtest alone.** An agent that wants Roblox Studio is turned away until you stop, and a playtest you start while an agent holds Studio waits for the agent to finish.
 - **It stops by itself.** If you leave the playtest and do not come back within a minute, it stops. Coming back sooner picks up where you left off.
 - **No sound yet.** Only the picture is streamed.
 - **One playtest at a time.** Stop a playtest in one project before starting one in another.
+
+## Play with more than one finger
+
+Roblox Studio accepts a single touch. On its own, a second finger takes over from the first, and the first carries on when the second lifts. Roblox's standard thumbstick and jump button are the exception: with those you can move with one thumb and look around with the other.
+
+A game with its own on-screen controls takes every finger at once after you add one module to it:
+
+1. Copy [`StudioPlayTouch.luau`](https://github.com/josh-hurst/t3code/blob/josh/tide/apps/server/src/studioPlay/luau/StudioPlayTouch.luau) into the game as a ModuleScript that client scripts can require.
+2. Where the game reads touches, connect to `StudioPlayTouch.InputBegan`, `InputChanged` and `InputEnded` in place of the same events on `UserInputService`, and to `StudioPlayTouch.guiInputBegan(button)` in place of `button.InputBegan`.
+
+The first finger down is a real touch and the others reach the game through the module, so you can hold a thumbstick, turn the camera and press a button together. Outside a Studio Play playtest the module only passes `UserInputService` through, so it can stay in the published game.
+
+A button that listens only to `Activated` or `MouseButton1Click` responds only to the finger that went down first.
