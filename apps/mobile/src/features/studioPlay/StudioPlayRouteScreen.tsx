@@ -9,6 +9,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import type { StudioPlayStats } from "@t3tools/client-runtime/studio-play/client";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { requireOptionalNativeModule } from "expo";
 import { useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -34,6 +35,10 @@ import { StudioPlayWebView } from "./StudioPlayWebView";
 
 const GAME_BACKGROUND = "#000000";
 
+const nativeControls = requireOptionalNativeModule<{
+  readonly setLandscapeAllowed?: (allowed: boolean) => void;
+}>("T3NativeControls");
+
 type StudioPlayRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
   readonly threadId: string;
@@ -43,6 +48,11 @@ type StudioPlayRouteScreenProps = StaticScreenProps<{
 export function StudioPlayRouteScreen({ route }: StudioPlayRouteScreenProps) {
   const navigation = useNavigation();
   const onClose = () => navigation.goBack();
+  // The app is portrait-only on iPhone, and iOS aborts presenting a landscape-only screen there, so
+  // landscape is allowed during the first render, before the native screen is presented.
+  useState(() => nativeControls?.setLandscapeAllowed?.(true));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- returns the app to portrait-only when the player closes
+  useEffect(() => () => nativeControls?.setLandscapeAllowed?.(false), []);
   const { environmentId, threadId, projectId } = route.params;
   const isBlankLink = [environmentId, threadId, projectId].some(
     (value) => (value ?? "").trim().length === 0,

@@ -278,6 +278,11 @@ public final class T3NativeControlsModule: Module {
   }
 
   @JS
+  func setLandscapeAllowed(allowed: Bool) {
+    T3WorkspaceOrientationSubscriber.setLandscapeAllowed(allowed)
+  }
+
+  @JS
   func getShowcaseOrientation() -> String? {
     launchArgument("--showcaseOrientation")
   }
