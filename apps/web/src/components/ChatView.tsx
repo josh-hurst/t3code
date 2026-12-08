@@ -244,6 +244,7 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { useDeviceState } from "~/state/device";
+import { useStudioPlayAvailable } from "~/state/studioPlay";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -2732,9 +2733,14 @@ export default function ChatView(props: ChatViewProps) {
         branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
       })
     : null;
+  const studioPlayAvailable = useStudioPlayAvailable(
+    isServerThread ? environmentId : null,
+    isServerThread ? (activeProject?.id ?? null) : null,
+  );
   const {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
+    addStudioPlaySurfaceStable,
     addDiffSurfaceStable,
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
@@ -4596,6 +4602,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddStudioPlay={studioPlayAvailable ? addStudioPlaySurfaceStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}

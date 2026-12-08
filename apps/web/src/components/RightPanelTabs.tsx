@@ -47,6 +47,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
   CircleDotIcon,
+  Gamepad2,
   Smartphone,
   ChevronDown,
   ChevronLeft,
@@ -178,6 +179,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** Absent unless the thread's project can be played in Roblox Studio here. */
+  onAddStudioPlay?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -362,6 +365,8 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** Absent unless the thread's project can be played in Roblox Studio here. */
+  onAddStudioPlay?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -434,6 +439,19 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddStudioPlay
+      ? [
+          {
+            label: msg("Studio playtest"),
+            description: msg("Play this game in Roblox Studio on the Mac."),
+            icon: Gamepad2,
+            shortcut: "G",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddStudioPlay,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -642,6 +660,8 @@ function surfaceTitle(
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
     case "device":
       return surface.title ?? surface.target?.name ?? resolve(msg("Device"));
+    case "studio-play":
+      return resolve(msg("Studio playtest"));
     case "thread":
       // Until the thread's own title loads.
       return resolve(msg("Thread"));
@@ -745,6 +765,8 @@ function SurfaceIcon({
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3 shrink-0" />;
+    case "studio-play":
+      return <Gamepad2 className="size-3 shrink-0" />;
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />
@@ -1336,6 +1358,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.device),
       onClick: props.onAddDevice,
     },
+    ...(props.onAddStudioPlay
+      ? [
+          {
+            label: msg("Studio playtest"),
+            icon: Gamepad2,
+            shortcut: "G",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddStudioPlay,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1852,6 +1886,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
+            onAddStudioPlay={props.onAddStudioPlay}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}

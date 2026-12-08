@@ -79,6 +79,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  Gamepad2Icon,
   HistoryIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -99,6 +100,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { requestStudioPlayStart, useStudioPlayAvailable } from "~/state/studioPlay";
 import { openThreadFind } from "./chat/threadFindStore";
 import { useThreadLaterActions } from "../hooks/useThreadLaterActions";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -576,6 +578,10 @@ function OpenCommandPaletteDialog(props: {
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
+  );
+  const studioPlayAvailable = useStudioPlayAvailable(
+    activeThread?.environmentId ?? null,
+    activeThread?.projectId ?? null,
   );
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
@@ -1703,6 +1709,21 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (activeThread !== null && studioPlayAvailable) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:start-studio-playtest",
+      searchTerms: ["roblox", "studio", "play", "playtest", "game"],
+      title: gt`Start Studio playtest`,
+      icon: <Gamepad2Icon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "studio-play");
+        requestStudioPlayStart(scopedThreadKey(threadRef));
       },
     });
   }

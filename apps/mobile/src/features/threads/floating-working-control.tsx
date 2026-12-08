@@ -23,6 +23,7 @@ import { ControlPill } from "../../components/ui/ControlPill";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
+import { StudioPlayButton } from "../studioPlay/studio-play-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
 import { ShimmeringWorkContent } from "./thread-work-log";
 
@@ -65,6 +66,7 @@ export function FloatingWorkingControl(props: {
   readonly extensionStatus?: { readonly label: string; readonly onPress: () => void } | null;
   readonly devicePreview: { readonly count: number; readonly onPress: () => void } | null;
   readonly browserPreview: { readonly count: number; readonly onPress: () => void } | null;
+  readonly studioPlay?: { readonly onPress: () => void } | null;
   readonly showScrollToEnd: boolean;
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
@@ -91,7 +93,9 @@ export function FloatingWorkingControl(props: {
         : [];
   const [agentsWidth, setAgentsWidth] = useState(0);
   const hasQueue = props.queuedCount > 0;
-  const hasPreview = props.devicePreview !== null || props.browserPreview !== null;
+  const studioPlay = props.studioPlay ?? null;
+  const hasPreview =
+    props.devicePreview !== null || props.browserPreview !== null || studioPlay !== null;
   const [previewWidth, setPreviewWidth] = useState(0);
   const agents = props.agents;
   const hasAgents = agents !== null;
@@ -166,6 +170,7 @@ export function FloatingWorkingControl(props: {
     hasStatus ||
     hasAgents ||
     hasQueue ||
+    studioPlay !== null ||
     (props.devicePreview !== null && props.browserPreview !== null);
   const statusInteractive =
     props.status?.kind === "connection" ||
@@ -258,6 +263,7 @@ export function FloatingWorkingControl(props: {
           {props.browserPreview !== null ? (
             <BrowserPreviewButton {...props.browserPreview} compact={previewCompact} />
           ) : null}
+          {studioPlay !== null ? <StudioPlayButton onPress={studioPlay.onPress} /> : null}
         </View>
       ) : null}
       {agents !== null ? (

@@ -1007,11 +1007,15 @@ describe("DesktopBackendConfiguration", () => {
       yield* fileSystem.writeFileString(embeddedMonitorPath, "embedded");
       yield* fileSystem.writeFileString(monitorPath, "binary");
       yield* fileSystem.chmod(monitorPath, 0o755);
+      const studioStreamPath = path.join(resourcesPath, "studio-stream/t3-studio-stream");
+      yield* fileSystem.makeDirectory(path.dirname(studioStreamPath), { recursive: true });
+      yield* fileSystem.writeFileString(studioStreamPath, "binary");
 
       yield* Effect.gen(function* () {
         const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
         const config = yield* configuration.resolvePrimary;
         assert.equal(config.bootstrap.resourceMonitorPath, monitorPath);
+        assert.equal(config.env.T3CODE_STUDIO_STREAM_HELPER, studioStreamPath);
         assert.equal(config.bootstrap.desktopTelemetryFd, 4);
         assert.equal(config.bootstrap.desktopTelemetryControlFd, 5);
       }).pipe(

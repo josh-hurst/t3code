@@ -165,6 +165,7 @@ import {
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
+import { useStudioPlayAvailable } from "../../state/studioPlay";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
@@ -494,6 +495,18 @@ function ThreadDetailBody(
     navigation.navigate("ThreadDevicePreview", {
       environmentId: props.environmentId,
       threadId: props.selectedThread.id,
+    });
+  };
+  const studioPlayAvailable = useStudioPlayAvailable(
+    props.environmentId,
+    props.draftMode ? null : props.selectedThread.projectId,
+  );
+  const openStudioPlay = () => {
+    Keyboard.dismiss();
+    navigation.navigate("ThreadStudioPlay", {
+      environmentId: props.environmentId,
+      threadId: props.selectedThread.id,
+      projectId: props.selectedThread.projectId,
     });
   };
   const serverBrowserEnabled =
@@ -994,7 +1007,8 @@ function ThreadDetailBody(
     queuedCount > 0 ||
     agentsSegment !== null ||
     devicePreviewCount > 0 ||
-    browserTabCount > 0;
+    browserTabCount > 0 ||
+    studioPlayAvailable;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1784,6 +1798,7 @@ function ThreadDetailBody(
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }
                         : null
                     }
+                    studioPlay={studioPlayAvailable ? { onPress: openStudioPlay } : null}
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}

@@ -63,6 +63,7 @@ import { ReviewCommentComposerSheet } from "./features/review/ReviewCommentCompo
 import { ReviewSheet } from "./features/review/ReviewSheet";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
 import { DevicePreviewRouteScreen } from "./features/devices/DevicePreviewRouteScreen";
+import { StudioPlayRouteScreen } from "./features/studioPlay/StudioPlayRouteScreen";
 import { BrowserPreviewRouteScreen } from "./features/browser/BrowserPreviewRouteScreen";
 import { LocalPreviewRouteScreen } from "./features/browser/LocalPreviewRouteScreen";
 import { GitBranchesSheet } from "./features/threads/git/GitBranchesSheet";
@@ -760,6 +761,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: DevicePreviewRouteScreen,
       linking: `${THREAD_LINKING_PREFIX}/devices`,
       options: immersiveRoute({ hideSystemBars: true }),
+    }),
+    ThreadStudioPlay: createNativeStackScreen({
+      screen: StudioPlayRouteScreen,
+      linking: `${THREAD_LINKING_PREFIX}/studio-play`,
+      options: immersiveRoute({ hideSystemBars: true, landscape: true }),
     }),
     ThreadBrowserPreview: createNativeStackScreen({
       screen: BrowserPreviewRouteScreen,

@@ -37,6 +37,9 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
+const StudioPlayPanel = lazy(() =>
+  import("../studioPlay/StudioPlayPanel").then((module) => ({ default: module.StudioPlayPanel })),
+);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -265,6 +268,18 @@ export function RightPanelSurfaceContent(props: {
               props.onCloseSurface(surface);
               useRightPanelStore.getState().show(threadRef);
             }}
+          />
+        </Suspense>
+      );
+    case "studio-play":
+      if (!props.files.projectId) return null;
+      return (
+        <Suspense fallback={null}>
+          <StudioPlayPanel
+            key={scopedThreadKey(threadRef)}
+            threadRef={threadRef}
+            projectId={props.files.projectId}
+            visible={visible}
           />
         </Suspense>
       );

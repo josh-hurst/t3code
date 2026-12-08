@@ -385,6 +385,15 @@ import {
   DeviceShutdownInput,
 } from "./device.ts";
 import {
+  StudioPlayAvailability,
+  StudioPlayAvailabilityInput,
+  StudioPlayError,
+  StudioPlaySession,
+  StudioPlayStartInput,
+  StudioPlayState,
+  StudioPlayStopInput,
+} from "./studioPlay.ts";
+import {
   ServerConfigStreamEvent,
   DesktopUpdateCommitInput,
   OtlpEndpointCheckInput,
@@ -616,6 +625,11 @@ export const WS_METHODS = {
   deviceShutdown: "device.shutdown",
   deviceDetail: "device.detail",
   deviceAction: "device.action",
+
+  studioPlayState: "studioPlay.state",
+  studioPlayAvailability: "studioPlay.availability",
+  studioPlayStart: "studioPlay.start",
+  studioPlayStop: "studioPlay.stop",
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
@@ -2256,6 +2270,30 @@ const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   stream: true,
 });
 
+const WsStudioPlayStateRpc = Rpc.make(WS_METHODS.studioPlayState, {
+  payload: Schema.Struct({}),
+  success: StudioPlayState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsStudioPlayAvailabilityRpc = Rpc.make(WS_METHODS.studioPlayAvailability, {
+  payload: StudioPlayAvailabilityInput,
+  success: StudioPlayAvailability,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsStudioPlayStartRpc = Rpc.make(WS_METHODS.studioPlayStart, {
+  payload: StudioPlayStartInput,
+  success: StudioPlaySession,
+  error: Schema.Union([StudioPlayError, EnvironmentAuthorizationError]),
+});
+
+const WsStudioPlayStopRpc = Rpc.make(WS_METHODS.studioPlayStop, {
+  payload: StudioPlayStopInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
   payload: OrchestrationV2RpcSchemas.dispatchCommand.input,
   success: OrchestrationV2RpcSchemas.dispatchCommand.output,
@@ -2998,6 +3036,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsDeviceDetailRpc,
   WsDeviceActionRpc,
   WsSubscribeDeviceStateRpc,
+  WsStudioPlayStateRpc,
+  WsStudioPlayAvailabilityRpc,
+  WsStudioPlayStartRpc,
+  WsStudioPlayStopRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,

@@ -1,7 +1,11 @@
 import { requestUrl } from "../requestUrl.ts";
 // Loopback-only hubs expose shell execution or unauthenticated actions.
 // Proxy with environment read scope for streams and operate scope for input and tuning.
-import { AuthOrchestrationReadScope, AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  AuthOrchestrationOperateScope,
+  type AuthSessionId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -70,7 +74,7 @@ const DROPPED_REQUEST_HEADERS = new Set([
   "x-forwarded-proto",
 ]);
 
-const isWebSocketUpgrade = (request: HttpServerRequest.HttpServerRequest) =>
+export const isWebSocketUpgrade = (request: HttpServerRequest.HttpServerRequest) =>
   request.headers.upgrade?.toLowerCase() === "websocket";
 
 const forwardHeaders = (request: HttpServerRequest.HttpServerRequest, origin: string) => {
@@ -98,7 +102,18 @@ export const upstreamWebSocketConstructor = Layer.effect(
   }),
 ).pipe(Layer.provide(NodeSocket.layerWebSocketConstructor));
 
-const proxyWebSocket = Effect.fn("DeviceHubProxy.proxyWebSocket")(function* (
+/** Ends when the session that authenticated a proxied stream is revoked. */
+export const awaitSessionInvalidation = Effect.fnUntraced(function* (sessionId: AuthSessionId) {
+  const sessions = yield* SessionStore.SessionStore;
+  return sessions.awaitInvalidation(sessionId).pipe(
+    Effect.catchTags({
+      SessionCredentialVerificationError: (error) =>
+        failEnvironmentInternal("internal_error", error).pipe(Effect.ignore),
+    }),
+  );
+});
+
+export const proxyWebSocket = Effect.fn("DeviceHubProxy.proxyWebSocket")(function* (
   request: HttpServerRequest.HttpServerRequest,
   upstreamUrl: string,
   protocols: ReadonlyArray<string> = [],
@@ -216,13 +231,7 @@ const handler = Effect.gen(function* () {
   const session = yield* authenticateMediaRequest(
     controlsDevice ? AuthOrchestrationOperateScope : AuthOrchestrationReadScope,
   );
-  const sessions = yield* SessionStore.SessionStore;
-  const invalidated = sessions.awaitInvalidation(session.sessionId).pipe(
-    Effect.catchTags({
-      SessionCredentialVerificationError: (error) =>
-        failEnvironmentInternal("internal_error", error).pipe(Effect.ignore),
-    }),
-  );
+  const invalidated = yield* awaitSessionInvalidation(session.sessionId);
   const devices = yield* DeviceService.DeviceService;
   const ready = yield* devices.currentReadiness(url.value.searchParams.get("hostId") ?? undefined);
   if (!ready) {

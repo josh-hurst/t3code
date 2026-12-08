@@ -1,6 +1,8 @@
 import "vite-plus/test/config";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- the build inlines Studio Play's Luau files.
+import * as NodeFS from "node:fs";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
@@ -20,6 +22,10 @@ export { shouldBundleCliDependency };
 
 const repoEnv = loadRepoEnv();
 const serverManifestPath = NodePath.join(import.meta.dirname, "package.json");
+const studioPlayLuauModulePath = NodePath.join(
+  import.meta.dirname,
+  "src/studioPlay/luauSources.ts",
+);
 // The desktop packager passes APP_VERSION; it can equal the manifest at a commit tagged otherwise.
 const buildVersion =
   process.env.APP_VERSION?.trim() ||
@@ -106,6 +112,34 @@ export default mergeConfig(
             return {
               code: JSON.stringify({ ...packageJson, version: buildVersion }),
               moduleType: "json",
+            };
+          },
+        },
+        {
+          // Only dist/ ships, so Studio Play's Luau files are inlined in place of the module that reads them.
+          name: "t3code:studio-play-luau",
+          load(id) {
+            if (NodePath.resolve(id) !== studioPlayLuauModulePath) return;
+            const names = ["payload", "simulator-start", "simulator-restore"];
+            const sources = Object.fromEntries(
+              names.map((name) => [
+                name,
+                NodeFS.readFileSync(
+                  NodePath.join(import.meta.dirname, "src/studioPlay/luau", `${name}.luau`),
+                  "utf8",
+                ),
+              ]),
+            );
+            return {
+              code: [
+                'import * as Context from "effect/Context";',
+                'import * as Effect from "effect/Effect";',
+                `const sources = ${JSON.stringify(sources)};`,
+                'export const StudioPlayLuau = Context.Reference("t3/studioPlay/Luau", {',
+                "  defaultValue: () => (name) => Effect.succeed(sources[name]),",
+                "});",
+              ].join("\n"),
+              moduleType: "js",
             };
           },
         },

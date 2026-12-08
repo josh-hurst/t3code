@@ -26,6 +26,7 @@ const RIGHT_PANEL_KINDS = [
   "file",
   "preview",
   "device",
+  "studio-play",
   "terminal",
   "pull-request",
   "pull-requests",
@@ -49,6 +50,8 @@ export type RightPanelSurface =
   | { id: `browser:${string}`; kind: "preview"; resourceId: string }
   | { id: "browser:new"; kind: "preview"; resourceId: null }
   | { id: "device" | `device:${string}`; kind: "device"; target?: DeviceTabTarget; title?: string }
+  /** The environment's Roblox Studio playtest, for the thread's project. */
+  | { id: "studio-play"; kind: "studio-play" }
   | {
       id: `terminal:${string}`;
       kind: "terminal";
@@ -333,6 +336,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "device":
       return { id: "device", kind };
+    case "studio-play":
+      return { id: "studio-play", kind };
   }
 };
 

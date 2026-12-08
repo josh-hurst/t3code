@@ -91,6 +91,14 @@
       "types": "./src/device/hubAccess.ts",
       "default": "./src/device/hubAccess.ts"
     },
+    "./studio-play/client": {
+      "types": "./src/studioPlay/client.ts",
+      "default": "./src/studioPlay/client.ts"
+    },
+    "./studio-play/input": {
+      "types": "./src/studioPlay/input.ts",
+      "default": "./src/studioPlay/input.ts"
+    },
     "./preview/server-browser-stream": {
       "types": "./src/preview/serverBrowserStream.ts",
       "default": "./src/preview/serverBrowserStream.ts"
@@ -338,6 +346,10 @@
     "./state/deviceHubAccess": {
       "types": "./src/state/deviceHubAccess.ts",
       "default": "./src/state/deviceHubAccess.ts"
+    },
+    "./state/studioPlay": {
+      "types": "./src/state/studioPlay.ts",
+      "default": "./src/state/studioPlay.ts"
     },
     "./state/previewTunnel": {
       "types": "./src/state/previewTunnel.ts",

@@ -158,6 +158,11 @@ export function immersiveRoute(
      * spans the full width. Where the rail stays, the screen spans it and insets its content.
      */
     readonly fullWidth?: boolean;
+    /**
+     * Holds landscape while the route is shown. iOS only: Android phones re-lock portrait in
+     * MainActivity on every configuration change (withAndroidTabletOrientation).
+     */
+    readonly landscape?: boolean;
   } = {},
 ) {
   return {
@@ -170,5 +175,6 @@ export function immersiveRoute(
     ...(options.hideSystemBars
       ? { autoHideHomeIndicator: true, navigationBarHidden: true, statusBarHidden: true }
       : undefined),
+    ...(options.landscape && Platform.OS === "ios" ? { orientation: "landscape" } : undefined),
   } satisfies AppScreenOptions;
 }
