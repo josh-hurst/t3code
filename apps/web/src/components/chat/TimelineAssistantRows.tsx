@@ -1,19 +1,20 @@
+import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
+import {
+  clearReadAloudHover,
+  hoverReadAloudWord,
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+} from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { MessageId, type RunId, type ThreadId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, MessagesSquareIcon, ReplyIcon, SquareIcon, Volume2Icon } from "lucide-react";
+import { GitForkIcon, MessagesSquareIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
-import { readAloud, readAloudSupported, useReadAloudState } from "~/speech/readAloud";
-import { useClientSettings } from "~/hooks/useSettings";
-import { serverEnvironment } from "~/state/server";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { toastManager } from "../ui/toast";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -30,7 +31,6 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { useAtomValue } from "@effect/atom-react";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -41,6 +41,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.projectedItem?.item.id,
   );
   const text = liveText ?? row.message.text;
+  const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const messageText =
     !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
       ? gt`(empty response)`
@@ -50,7 +51,18 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     <>
       <div className="relative min-w-0 px-1 py-0.5">
         <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
-        <div data-thread-find-text="true" data-chat-message="">
+        <div
+          data-thread-find-text="true"
+          data-chat-message=""
+          ref={readAloudHighlightRoot(readAloudId)}
+          onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
+          onMouseLeave={() => clearReadAloudHover(readAloudId)}
+          onClick={(event) => {
+            const reading = jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
+            if (reading)
+              void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
+          }}
+        >
           <AssistantCitationSource
             messageId={row.message.id}
             {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
@@ -294,15 +306,15 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
-      {readAloudSupported && !message.streaming && message.text.trim() ? (
-        <AssistantReadAloudButton message={message} />
-      ) : null}
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkActions projectedItem={projectedItem} />
       ) : null}
       {!message.streaming && projectedItem ? (
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
       ) : null}
+      {!copyStreaming && message.text?.trim() && (
+        <ReadAloudButton id={`${ctx.routeThreadKey}:${message.id}`} text={message.text} />
+      )}
       {!message.streaming && (
         <SharedTooltipTrigger
           render={<p className="text-muted-foreground text-xs tabular-nums" />}
@@ -360,63 +372,6 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
       }
     >
       <ReplyIcon className="size-3" />
-    </SharedTooltipTrigger>
-  );
-}
-
-function AssistantReadAloudButton({ message }: { message: ChatMessage }) {
-  const gt = useGT();
-  const ctx = use(TimelineRowCtx);
-  const state = useReadAloudState(message.id);
-  const reading = state !== "idle";
-  const label = reading ? gt`Stop reading` : gt`Read aloud`;
-  const summaryEnabled = useClientSettings((settings) => settings.readAloudSummary);
-  const canSummarize = useAtomValue(
-    serverEnvironment.spokenSummary.permissionAtom(ctx.activeThreadEnvironmentId),
-  );
-  const spokenSummary = useAtomCommand(serverEnvironment.spokenSummary, { reportFailure: false });
-  const summarize = async (markdown: string) => {
-    const result = await spokenSummary({
-      environmentId: ctx.activeThreadEnvironmentId,
-      input: { text: markdown },
-    });
-    if (result._tag === "Success") return result.value.text;
-    if (!isAtomCommandInterrupted(result))
-      toastManager.add({
-        type: "warning",
-        title: gt`Could not summarize this reply`,
-        description: gt`Reading the full reply instead.`,
-      });
-    return null;
-  };
-
-  return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost-muted"
-          onClick={() =>
-            readAloud.toggle(
-              message.id,
-              message.text,
-              summaryEnabled && canSummarize ? summarize : undefined,
-            )
-          }
-          aria-label={label}
-          aria-pressed={reading}
-        />
-      }
-      label={label}
-    >
-      {state === "speaking" ? (
-        <SquareIcon className="size-3 fill-current" />
-      ) : (
-        <Volume2Icon
-          className={cn("size-3", state === "preparing" && "motion-safe:animate-pulse")}
-        />
-      )}
     </SharedTooltipTrigger>
   );
 }

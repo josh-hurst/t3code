@@ -1,3 +1,4 @@
+import { ReadAloudSection } from "./ReadAloudSection";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
@@ -33,7 +34,6 @@ import {
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
 import { supportsLiveDictation } from "../../native/voiceRecorder";
-import { readAloudSupported } from "../../native/readAloud";
 import { LocalModelChoice } from "./VoiceModelSection";
 import { CloudVoiceChoice } from "./CloudVoiceSection";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
@@ -249,8 +249,6 @@ export function SettingsVoiceRouteScreen() {
   const cleanupEnabled =
     AsyncResult.isSuccess(preferencesResult) &&
     preferencesResult.value.voiceCleanupEnabled === true;
-  const readAloudSummary =
-    AsyncResult.isSuccess(preferencesResult) && preferencesResult.value.readAloudSummary === true;
   const entries = deviceMicrophoneOrder(
     AsyncResult.isSuccess(preferencesResult) ? preferencesResult.value.microphones : undefined,
   );
@@ -390,22 +388,6 @@ export function SettingsVoiceRouteScreen() {
           Fixes punctuation, numbers, and spoken corrections such as “make it 42, sorry, 24”. Tap
           the check mark while it runs to insert the raw transcript instead.
         </Text>
-        {readAloudSupported ? (
-          <>
-            <SettingsSection title={gt`Read aloud`}>
-              <SettingsSwitchRow
-                icon="speaker.wave.2"
-                label={gt`Read a spoken summary`}
-                value={readAloudSummary}
-                disabled={!ready}
-                onValueChange={(value) => savePreferences({ readAloudSummary: value })}
-              />
-            </SettingsSection>
-            <Text className="px-2 text-sm text-foreground-muted">
-              {gt`Instead of the reply word for word, hear a short summary a model writes for listening.`}
-            </Text>
-          </>
-        ) : null}
         {!grant && transcriber === null ? (
           <Text className="px-2 text-sm text-foreground-muted">{m(UNAVAILABLE_EXPLANATION)}</Text>
         ) : null}
@@ -466,6 +448,7 @@ export function SettingsVoiceRouteScreen() {
             ? gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it. Android may still use a different microphone if the preferred one can’t be routed.`
             : gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it.`}
         </Text>
+        <ReadAloudSection />
       </ScrollView>
     </SettingsScreen>
   );

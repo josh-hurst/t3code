@@ -85,10 +85,6 @@ export function AppBar(props: AppBarProps) {
       : props.guardBack && props.onBack
         ? props.onBack
         : null;
-  const compose =
-    layout.usesSplitView && !(usesNativeWorkspaceColumns && isDuoDevice(deviceType))
-      ? props.onCompose
-      : undefined;
   const { themeVariables } = useAppearancePreferences();
   const { colors } = useControlTheme();
   const usesNativeMailSearchToolbar = useNativeMailSearchToolbar();
@@ -186,6 +182,10 @@ export function AppBar(props: AppBarProps) {
                 },
               }
             : undefined),
+          // Always set, so a header that drops the accent goes back to the system style.
+          headerSubtitleStyle: props.subtitleAccent
+            ? { color: colors["--color-primary-text"], fontSize: 13 }
+            : undefined,
           ...(props.matchSearchSurface
             ? { contentStyle: { backgroundColor: themeVariables["--color-sheet-solid"] } }
             : undefined),
@@ -229,6 +229,7 @@ export function AppBar(props: AppBarProps) {
                       ref: searchBarRef,
                       onChangeText: (event) => reportSearchText(event.nativeEvent.text),
                       onCancelButtonPress: () => reportSearchText(""),
+                      onSearchButtonPress: search.onSubmit,
                     },
               }
             : undefined),
@@ -242,7 +243,7 @@ export function AppBar(props: AppBarProps) {
             onPress={props.onClose}
           />
         </Toolbar>
-      ) : rootBack || splitBack || sidebarToggle || compose ? (
+      ) : rootBack || splitBack || sidebarToggle ? (
         <Toolbar placement="left">
           {rootBack ? (
             <ScreenHeaderButton
@@ -260,15 +261,6 @@ export function AppBar(props: AppBarProps) {
               icon={sidebarToggle.icon}
               onPress={sidebarToggle.onPress}
               separateBackground={splitBack ? splitBack.separateBackground : true}
-            />
-          ) : null}
-          {compose ? (
-            <ScreenHeaderButton
-              accessibilityLabel={gt`New task`}
-              label={gt`New task`}
-              icon="square.and.pencil"
-              onPress={compose}
-              separateBackground
             />
           ) : null}
         </Toolbar>

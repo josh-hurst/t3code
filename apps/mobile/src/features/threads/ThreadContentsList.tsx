@@ -10,7 +10,7 @@ import { ROW_MIN_HEIGHT } from "../../components/ui/listMetrics";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useThreadEntries } from "../../state/threadEntries";
 import { TopicRow } from "../history/TopicRow";
-import { formatMessageTimestamp } from "./messageTimestamp";
+import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { requestThreadMessageJump } from "./threadMessageJump";
 
 export interface ContentsThread {

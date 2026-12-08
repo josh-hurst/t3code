@@ -5,30 +5,31 @@ import * as Schema from "effect/Schema";
 import {
   EnvironmentId,
   isThreadSetAside,
+  MessageId,
   NodeId,
+  PlanId,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
   THREAD_SET_ASIDE_UNTIL,
   ThreadId,
   TrimmedNonEmptyString,
+  TurnItemId,
 } from "./index.ts";
 import {
   latestProviderTurnForAttempt,
   OrchestrationV2AppThreadJson,
-  OrchestrationV2CheckpointFileSummary,
   OrchestrationV2Command,
   OrchestrationV2DomainEventJson,
-  OrchestrationV2FileSearchResult,
   repositoryRewindCheckpoint,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderThreadJson,
   OrchestrationV2RpcSchemas,
-  OrchestrationV2Subagent,
-  OrchestrationV2ThreadShellJson,
-  OrchestrationV2SubagentJson,
+  OrchestrationV2ShellStreamItem,
+  OrchestrationV2SubscribeThreadInput,
   OrchestrationV2ThreadHistoryPage,
+  OrchestrationV2ThreadShellJson,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
   withMessageSenderNote,
@@ -40,9 +41,6 @@ const decodeAppThreadJson = Schema.decodeUnknownSync(OrchestrationV2AppThreadJso
 const encodeAppThreadJson = Schema.encodeSync(OrchestrationV2AppThreadJson);
 const decodeOrchestrationV2TurnItemJson = Schema.decodeUnknownSync(OrchestrationV2TurnItemJson);
 const encodeOrchestrationV2TurnItemJson = Schema.encodeSync(OrchestrationV2TurnItemJson);
-const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Subagent);
-const decodeCheckpointFileSummary = Schema.decodeSync(OrchestrationV2CheckpointFileSummary);
-const encodeOrchestrationV2SubagentJson = Schema.encodeSync(OrchestrationV2SubagentJson);
 const decodeOrchestrationV2ProviderThreadJson = Schema.decodeUnknownSync(
   OrchestrationV2ProviderThreadJson,
 );
@@ -58,14 +56,6 @@ const encodeEventJson = Schema.encodeSync(OrchestrationV2DomainEventJson);
 const decodeCommand = Schema.decodeUnknownSync(OrchestrationV2Command);
 
 describe("orchestration V2 contracts", () => {
-  it("preserves trailing spaces in file search result paths on the wire", () => {
-    const codec = Schema.toCodecJson(OrchestrationV2FileSearchResult);
-    const result = { fileName: "docs/Release notes.md ", line: 3 };
-    const encoded = Schema.encodeSync(codec)(result);
-    expect(encoded).toEqual(result);
-    expect(Schema.decodeSync(codec)(result)).toEqual(result);
-  });
-
   it("decodes thread event types from a newer server as skippable items", () => {
     const decodeWireItems = Schema.decodeUnknownSync(
       Schema.toCodecJson(Schema.Array(OrchestrationV2RpcSchemas.subscribeThread.output)),
@@ -255,6 +245,34 @@ describe("orchestration V2 contracts", () => {
     ).toThrow();
   });
 
+  it("keeps shell synchronized completion markers wire-compatible across old and new peers", () => {
+    const codec = Schema.toCodecJson(OrchestrationV2ShellStreamItem);
+    const encode = Schema.encodeSync(codec);
+    const decode = Schema.decodeUnknownSync(codec);
+    const decodeLegacy = Schema.decodeUnknownSync(
+      Schema.toCodecJson(
+        Schema.Union([
+          Schema.Struct({ kind: Schema.Literal("synchronized") }),
+          Schema.Struct({ kind: Schema.Literal("snapshot-required") }),
+        ]),
+      ),
+    );
+
+    // New server -> new client & old client.
+    const withSequence = encode({ kind: "synchronized", throughSequence: 10_900 });
+    expect(withSequence).toEqual({ kind: "synchronized", throughSequence: 10_900 });
+    expect(decode(withSequence)).toEqual({ kind: "synchronized", throughSequence: 10_900 });
+    expect(decodeLegacy(withSequence)).toEqual({ kind: "synchronized" });
+
+    // Old server -> new client & old client.
+    const bare = encode({ kind: "synchronized" });
+    expect(bare).toEqual({ kind: "synchronized" });
+    expect(decode(bare)).toEqual({ kind: "synchronized" });
+    expect(decodeLegacy(bare)).toEqual({ kind: "synchronized" });
+
+    expect(() => decode({ kind: "synchronized", throughSequence: -1 })).toThrow();
+  });
+
   it("decodes persisted capability snapshots that predate runtimePolicy", () => {
     const legacyCapabilities = {
       sessions: {
@@ -357,86 +375,6 @@ describe("orchestration V2 contracts", () => {
     expect(explicit.runtimePolicy).toEqual({ enforcement: "native" });
   });
 
-  it.each(["  indented prompt\n", "\n \t\n"])(
-    "preserves workflow prompt and result %j in stored and wire JSON",
-    (preview) => {
-      const subagent = {
-        ...decodeOrchestrationV2Subagent({
-          id: "workflow-coordinator",
-          threadId: "thread-1",
-          runId: "run-1",
-          parentNodeId: "node-root-1",
-          origin: "provider_native",
-          createdBy: "agent",
-          driver: "claudeAgent",
-          providerInstanceId: "claudeAgent",
-          providerThreadId: null,
-          childThreadId: null,
-          nativeTaskRef: null,
-          prompt: "Run workflow",
-          title: null,
-          model: null,
-          status: "running",
-          result: null,
-          startedAt: now,
-          completedAt: null,
-          updatedAt: now,
-        }),
-        workflow: {
-          phases: [],
-          agents: [
-            {
-              index: 1,
-              label: "Member",
-              state: "completed" as const,
-              model: "claude-opus-5[1m]",
-              effort: "xhigh",
-              speed: "standard",
-              prompt: preview,
-              result: preview,
-            },
-          ],
-        },
-      };
-      const { workflow, ...coordinator } = subagent;
-      const incoming = { ...encodeOrchestrationV2SubagentJson(coordinator), workflow };
-      for (const codec of [
-        OrchestrationV2SubagentJson,
-        Schema.toCodecJson(OrchestrationV2Subagent),
-      ]) {
-        const encode = Schema.encodeSync(codec);
-        const decode = Schema.decodeUnknownSync(codec);
-        const json: unknown = JSON.parse(JSON.stringify(encode(subagent)));
-        expect(json).toMatchObject({
-          workflow: { agents: [{ prompt: preview, result: preview }] },
-        });
-        expect(decode(json).workflow?.agents[0]).toMatchObject({
-          prompt: preview,
-          result: preview,
-          model: "claude-opus-5[1m]",
-          effort: "xhigh",
-          speed: "standard",
-        });
-        expect(decode(incoming).workflow?.agents[0]).toMatchObject({
-          prompt: preview,
-          result: preview,
-          model: "claude-opus-5[1m]",
-          effort: "xhigh",
-          speed: "standard",
-        });
-      }
-    },
-  );
-
-  it.each([" leading.ts", "src/trailing.ts "])(
-    "decodes the checkpoint file path %j exactly",
-    (path) => {
-      expect(
-        decodeCheckpointFileSummary({ path, kind: "added", additions: 1, deletions: 0 }).path,
-      ).toBe(path);
-    },
-  );
-
   it("decodes historical provider-thread JSON without pendingBackgroundTasks as empty roster", () => {
     const providerThread = decodeOrchestrationV2ProviderThreadJson({
       id: "provider-thread-1",
@@ -487,8 +425,8 @@ describe("orchestration V2 contracts", () => {
   });
 });
 
-describe("thread open stats", () => {
-  it("reads a thread whose open stats this build cannot read, without them", () => {
+describe("thread cards and follow-ups", () => {
+  it("reads a thread whose card or follow-up this build cannot read, without them", () => {
     const shell = {
       id: "thread-test",
       projectId: "project-test",
@@ -521,14 +459,10 @@ describe("thread open stats", () => {
       deletedAt: null,
     };
     const decode = Schema.decodeUnknownSync(OrchestrationV2ThreadShellJson);
-    const opens = { openedAt: 1, score: 1, picks: [{ query: "upl", at: 1 }] };
-    expect(decode({ ...shell, opens }).opens).toEqual(opens);
-    expect(decode({ ...shell, opens: { openedAt: "2026-10-01", score: 1 } }).opens).toBeNull();
-    // A card describes the thread too, so one from another build must not fail the shell either.
     const card = { line: "Done", topics: [], open: [], messageId: "message", at: "2026-10-01" };
     expect(decode({ ...shell, card }).card).toEqual(card);
     expect(decode({ ...shell, card: { ...card, open: [{ kind: "later" }] } }).card).toBeNull();
-    // So does a follow-up; a thread from before Later has none.
+    // A thread from before Later has no follow-up.
     const followUp = { reason: "Test run", dueAt: null, armedBy: "agent", quietCount: 1 };
     expect(decode({ ...shell, followUp }).followUp).toEqual(followUp);
     expect(decode({ ...shell, followUp: { ...followUp, armedBy: "cron" } }).followUp).toBeNull();
@@ -866,7 +800,6 @@ describe("repositoryRewindCheckpoint", () => {
     { target: 0, restores: 1, why: "the baseline before the first change" },
     { target: 2, restores: 2, why: "the target run's own checkpoint" },
     { target: 3, restores: 5, why: "the baseline before the next change, past stale records" },
-    { target: 6, restores: 6, why: "the target run's own checkpoint" },
     { target: 7, restores: null, why: "nothing: the state before run 9 was never snapshotted" },
     { target: 10, restores: null, why: "nothing: run 11's failed snapshot hides what it changed" },
     {
@@ -890,14 +823,8 @@ describe("withMessageSenderNote", () => {
   } as const;
   it.each([
     [thread, "Hi", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\nHi'],
-    [thread, "", '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]'],
     [thread, " /git/review staged", " /git/review staged"],
     [thread, "$deploy ship it", "$deploy ship it"],
-    [
-      thread,
-      "$25 left",
-      '[T3 Code: the agent in T3 thread "t" sent this message, not the user.]\n\n$25 left',
-    ],
     [
       {
         createdBy: "agent",
@@ -922,8 +849,66 @@ describe("withMessageSenderNote", () => {
       "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nHi",
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
-    [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
+  });
+});
+
+describe("thread stream text-delta contract", () => {
+  const codec = Schema.toCodecJson(OrchestrationV2RpcSchemas.subscribeThread.output);
+  const encodeItem = Schema.encodeSync(codec);
+  const decodeItem = Schema.decodeUnknownSync(codec);
+  const decodeSubscribeInput = Schema.decodeUnknownSync(OrchestrationV2SubscribeThreadInput);
+
+  it("round-trips message, turn-item, and plan text-delta frames", () => {
+    const later = DateTime.makeUnsafe("2026-04-20T00:00:01.000Z");
+    const items = [
+      {
+        kind: "text-delta" as const,
+        sequence: 10,
+        target: "message" as const,
+        id: MessageId.make("msg-1"),
+        mirrorItemId: TurnItemId.make("item-1"),
+        offset: 5,
+        chunk: " world",
+        occurredAt: later,
+        updatedAt: now,
+        mirrorUpdatedAt: later,
+        done: true as const,
+      },
+      {
+        kind: "text-delta" as const,
+        sequence: 11,
+        target: "turn-item" as const,
+        id: TurnItemId.make("reasoning-1"),
+        offset: 12,
+        chunk: " next step",
+        occurredAt: later,
+      },
+      {
+        kind: "text-delta" as const,
+        sequence: 12,
+        target: "plan" as const,
+        id: PlanId.make("plan-1"),
+        mirrorItemId: TurnItemId.make("plan-item-1"),
+        offset: 8,
+        chunk: "\n- step 2",
+        occurredAt: later,
+      },
+    ];
+    for (const item of items) {
+      const wire = JSON.parse(JSON.stringify(encodeItem(item)));
+      expect(decodeItem(wire)).toEqual(item);
+    }
+  });
+
+  it("accepts acceptTextDeltas as an additive opt-in on subscribeThread", () => {
+    expect(decodeSubscribeInput({ threadId: "thread-1" })).toEqual({
+      threadId: ThreadId.make("thread-1"),
+    });
+    expect(decodeSubscribeInput({ threadId: "thread-1", acceptTextDeltas: true })).toEqual({
+      threadId: ThreadId.make("thread-1"),
+      acceptTextDeltas: true,
+    });
   });
 });

@@ -16,6 +16,7 @@ import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
 import { ComposerBanner } from "./ComposerBanner";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { ComposerLimitDrivers } from "./ComposerLimitDrivers";
 import { threadSpendRows, threadTokenRows } from "./threadUsageFormat";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -224,6 +225,7 @@ function ThreadUsageSection({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
+  const formattingLocale = useFormattingLocale();
   const { data: usage, error } = useEnvironmentQuery(
     orchestrationEnvironment.threadUsage({ environmentId, input: { threadId } }),
   );
@@ -237,12 +239,14 @@ function ThreadUsageSection({
         This thread{usage.partial ? " · some turns are missing from these totals" : ""}
       </span>
       <div className="grid grid-cols-[auto_auto] justify-start gap-x-6 gap-y-0.5 text-xs sm:grid-cols-[auto_auto_auto_auto]">
-        {[...threadSpendRows(usage), ...threadTokenRows(usage)].map(([label, value]) => (
-          <Fragment key={label}>
-            <span className="text-muted-foreground">{label}</span>
-            <span className="text-end font-medium text-foreground tabular-nums">{value}</span>
-          </Fragment>
-        ))}
+        {[...threadSpendRows(usage), ...threadTokenRows(usage, formattingLocale)].map(
+          ([label, value]) => (
+            <Fragment key={label}>
+              <span className="text-muted-foreground">{label}</span>
+              <span className="text-end font-medium text-foreground tabular-nums">{value}</span>
+            </Fragment>
+          ),
+        )}
       </div>
     </div>
   );

@@ -71,7 +71,7 @@ export function isLatestRunSettled(
   return runtime?.activeRunId !== latestRun.runId;
 }
 
-export function hasUnseenCompletion(
+function hasUnseenCompletion(
   thread: Pick<ThreadStatusInput, "latestRun" | "lastVisitedAt">,
 ): boolean {
   if (!thread.latestRun?.completedAt) return false;

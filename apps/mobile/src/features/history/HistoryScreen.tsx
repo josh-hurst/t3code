@@ -53,7 +53,7 @@ import { buildHomeProjectScopes } from "../home/homeThreadList";
 import { useHomeListOptions } from "../home/home-list-options";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import { formatMessageTimestamp } from "../threads/messageTimestamp";
+import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { TopicRow } from "./TopicRow";
 

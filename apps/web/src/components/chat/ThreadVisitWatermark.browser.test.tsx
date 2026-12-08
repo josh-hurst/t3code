@@ -73,10 +73,12 @@ it("marks the thread read when you switch away, not when it opens", async () => 
     </AppAtomRegistryProvider>,
   );
   await vi.waitFor(() =>
-    expect(visits()).toContainEqual({
-      threadId: threadA.threadId,
-      visitedAt: "2026-01-02T00:00:00.000Z",
-    }),
+    expect(visits()).toContainEqual(
+      expect.objectContaining({
+        threadId: threadA.threadId,
+        visitedAt: "2026-01-02T00:00:00.000Z",
+      }),
+    ),
   );
   expect(visits()).not.toContainEqual(
     expect.objectContaining({ threadId: threadB.threadId, visitedAt: "2026-01-03T00:00:00.000Z" }),

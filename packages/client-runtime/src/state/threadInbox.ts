@@ -1,5 +1,9 @@
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
-import { toSortableTimestamp } from "./threadSort.ts";
+import {
+  activeOrderKeyAt,
+  sortActiveThreadsByOrderKey,
+  toSortableTimestamp,
+} from "./threadSort.ts";
 
 type WorkingThreadInput = Pick<
   EnvironmentThreadShell,
@@ -52,25 +56,43 @@ export function asLaunchingThread<T extends EnvironmentThreadShell>(thread: T): 
 type InboxThreadInput = Pick<
   EnvironmentThreadShell,
   "id" | "environmentId" | "createdAt" | "unsettledAt" | "latestRun"
->;
+> &
+  Partial<Pick<EnvironmentThreadShell, "activeOrderKey" | "activeOrderAt">>;
+
+const ORDER_CLOCK_SKEW_MS = 60_000;
+
+export function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
+  const returnedAt = Math.max(
+    toSortableTimestamp(thread.createdAt) ?? 0,
+    toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,
+    toSortableTimestamp(thread.latestRun?.requestedAt ?? undefined) ?? 0,
+    toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? 0,
+  );
+  const orderedAt = toSortableTimestamp(thread.activeOrderAt ?? undefined);
+  // No stamp: saved before Working allowed moves, or by a server too old to stamp. Sort by return.
+  // The tracker drops an observed return when it sees a later move, so one still here is newer
+  // than the move. Comparing it to the stamp would mix two clocks.
+  if (
+    thread.activeOrderKey == null ||
+    orderedAt === null ||
+    returnedAt > orderedAt ||
+    observedReturnAt !== undefined
+  ) {
+    return activeOrderKeyAt(Math.max(returnedAt, observedReturnAt ?? 0));
+  }
+  // A midpoint above the first row can sort years into the future. A later return must beat it.
+  // The margin keeps a drop above a fresh return in place when the two servers' clocks differ.
+  const top = activeOrderKeyAt(orderedAt + ORDER_CLOCK_SKEW_MS);
+  return thread.activeOrderKey < top ? top : thread.activeOrderKey;
+}
 
 export function sortInboxThreadsByReturn<T extends InboxThreadInput>(
   threads: readonly T[],
   observedReturnAt?: (thread: T) => number | undefined,
 ): T[] {
-  const timestamps = new Map(
-    threads.map((thread) => [
-      thread,
-      Math.max(
-        toSortableTimestamp(thread.createdAt) ?? 0,
-        toSortableTimestamp(thread.unsettledAt ?? undefined) ?? 0,
-        toSortableTimestamp(thread.latestRun?.requestedAt ?? undefined) ?? 0,
-        toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? 0,
-        observedReturnAt?.(thread) ?? 0,
-      ),
-    ]),
+  return sortActiveThreadsByOrderKey(threads, (thread) =>
+    inboxThreadSortKey(thread, observedReturnAt?.(thread)),
   );
-  return sortNewestFirst(threads, timestamps);
 }
 
 type WorkingSortInput = Pick<
@@ -118,30 +140,39 @@ type ThreadKeyInput = Pick<EnvironmentThreadShell, "environmentId" | "id">;
 export function createInboxReturnTracker() {
   const keyOf = (thread: ThreadKeyInput) => `${thread.environmentId}:${thread.id}`;
   let lastWorkingKeys: ReadonlySet<string> | null = null;
+  const orderedAts = new Map<string, string | null>();
   const returns = new Map<string, number>();
   return {
     observe(
-      threads: ReadonlyArray<WorkingThreadInput & ThreadKeyInput> | null,
+      threads: ReadonlyArray<
+        WorkingThreadInput & ThreadKeyInput & Partial<Pick<EnvironmentThreadShell, "activeOrderAt">>
+      > | null,
     ): (thread: ThreadKeyInput) => number | undefined {
       if (threads === null) {
         lastWorkingKeys = null;
+        orderedAts.clear();
         returns.clear();
         return () => undefined;
       }
+      // @effect-diagnostics-next-line globalDate:off - Return order compares wall-clock times across web and native clients.
+      const at = Date.now();
       const working = new Set<string>();
       const present = new Set<string>();
       for (const thread of threads) {
         const key = keyOf(thread);
         present.add(key);
         if (isThreadWorking(thread)) working.add(key);
+        else if (lastWorkingKeys?.has(key)) returns.set(key, at);
+        // A move seen after the return replaces it, whatever the client and server clocks say.
+        const orderedAt = thread.activeOrderAt ?? null;
+        if (orderedAts.has(key) && orderedAts.get(key) !== orderedAt) returns.delete(key);
+        orderedAts.set(key, orderedAt);
       }
-      for (const key of returns.keys()) {
-        if (!present.has(key)) returns.delete(key);
-      }
-      // @effect-diagnostics-next-line globalDate:off - Return order compares wall-clock times across web and native clients.
-      const at = Date.now();
-      for (const key of lastWorkingKeys ?? []) {
-        if (present.has(key) && !working.has(key)) returns.set(key, at);
+      for (const key of orderedAts.keys()) {
+        if (!present.has(key)) {
+          orderedAts.delete(key);
+          returns.delete(key);
+        }
       }
       lastWorkingKeys = working;
       const observed = new Map(returns);

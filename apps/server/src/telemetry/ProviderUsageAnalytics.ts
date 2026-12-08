@@ -260,7 +260,8 @@ const MAX_TRACKED_RUNS = 2048;
  * replaces its earlier copy, a settled run ignores late turns, and a run whose
  * initial attempt started before this process reports `lifecycleObserved: false`.
  */
-export class RequestUsageLedger {
+// oxlint-disable-next-line no-unused-vars -- The fork's layer reports nothing; kept as upstream wrote it so merges stay small.
+class RequestUsageLedger {
   private readonly open = new Map<RunId, RequestEntry>();
   private readonly settled = new Set<RunId>();
 

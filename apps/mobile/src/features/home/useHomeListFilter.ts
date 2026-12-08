@@ -5,7 +5,6 @@ import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-gro
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
 import { useProjects } from "../../state/entities";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useWorkspaceState } from "../../state/workspace";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
 import { useHomeListOptions } from "./home-list-options";
@@ -21,11 +20,10 @@ const NO_THREADS: ReadonlyArray<EnvironmentThreadShell> = [];
  * The thread list's environment and project filter, shared by the list and its bar's filter menu.
  * Projects list most recently active first; without threads they fall back to project activity.
  */
-export function useHomeListFilter(threads = NO_THREADS) {
+export function useHomeListFilter(threads = NO_THREADS, onSelectThreads?: () => void) {
   const m = useMessages();
   const projects = useProjects();
   const { environments: workspaceEnvironments } = useWorkspaceState();
-  const { savedConnectionsById } = useSavedRemoteConnections();
   const environments = homeListFilterEnvironments(workspaceEnvironments);
   const availableEnvironmentIds = useMemo(
     () => new Set(environments.map((environment) => environment.environmentId)),
@@ -74,7 +72,6 @@ export function useHomeListFilter(threads = NO_THREADS) {
 
   return {
     projects,
-    savedConnectionsById,
     environments,
     listOptions,
     selectedEnvironmentId,
@@ -93,6 +90,7 @@ export function useHomeListFilter(threads = NO_THREADS) {
         selectedProjectKey,
         onEnvironmentChange: setSelectedEnvironmentId,
         onProjectChange: setSelectedProjectKey,
+        ...(onSelectThreads ? { onSelectThreads } : {}),
       },
       m,
     ),

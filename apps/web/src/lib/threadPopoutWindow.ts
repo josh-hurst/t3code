@@ -17,4 +17,4 @@ function readInitialAppPath(): string {
 
 /** Whether this renderer was opened as a thread pop-out; fixed for the life of the page. */
 export const isThreadPopoutWindow =
-  typeof window !== "undefined" && isThreadPopoutPath(readInitialAppPath());
+  typeof window !== "undefined" && "location" in window && isThreadPopoutPath(readInitialAppPath());

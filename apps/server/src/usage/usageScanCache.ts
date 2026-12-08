@@ -256,6 +256,10 @@ export function decodeScanCache(
     provider: UsageProviderKind,
   ): UsageRecord[] | null => {
     const records: UsageRecord[] = [];
+    const isClaude = provider === "claude";
+    // Saved copies of moved transcripts must still match the re-parsed v18 key.
+    const isLegacyGrok = provider === "grok" && version < 18;
+    const supportsUnresolvedTier = version >= 7;
     for (const row of rows) {
       if (!isRecordArray(row) || row.length < 11) return null;
       const [
@@ -288,8 +292,8 @@ export function decodeScanCache(
         (version >= 17 || legacyAttribution) && attributionIndexes != null
           ? decodeAttribution(attributionIndexes, models)
           : undefined;
-      const speed = typeof speedIndex === "number" ? SPEEDS[speedIndex] : undefined;
 
+      const speed = typeof speedIndex === "number" ? SPEEDS[speedIndex] : undefined;
       const model = typeof modelIndex === "number" ? models[modelIndex] : undefined;
       const rateModel = typeof rateModelIndex === "number" ? models[rateModelIndex] : undefined;
       if (
@@ -304,10 +308,15 @@ export function decodeScanCache(
         !Number.isFinite(modelCalls) ||
         modelCalls < 0 ||
         (rateModelIndex != null && rateModel === undefined) ||
+        typeof uncached !== "number" ||
         !Number.isFinite(uncached) ||
+        typeof cached !== "number" ||
         !Number.isFinite(cached) ||
+        typeof cacheCreation !== "number" ||
         !Number.isFinite(cacheCreation) ||
+        typeof output !== "number" ||
         !Number.isFinite(output) ||
+        typeof reasoning !== "number" ||
         !Number.isFinite(reasoning) ||
         speed === undefined
       ) {
@@ -316,14 +325,33 @@ export function decodeScanCache(
 
       // Unchanged and deleted transcripts may only exist in the cache, so the
       // parser cannot remove their previously saved local placeholders.
-      if (provider === "claude" && model === CLAUDE_SYNTHETIC_MODEL) continue;
+      if (isClaude && model === CLAUDE_SYNTHETIC_MODEL) continue;
 
       const calls = Math.trunc(modelCalls);
-      records.push({
+      const record: {
+        provider: UsageProviderKind;
+        timestampMs: number;
+        model: string;
+        rateModel?: string;
+        sessionId: string;
+        totals: {
+          uncachedInputTokens: number;
+          cachedInputTokens: number;
+          cacheCreationTokens: number;
+          outputTokens: number;
+          reasoningTokens: number;
+        };
+        attribution?: UsageAttribution;
+        cacheCreation1hTokens?: number;
+        reportedCostUsd: number | null;
+        speed: UsageSpeed;
+        modelCalls?: number;
+        unresolvedServiceTierTurnId?: string;
+        dedupeKey: string | null;
+      } = {
         provider,
         timestampMs,
         model,
-        ...(rateModel === undefined ? {} : { rateModel }),
         sessionId: (typeof sessionIndex === "number" ? sessions[sessionIndex] : undefined) ?? "",
         totals: {
           uncachedInputTokens: uncached,
@@ -332,25 +360,25 @@ export function decodeScanCache(
           outputTokens: output,
           reasoningTokens: reasoning,
         },
-        ...(attribution === undefined ? {} : { attribution }),
-        ...(cacheCreation1h > 0 ? { cacheCreation1hTokens: cacheCreation1h } : {}),
         reportedCostUsd: typeof reportedCostUsd === "number" ? reportedCostUsd : null,
         speed,
-        ...(calls > 1 ? { modelCalls: calls } : {}),
-        ...(version >= 7 && unresolvedServiceTierTurnId != null
-          ? { unresolvedServiceTierTurnId }
-          : {}),
         dedupeKey:
           typeof dedupeKey !== "string"
             ? null
-            : // Saved copies of moved transcripts must still match the re-parsed v18 key.
-              provider === "grok" &&
-                version < 18 &&
+            : isLegacyGrok &&
                 dedupeKey.endsWith(`:${model}`) &&
                 !dedupeKey.endsWith(`:${timestampMs}:${model}`)
               ? `${dedupeKey.slice(0, -model.length)}${timestampMs}:${model}`
               : dedupeKey,
-      });
+      };
+      if (rateModel !== undefined) record.rateModel = rateModel;
+      if (attribution !== undefined) record.attribution = attribution;
+      if (cacheCreation1h > 0) record.cacheCreation1hTokens = cacheCreation1h;
+      if (calls > 1) record.modelCalls = calls;
+      if (supportsUnresolvedTier && unresolvedServiceTierTurnId != null) {
+        record.unresolvedServiceTierTurnId = unresolvedServiceTierTurnId;
+      }
+      records.push(record);
     }
     return records;
   };
@@ -449,17 +477,6 @@ function makeStateValidators(
       ] as const;
     }),
   );
-}
-
-export function pruneScanCache(cache: ScanCache, retentionCutoffMs: number): number {
-  let removed = 0;
-  for (const [path, entry] of cache) {
-    if (entry.mtimeMs < retentionCutoffMs) {
-      cache.delete(path);
-      removed += 1;
-    }
-  }
-  return removed;
 }
 
 /** Pass only newline-terminated records: an unterminated tail can still change, so the aggregator merges it per scan. */

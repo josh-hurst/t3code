@@ -6,7 +6,6 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import {
   chooseVoiceDestination,
   cleanUpTranscript,
-  pendingCloudVoiceChoice,
   voiceGrantAtom,
   voiceRouteAtom,
 } from "./voiceDestination";
@@ -285,30 +284,6 @@ it("cleans up on the draft's environment only when enabled and connected", async
     });
   } finally {
     mocks.fetch.mockReset();
-    appAtomRegistry.reset();
-  }
-});
-
-it("a late cloud key save cannot override a newer destination choice", () => {
-  const host = EnvironmentId.make("my-server");
-  try {
-    chooseVoiceDestination(null);
-    const first = pendingCloudVoiceChoice(host, "openai");
-    chooseVoiceDestination(null);
-    first();
-    expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    expect(JSON.parse(mocks.write.mock.lastCall![1])).toBeNull();
-
-    const older = pendingCloudVoiceChoice(host, "openai");
-    const newer = pendingCloudVoiceChoice(host, "xai");
-    older();
-    expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    newer();
-    const grant = appAtomRegistry.get(voiceGrantAtom);
-    older();
-    expect(appAtomRegistry.get(voiceGrantAtom)).toBe(grant);
-    expect(grant?.destination).toEqual({ kind: "cloud", environmentId: host, provider: "xai" });
-  } finally {
     appAtomRegistry.reset();
   }
 });

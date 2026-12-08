@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
 import ImageViewing from "react-native-image-viewing";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,20 +7,30 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { nativeSvgPreviewUri } from "../../lib/svgDataUrl";
 import { useMediaActions } from "../../state/mediaActions";
 import { MediaPreviewHeader } from "../MediaPreviewHeader";
-import type { FilePreviewImages } from "./FilePreviewModal.types";
+import type { FilePreviewImages, FilePreviewViewerProps } from "./FilePreviewModal.types";
 
-type ImageGalleryPreviewProps = {
+type ImageGalleryPreviewProps = Pick<FilePreviewViewerProps, "onAttachFile"> & {
   readonly source: FilePreviewImages;
   readonly onRequestClose: () => void;
 };
 
-const ImageGalleryPreviewContext = createContext<ImageGalleryPreviewProps | null>(null);
+const ImageGalleryPreviewContext = createContext<
+  (ImageGalleryPreviewProps & { readonly getSaveImageSignal: () => AbortSignal }) | null
+>(null);
 
+// Keyed by page so swiping away clears the busy state and aborts pending share preparation.
 function ImageGalleryPreviewHeader(header: { readonly imageIndex: number }) {
+  return <ImageGalleryPageHeader key={header.imageIndex} imageIndex={header.imageIndex} />;
+}
+
+function ImageGalleryPageHeader(header: { readonly imageIndex: number }) {
   const props = useContext(ImageGalleryPreviewContext)!;
   const source = props.source.images[header.imageIndex];
   const gt = useGT();
-  const mediaActions = useMediaActions(source?.actionsSource, props.onRequestClose);
+  const mediaActions = useMediaActions(source?.actionsSource, props.onRequestClose, {
+    getSaveImageSignal: props.getSaveImageSignal,
+    onAttachFile: props.onAttachFile,
+  });
   return (
     <View className="bg-black/70">
       {/* Measures itself: the screen underneath reports insets that include its own header. */}
@@ -39,6 +49,21 @@ function ImageGalleryPreviewHeader(header: { readonly imageIndex: number }) {
 /** Pages through a gallery full screen. Quick Look's swipe-down dismissal is broken on iOS 27. */
 export function ImageGalleryPreview(props: ImageGalleryPreviewProps) {
   const { source } = props;
+  const saveController = useRef<AbortController | null>(null);
+  const getSaveImageSignal = () => {
+    if (saveController.current === null) {
+      saveController.current = new AbortController();
+    }
+    return saveController.current.signal;
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves survive a page change but stop when the gallery unmounts
+  useEffect(
+    () => () => {
+      saveController.current?.abort();
+      saveController.current = null;
+    },
+    [],
+  );
   const viewer = (
     <ImageViewing
       images={source.images.map(({ uri }) => (uri ? { uri: nativeSvgPreviewUri(uri) } : {}))}
@@ -56,5 +81,9 @@ export function ImageGalleryPreview(props: ImageGalleryPreviewProps) {
         : {})}
     />
   );
-  return <ImageGalleryPreviewContext value={props}>{viewer}</ImageGalleryPreviewContext>;
+  return (
+    <ImageGalleryPreviewContext value={{ ...props, getSaveImageSignal }}>
+      {viewer}
+    </ImageGalleryPreviewContext>
+  );
 }

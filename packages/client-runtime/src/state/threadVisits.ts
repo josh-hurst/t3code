@@ -202,10 +202,13 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
         // The stay always goes; a watermark that does not move forward changes no read state.
         // A long enough look holds the thread from when the user left, not when they arrived.
         const stay = stayUntil(Date.now());
-        sendVisit(marksRead ? seen : openVisitedAt(shell), {
-          stay,
-          held: stay.lookedMs >= THREAD_HELD_AFTER_LOOKED_MS,
-        });
+        // A registry being disposed (sign-out, app exit) throws on access and has no connection left.
+        try {
+          sendVisit(marksRead ? seen : openVisitedAt(shell), {
+            stay,
+            held: stay.lookedMs >= THREAD_HELD_AFTER_LOOKED_MS,
+          });
+        } catch {}
       });
 
       const onShell = (next: VisitedShell | null) => {

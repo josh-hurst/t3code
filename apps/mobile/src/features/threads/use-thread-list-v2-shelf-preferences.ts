@@ -26,14 +26,14 @@ export function useThreadListV2ShelfPreferences() {
     ? !loaded || preferencesResult.value.threadListWorkingShelfExpanded !== false
     : loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
   const trailExpanded = loaded && preferencesResult.value.threadListTrailExpanded === true;
-  const projectFoldersEnabled =
-    !tide && loaded && preferencesResult.value.projectFoldersEnabled === true;
-  const collapsedProjectGroups = loaded
-    ? preferencesResult.value.collapsedProjectGroups
-    : undefined;
-  const collapsedFolderKeys = useMemo(
-    () => new Set(collapsedProjectGroups ?? []),
-    [collapsedProjectGroups],
+  const boringSidebarEnabled =
+    !tide && loaded && preferencesResult.value.boringSidebarEnabled === true;
+  const collapsedFolders = loaded
+    ? preferencesResult.value.threadListCollapsedProjectFolders
+    : null;
+  const collapsedProjectFolderKeys = useMemo(
+    () => new Set(collapsedFolders ?? []),
+    [collapsedFolders],
   );
 
   // Transforms read optimistic state so same-frame presses toggle twice.
@@ -73,17 +73,13 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
-
-  const toggleFolder = (key: string) => {
+  const toggleProjectFolder = (folderKey: string) => {
     if (!loaded) return;
     void savePreferences({
       transform: (current) => {
-        const collapsed = current.collapsedProjectGroups ?? [];
-        return {
-          collapsedProjectGroups: collapsed.includes(key)
-            ? collapsed.filter((candidate) => candidate !== key)
-            : [...collapsed, key],
-        };
+        const next = new Set(current.threadListCollapsedProjectFolders ?? []);
+        if (!next.delete(folderKey)) next.add(folderKey);
+        return { threadListCollapsedProjectFolders: [...next] };
       },
     });
   };
@@ -91,17 +87,17 @@ export function useThreadListV2ShelfPreferences() {
   return {
     loaded,
     tide,
-    collapsedFolderKeys,
-    projectFoldersEnabled,
     settledShelfExpanded,
     snoozedShelfExpanded,
     trailExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    boringSidebarEnabled,
+    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
-    toggleFolder,
     toggleTrail,
     toggleWorkingShelf,
+    toggleProjectFolder,
   } as const;
 }

@@ -8,7 +8,6 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Drizzle from "drizzle-orm/effect-postgres";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -115,13 +114,10 @@ const maintenance = Effect.gen(function* () {
   const proofs = yield* DpopProofs.DpopProofReplay;
   const attempts = yield* DeliveryAttempts.DeliveryAttempts;
   const rows = yield* AgentActivityRows.AgentActivityRows;
-  const now = yield* DateTime.now;
   yield* publisher.endIdleLiveActivities;
   yield* proofs.pruneExpired;
   yield* attempts.pruneExpired;
-  yield* rows.pruneTerminal({
-    updatedBefore: DateTime.formatIso(DateTime.subtract(now, { minutes: 30 })),
-  });
+  yield* rows.prune;
 }).pipe(Effect.catch(() => Effect.logWarning("Push router maintenance failed")));
 const background = Layer.effectDiscard(
   Effect.gen(function* () {

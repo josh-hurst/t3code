@@ -16,13 +16,16 @@ export function threadSpendRows(usage: OrchestrationV2ThreadUsage): ReadonlyArra
   ];
 }
 
-export function threadTokenRows(usage: OrchestrationV2ThreadUsage): ReadonlyArray<UsageRow> {
+export function threadTokenRows(
+  usage: OrchestrationV2ThreadUsage,
+  locale: string | undefined,
+): ReadonlyArray<UsageRow> {
   const input = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
   return [
-    ["Input", formatContextWindowTokens(usage.inputTokens)],
-    ["Output", formatContextWindowTokens(usage.outputTokens)],
-    ["Cache read", formatContextWindowTokens(usage.cacheReadTokens)],
-    ["Cache write", formatContextWindowTokens(usage.cacheWriteTokens)],
+    ["Input", formatContextWindowTokens(usage.inputTokens, locale)],
+    ["Output", formatContextWindowTokens(usage.outputTokens, locale)],
+    ["Cache read", formatContextWindowTokens(usage.cacheReadTokens, locale)],
+    ["Cache write", formatContextWindowTokens(usage.cacheWriteTokens, locale)],
     ...(input > 0
       ? [["Cache hit", `${Math.round((usage.cacheReadTokens / input) * 100)}%`] as const]
       : []),

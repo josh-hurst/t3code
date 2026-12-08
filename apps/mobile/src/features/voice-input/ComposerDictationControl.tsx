@@ -306,7 +306,7 @@ export const CompactVoiceWaveform = memo(function CompactVoiceWaveform(props: {
   );
 });
 
-const VoiceWaveform = memo(function VoiceWaveform(props: {
+export const VoiceWaveform = memo(function VoiceWaveform(props: {
   readonly audioLevels: VoiceAudioLevels;
   readonly visible: boolean;
 }) {

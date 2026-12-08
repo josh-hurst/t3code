@@ -45,17 +45,8 @@ describe("filterCommandPaletteItems", () => {
     expect(keys(filterCommandPaletteItems(items, "keyboard short", [], NOW))).toEqual(["siva:one"]);
   });
 
-  it("lists message matches after the other results, once, except in actions-only mode", () => {
-    const results = filterCommandPaletteItems(items, "layout", ["siva:one", "mac:one"], NOW);
-    expect(results.map((entry) => [entry.key, entry.fromMessages ?? false])).toEqual([
-      ["mac:one", false],
-      ["siva:one", true],
-    ]);
-    expect(filterCommandPaletteItems(items, "> layout", ["siva:one"], NOW)).toEqual([]);
-  });
-
   it("lists semantic matches after message matches without duplicating exact or message hits", () => {
-    const results = filterCommandPaletteItems(items, "layout", ["mac:one"], NOW, [
+    const results = filterCommandPaletteItems(items, "layout", ["mac:one"], NOW, undefined, [
       "mac:one",
       "siva:one",
     ]);
@@ -65,6 +56,8 @@ describe("filterCommandPaletteItems", () => {
       ["mac:one", false, false],
       ["siva:one", false, true],
     ]);
-    expect(filterCommandPaletteItems(items, "> layout", [], NOW, ["siva:one"])).toEqual([]);
+    expect(filterCommandPaletteItems(items, "> layout", [], NOW, undefined, ["siva:one"])).toEqual(
+      [],
+    );
   });
 });

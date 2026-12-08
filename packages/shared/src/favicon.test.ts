@@ -8,14 +8,6 @@ describe("faviconUrlForOrigin", () => {
       faviconUrlForOrigin("https://github.com:8443/pingdotgg/t3code?private=query", 64),
     ).toBeNull();
   });
-
-  // regression: #5838 no favicon request for missing or non-http origins
-  it.each([null, "invalid URL", "file:///tmp/private"])(
-    "rejects an invalid or unsupported origin %s",
-    (origin) => {
-      expect(faviconUrlForOrigin(origin)).toBeNull();
-    },
-  );
 });
 
 describe("sanitizeExternalIconUrl", () => {

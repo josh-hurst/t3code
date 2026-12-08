@@ -7,6 +7,7 @@ import { Modal, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { openAttachmentInViewer } from "../../lib/attachmentDownload";
+import { useRefreshAssetUrl } from "../../state/assets";
 import { useMediaActions } from "../../state/mediaActions";
 import { ImageGalleryPreview } from "./ImageGalleryPreview";
 import type {
@@ -28,11 +29,23 @@ import { AppText as Text } from "./AppText";
 function PdfDocumentPreview(props: {
   readonly source: ResolvedFilePreviewDocument;
   readonly onRequestClose: () => void;
+  readonly onAttachFile?: FilePreviewViewerProps["onAttachFile"];
 }) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
-  const media = useMediaActions(props.source.actionsSource);
+  const media = useMediaActions(props.source.actionsSource, props.onRequestClose, {
+    onAttachFile: props.onAttachFile,
+  });
+  const remote =
+    props.source.actionsSource && "resource" in props.source.actionsSource
+      ? props.source.actionsSource
+      : null;
+  const refreshAssetUrl = useRefreshAssetUrl(
+    remote?.environmentId ?? null,
+    remote?.resource ?? null,
+  );
   const save = media.actions.find((action) => action.id === "save");
+  const addToChat = media.actions.find((action) => action.id === "add-to-chat");
   return (
     <Modal
       animationType="slide"
@@ -48,21 +61,41 @@ function PdfDocumentPreview(props: {
           presentation="inline"
           title={props.source.name ?? gt`PDF`}
           onClose={props.onRequestClose}
-          actions={
-            save
+          actions={[
+            ...(addToChat
+              ? [
+                  {
+                    accessibilityLabel: addToChat.title,
+                    icon: "plus.bubble" as const,
+                    disabled: addToChat.disabled,
+                    onPress: addToChat.run,
+                  },
+                ]
+              : []),
+            ...(save
               ? [
                   {
                     accessibilityLabel: gt`Save or share`,
-                    icon: "square.and.arrow.up",
+                    icon: "square.and.arrow.up" as const,
                     disabled: save.disabled,
                     loading: media.sharing,
                     onPress: () => void save.run(),
                   },
                 ]
-              : []
-          }
+              : []),
+          ]}
         />
-        <PdfPreview uri={props.source.uri} />
+        <PdfPreview
+          uri={props.source.uri}
+          {...(remote
+            ? {
+                refreshUri: async () => {
+                  const url = await refreshAssetUrl();
+                  return url ? url + (props.source.srcFragment ?? "") : null;
+                },
+              }
+            : {})}
+        />
       </View>
     </Modal>
   );
@@ -130,7 +163,13 @@ function AndroidFilePreview(props: FilePreviewViewerProps) {
   const { source } = props;
   if (source.kind === "pdf") return <PdfDocumentPreview {...props} source={source} />;
   if (source.kind !== "image") return <DocumentPreview {...props} source={source} />;
-  return <ImageGalleryPreview source={source} onRequestClose={props.onRequestClose} />;
+  return (
+    <ImageGalleryPreview
+      source={source}
+      onRequestClose={props.onRequestClose}
+      onAttachFile={props.onAttachFile}
+    />
+  );
 }
 
 /** Shows images, PDFs and documents full screen. */

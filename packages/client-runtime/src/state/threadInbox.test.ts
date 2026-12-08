@@ -1,11 +1,8 @@
 import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  createInboxReturnTracker,
-  sortInboxThreadsByReturn,
-  sortWorkingThreadsBySend,
-} from "./threadInbox.ts";
+import { createInboxReturnTracker, sortInboxThreadsByReturn } from "./threadInbox.ts";
+import { resolveThreadListStatus } from "./threadStatus.ts";
 
 const environmentId = EnvironmentId.make("environment-1");
 
@@ -58,6 +55,38 @@ describe("createInboxReturnTracker", () => {
     expect(first(thread("a", false))).toBeUndefined();
   });
 
+  it("keeps manual placement until the next return, and drops a return a later move replaces", () => {
+    const moved = {
+      ...thread("moved", false),
+      activeOrderKey: "t",
+      activeOrderAt: "2026-06-02T00:00:00Z",
+    };
+    const top = { ...moved, id: ThreadId.make("top"), activeOrderKey: "0n" };
+    const middle = thread("middle", false);
+    expect(sortInboxThreadsByReturn([moved, middle, top])).toEqual([top, middle, moved]);
+
+    const returned = {
+      ...moved,
+      latestRun: {
+        runId: RunId.make("next"),
+        status: "completed" as const,
+        assistantMessageId: null,
+        requestedAt: "2026-06-02T01:00:00Z",
+        startedAt: "2026-06-02T01:00:00Z",
+        completedAt: "2026-06-02T01:00:01Z",
+      },
+    };
+    expect(sortInboxThreadsByReturn([middle, top, returned])).toEqual([returned, top, middle]);
+
+    const tracker = createInboxReturnTracker();
+    tracker.observe([{ ...moved, ...thread("moved", true) }]);
+    tracker.observe([returned]);
+    expect(tracker.returnedAt(returned)).toBe(10_000);
+    // A move after the return wins, even when its server stamp reads older than the return.
+    tracker.observe([{ ...returned, activeOrderAt: "2026-06-02T01:00:00Z" }]);
+    expect(tracker.returnedAt(returned)).toBeUndefined();
+  });
+
   it("orders returning threads by their observed return order", () => {
     const tracker = createInboxReturnTracker();
     const a = { ...thread("a", false), createdAt: "1970-01-01T00:00:00Z" };
@@ -86,27 +115,61 @@ describe("createInboxReturnTracker", () => {
   });
 });
 
-describe("sortWorkingThreadsBySend", () => {
-  it("orders by the last message the user sent, not by later runs", () => {
-    const sentFirst = {
-      ...thread("sent-first", true),
-      latestUserAuthoredMessageAt: "2026-06-01T01:00:00.000Z",
-      latestRun: {
-        runId: RunId.make("run:wake"),
-        status: "running" as const,
-        requestedAt: "2026-06-01T04:00:00.000Z",
-        startedAt: "2026-06-01T04:00:00.000Z",
-        completedAt: null,
-        assistantMessageId: null,
-      },
-    };
-    const sentLast = {
-      ...thread("sent-last", true),
-      latestUserAuthoredMessageAt: "2026-06-01T02:00:00.000Z",
-    };
-    const launched = { ...thread("launched", true), latestUserAuthoredMessageAt: null };
+describe("resolveThreadListStatus", () => {
+  const runtime = {
+    status: "running" as const,
+    activeRunId: null,
+    providerInstanceId: ProviderInstanceId.make("codex"),
+    providerName: "Codex",
+    lastError: null,
+    updatedAt: "2026-03-09T10:00:00.000Z",
+  };
+  const idle = { hasPendingApprovals: false, hasPendingUserInput: false, runtime: null };
+
+  it("prioritizes awaiting input over a running runtime, below approval", () => {
     expect(
-      sortWorkingThreadsBySend([launched, sentFirst, sentLast]).map((thread) => thread.id),
-    ).toEqual(["sent-last", "sent-first", "launched"]);
+      resolveThreadListStatus({
+        ...idle,
+        hasPendingUserInput: true,
+        runtime,
+        blockedOnThreadWait: true,
+      }),
+    ).toBe("input");
+    expect(
+      resolveThreadListStatus({
+        ...idle,
+        hasPendingApprovals: true,
+        hasPendingUserInput: true,
+        blockedOnThreadWait: true,
+        runtime,
+      }),
+    ).toBe("approval");
+  });
+
+  it("reports worktree setup as preparing, and failed only while the latest run failed", () => {
+    expect(
+      resolveThreadListStatus({
+        ...idle,
+        runtime: { ...runtime, status: "preparing" as const },
+      }),
+    ).toBe("preparing");
+    expect(
+      resolveThreadListStatus({
+        ...idle,
+        runtime: { ...runtime, status: "failed" as const, lastError: "boom" },
+      }),
+    ).toBe("failed");
+    expect(
+      resolveThreadListStatus({
+        ...idle,
+        runtime: { ...runtime, status: "completed" as const, lastError: "persisted" },
+      }),
+    ).toBe("ready");
+    expect(
+      resolveThreadListStatus({
+        ...idle,
+        runtime: { ...runtime, status: "idle" as const, lastError: "persisted" },
+      }),
+    ).toBe("waiting");
   });
 });

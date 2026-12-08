@@ -21,7 +21,10 @@ import {
   type ThreadStatusKind,
 } from "@t3tools/client-runtime/state/thread-zones";
 
-import { filterSidebarV2VisibleThreads, resolveSidebarThreadSection } from "../Sidebar.logic";
+import {
+  filterVisibleThreadListThreads,
+  resolveThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
 
 type Thread = EnvironmentThreadShell;
 
@@ -182,14 +185,13 @@ export function needsYouElsewhere(input: {
   const scoped = input.scopedProjectKeys;
   if (scoped === null) return [];
   return sortNeedsYouThreads(
-    filterSidebarV2VisibleThreads(
-      input.threads,
-      input.unscopedProjectKeys,
-      input.delegatedUnderParent,
-    ).filter((thread) => {
+    filterVisibleThreadListThreads(input.threads, {
+      scopedProjectKeys: input.unscopedProjectKeys,
+      delegatedUnderParent: input.delegatedUnderParent,
+    }).filter((thread) => {
       if (scoped.has(`${thread.environmentId}:${thread.projectId}`)) return false;
       const known = input.settlementKnown(thread);
-      const section = resolveSidebarThreadSection({
+      const section = resolveThreadListSection({
         snoozed: known && effectiveSnoozed(thread, { now: input.now }),
         settled: known && thread.settledOverride === "settled",
         pinned: thread.pinnedAt != null,

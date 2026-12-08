@@ -51,6 +51,7 @@ function useContentsTitleMenu(thread: ContentsThread | undefined): AppBarTitleMe
 export function ThreadHeader(props: {
   readonly title: string;
   readonly subtitle: string;
+  readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
@@ -64,7 +65,7 @@ export function ThreadHeader(props: {
   const m = useMessages();
   const titleMenu = useContentsTitleMenu(props.contentsThread);
   const goBack = useWorkspaceBackNavigation();
-  const { toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
+  const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const deviceType = useDeviceType();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
@@ -139,8 +140,8 @@ export function ThreadHeader(props: {
       title={props.title}
       subtitle={props.subtitle}
       titleMenu={titleMenu}
+      subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}
-      onCompose={props.draft ? undefined : startNewTask}
       backInSplitView={
         props.onReturnToThread
           ? {

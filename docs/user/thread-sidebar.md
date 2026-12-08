@@ -20,6 +20,7 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 ### Start in the background and multi-model runs
 
 - **Background start** (web/desktop): Press `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) in a new thread to submit it and immediately open another draft with the same workspace mode and base branch.
+- **Send and go to next** (web/desktop): Press the same shortcut in an existing idle thread to send and open the next thread in the list. After the last thread, it opens a new thread. If your send shortcut already requires `Cmd/Ctrl+Enter`, add `Shift`.
 - **Same prompt, multiple models** (web/desktop, Git projects): `Shift`-click models in a new thread's model picker to select several. Sending starts a separate thread and worktree for each model.
 
 ## Move a thread on the same machine
@@ -50,6 +51,24 @@ On web and desktop, the sidebar files itself. Below your pins come **Needs you**
 - The thread you have open stays where it is until you leave it or send it a message. A reply that arrives while it is on screen counts as read only when you leave.
 - **Next** on the section header, or `thread.nextNeedsYou` (`mod+shift+u`), opens the next thread that needs you, then pinned threads that need you, then **Done** threads in Recent. It is also in the command palette.
 
+### Thread groups (beta)
+
+Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
+
+- **Add threads** (web/desktop): Open **Add to group** in a thread's menu and pick a group, or choose **New group…** to name one. Select several threads first to add them together. **Remove from group** takes a thread out.
+- **Start a thread in a group** (web/desktop): Choose **New thread in group** in the group's **⋯** menu. It opens a draft that joins the group when you send it. When the group's threads are in more than one project or on more than one machine, pick where the thread starts. The draft is separate from the project's normal new-thread draft.
+- **Drag** (web/desktop): In **Pinned** and **Active**, drop a thread on a group's heading or between its threads to add it. Drag a thread out of the group to remove it. Drag the heading to move the whole group.
+- **In the self-filing sidebar**: **Active** is Needs you and Recent, **Snoozed** is Later, and **Settled** is History. Needs you and Recent order themselves, so use **Add to group** and **Remove from group** there; dragging only works with groups in **Pinned** and in [the classic sidebar](#use-the-classic-sidebar).
+- **Threads an agent starts**: When a thread starts another thread, the new thread joins its group. If the first thread has no group, both join a new group named after it. This also applies to a thread started on a linked machine when both machines have the setting on. A fork joins the group of the thread you forked, and a thread with no group joins a new group with its first fork. Subagents, side chats, delegated tasks, and workflow steps do not join groups, and a thread one of them starts gets no new group. A thread you take out of a group stays out. If you take the first thread out, the next thread it starts joins a new group with it.
+- **Ask an agent**: Agents can read each thread's group and add or remove threads, on this machine and on linked machines. Ask one to organize your threads, or schedule a task that keeps them organized.
+- **What each row shows**: Only the details that differ between the group's threads: machine, model, pull request, or project. Details that all threads share are left out.
+- **Act on the group** (web/desktop): The group's **⋯** menu renames or ungroups its threads. Settle, reopen, snooze, and wake act on the threads under that heading. A group with threads in more than one section has a heading in each. Each thread still has its own menu and hover controls. **Settled** lists a large group one page at a time: a count such as **10+** means more of the group's settled threads are below **Show more**.
+- **Working section**: While one thread in a group is running, the group's active threads wait in **Working** with it. They return when every thread finishes or one needs your input. Snoozed and settled threads stay in their sections. Pin any thread in the group to keep the group in view.
+
+While the setting is off for a machine, its threads list as normal threads on every device, and its agents cannot see or change groups. The threads keep their groups, which show again when you turn the setting on. A group with threads on several machines shows only the threads from machines that have it on.
+
+Mobile shows groups. Create and edit them on web or desktop. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
+
 ### Later and Recent
 
 <a id="later-and-the-trail"></a>
@@ -64,7 +83,7 @@ On web and desktop, the sidebar files itself. Below your pins come **Needs you**
 
 Threads that are running, or waiting on subagents, watched PRs with checks still running, monitors, or background commands the agent says it is waiting on, sit in **Working**, the thread you last sent work to first. A dev server an agent leaves running does not keep a thread there. A thread moves to Needs you when it finishes, fails, or needs input.
 
-In the classic sidebar, the section starts collapsed and **Settings → General → Working section** (per device) turns it off. While it is on there, active threads are ordered by when each came back to you, so manual reordering pauses. On iOS and Android, the same switch appears once **Classic thread list** is on.
+In the classic sidebar, the section starts collapsed and **Settings → General → Working section** (per device) turns it off. While it is on there, a thread that returns from Working goes to the top of the active list and the others keep their order. On web and desktop, you can still drag threads to reorder them. On iOS and Android, the same switch appears once **Classic thread list** is on.
 
 ### Focus on one project
 
@@ -200,6 +219,7 @@ To keep a thread in view while you work elsewhere, choose **Open in new window**
 Ask a quick side question about a thread without polluting its history. A side chat starts with the parent thread's context, folder, model, and permissions while the parent keeps working.
 
 - **Start** (web/desktop): Send `/side <question>` or `/btw <question>`, or choose **Side chat** from the right panel's **+** menu.
+- **Ask about a passage** (web/desktop): Select text in an assistant message and click **Ask in side chat**. A new side chat opens with the selection quoted in its composer. Nothing is sent until you send it, and the parent thread's draft stays as it is. The action shows once the thread's worktree is set up, and needs a server that supports side chats.
 - **Find later**: Listed under **Side chats** in thread details (web/desktop) or above the composer (mobile); hidden from the main sidebar.
 - **Bring results back**: Click **Add to chat** in the side chat, or `@`-mention its title in the parent composer (not readable by external OpenCode servers).
 - **Lifecycle**: Closing an unused side chat deletes it. Deleting or archiving the parent thread deletes or archives its side chats.

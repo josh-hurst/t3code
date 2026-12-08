@@ -45,11 +45,13 @@ import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { formatRelativeTime } from "../../timestampFormat";
 import {
-  filterSidebarV2VisibleThreads,
+  filterVisibleThreadListThreads,
+  resolveThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
+import {
   hasUnseenCompletion,
   nestSidebarRows,
   rehomeSidebarRowLabels,
-  resolveSidebarThreadSection,
   sidebarThreadNeedsYou,
   sidebarThreadParentKey,
   sortPinnedThreadsForSidebar,
@@ -127,7 +129,7 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
     ),
   );
 
-  const visible = filterSidebarV2VisibleThreads(threads, null, delegatedUnderParent);
+  const visible = filterVisibleThreadListThreads(threads, { delegatedUnderParent });
   const pinned: EnvironmentThreadShell[] = [];
   const active: EnvironmentThreadShell[] = [];
   const working: EnvironmentThreadShell[] = [];
@@ -135,7 +137,7 @@ export function MenuBarPopover({ onClose }: { readonly onClose: () => void }) {
   const settled: EnvironmentThreadShell[] = [];
   for (const thread of visible) {
     const configLoaded = serverConfigs.has(thread.environmentId);
-    const section = resolveSidebarThreadSection({
+    const section = resolveThreadListSection({
       snoozed: configLoaded && effectiveSnoozed(thread, { now: nowIso }),
       settled: configLoaded && thread.settledOverride === "settled",
       pinned: thread.pinnedAt != null,

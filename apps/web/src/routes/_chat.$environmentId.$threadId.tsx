@@ -5,9 +5,8 @@ export interface ThreadRouteSearch {
   readonly m?: string;
 }
 
-// The _chat layout owns ChatView so draft promotion keeps it mounted.
+// _chat owns ChatView; omitting component avoids fetching an empty code-split chunk on entry.
 export const Route = createFileRoute("/_chat/$environmentId/$threadId")({
   validateSearch: (raw: Record<string, unknown>): ThreadRouteSearch =>
     typeof raw.m === "string" && raw.m.length > 0 ? { m: raw.m.slice(0, 128) } : {},
-  component: () => null,
 });
