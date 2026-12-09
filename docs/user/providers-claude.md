@@ -40,6 +40,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
 - **Steering**: Steered messages wait until Claude finishes its active tool calls, then enter the same turn (or queue for the next turn if Claude exits or drops them).
 - **Usage limits**: Mid-turn limit hits display the window and reset time; Claude holds the turn until reset, or you can stop and resume later.
 - **Task lists**: Add `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in the instance's **Environment → Variables** to show Claude's task list progress in web and desktop threads.
+- **Safeguard model switches**: When Claude's safeguards flag a turn, Claude Code moves the session to a fallback model (for example Fable 5.2 to Opus 5). Turn on **Stop when safeguards switch models** in the instance settings to stop the turn instead. A subagent that falls back on its own keeps running.
 - **Auto mode**: Uses Claude Code's native auto mode (disabled if `disableAutoMode` is set in Claude's managed, user, or project settings). See [Permission modes](./permission-modes.md).
 
 ## Skills and MCP sign-in

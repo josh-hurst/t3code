@@ -8735,6 +8735,74 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   it.effect.each([
+    { name: "stops a session switch when enabled", enabled: true, scope: "session", stops: true },
+    { name: "keeps a subagent-only switch running", enabled: true, scope: "local", stops: false },
+    {
+      name: "keeps a session switch running by default",
+      enabled: false,
+      scope: "session",
+      stops: false,
+    },
+  ])("safeguard model switch $name", ({ enabled, scope, stops }) =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarnessWithOptions({
+        close: (sdkMessages) => Queue.shutdown(sdkMessages),
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, stopOnSafeguardSwitch: enabled },
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-claude-safeguard-switch"),
+          text: "Explain the assay.",
+          attachments: [],
+        }),
+      );
+      // Shape from a real fallback, logged before the fallback model's first frame.
+      yield* Queue.offer(
+        harness.sdkMessages,
+        claudeSdkFrame({
+          type: "system",
+          subtype: "model_refusal_fallback",
+          trigger: "refusal",
+          direction: "retry",
+          scope,
+          original_model: "claude-fable-5-2",
+          fallback_model: "claude-opus-5",
+          request_id: null,
+          api_refusal_category: "bio",
+          content: "Fable 5.2's safeguards flagged this message. Switched to Opus 5.",
+          uuid: "00000000-0000-4000-8000-000000000701",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      yield* Queue.take(harness.systemNoticeReceipts);
+      if (!stops) {
+        yield* Queue.offer(
+          harness.sdkMessages,
+          makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000702", result: "Done." }),
+        );
+      }
+      const terminal = yield* Queue.take(harness.terminalReceipts);
+      assert.equal(terminal.status, stops ? "failed" : "completed");
+      if (terminal.status === "failed") {
+        assert.equal(terminal.failure.code, "claude_safeguard_model_switch");
+        assert.include(terminal.failure.message, "claude-opus-5");
+      }
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect.each([
     { name: "parent limit", parentErrors: ["rate_limit"], expectedLimit: true },
     {
       name: "parent limit then parent response",

@@ -5849,7 +5849,7 @@ function formatClaudeUsageLimitWait(waitMs: number): string {
 }
 
 interface ActiveClaudeTurnContext {
-  retryBudgetFailure?: OrchestrationV2ProviderFailure;
+  stopFailure?: OrchestrationV2ProviderFailure;
   // Set when the prompt starts or a request goes out; cleared by the turn's next frame.
   unansweredRequestSince?: DateTime.Utc | undefined;
   // Interrupted once the silence clears, so the session scope stops holding this context.
@@ -7727,6 +7727,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           return watch === undefined ? Effect.void : Fiber.interrupt(watch);
         };
 
+        // Claude announces the switch before the fallback model streams. Closing the CLI rather
+        // than interrupting it also drops the swapped session model; the next turn reopens.
+        const stopOnSafeguardSwitch = Effect.fn("ClaudeAdapterV2.stopOnSafeguardSwitch")(function* (
+          context: ActiveClaudeTurnContext,
+          fallbackModel: string,
+        ) {
+          if ((yield* Ref.get(interruptedTurns)).has(context.providerTurnId)) return;
+          context.stopFailure = makeProviderFailure({
+            class: "provider_error",
+            code: "claude_safeguard_model_switch",
+            message: `Stopped instead of continuing on ${fallbackModel} after Claude's safeguards flagged this turn. Turn off "Stop when safeguards switch models" in this Claude provider's settings to allow the switch.`,
+            retryable: false,
+          });
+          yield* closeLiveQueryForNativeThread(context.nativeThreadId);
+        });
+
         const failStalledTurn = Effect.fn("ClaudeAdapterV2.failStalledTurn")(function* (
           context: ActiveClaudeTurnContext,
           failure: OrchestrationV2ProviderFailure,
@@ -7734,7 +7750,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         ) {
           // A user Stop already in flight keeps its interrupted outcome.
           if ((yield* Ref.get(interruptedTurns)).has(context.providerTurnId)) return;
-          context.retryBudgetFailure = failure;
+          context.stopFailure = failure;
           const liveQuery = yield* Ref.get(queryContext);
           yield* interruptTurn({
             providerThread: context.input.providerThread,
@@ -10875,11 +10891,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly result?: SDKResultMessage;
           readonly promptDropped?: boolean;
         }) {
-          // A turn stopped by the retry budget settles as failed with the retry's error.
-          const retryBudgetFailure = requested.context.retryBudgetFailure;
+          // A turn T3 stopped itself (retry budget, safeguard switch) settles as failed with its reason.
+          const stopFailure = requested.context.stopFailure;
           const input =
-            requested.status === "interrupted" && retryBudgetFailure !== undefined
-              ? { ...requested, status: "failed" as const, failure: retryBudgetFailure }
+            requested.status === "interrupted" && stopFailure !== undefined
+              ? { ...requested, status: "failed" as const, failure: stopFailure }
               : requested;
           input.context.steersClosed = true;
           if ((yield* Ref.get(activeTurn))?.providerTurnId === input.context.providerTurnId) {
@@ -12934,6 +12950,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 updatedAt: now,
               },
             });
+            if (
+              message.subtype === "model_refusal_fallback" &&
+              message.scope !== "local" &&
+              adapterOptions.settings.stopOnSafeguardSwitch
+            ) {
+              // Closing waits for this message loop to exit, so it cannot run on it.
+              yield* stopOnSafeguardSwitch(context, message.fallback_model).pipe(
+                Effect.forkIn(sessionScope),
+              );
+            }
             return;
           }
 

@@ -965,9 +965,25 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    stopOnSafeguardSwitch: Schema.Boolean.pipe(
+      Schema.withDecodingDefault(Effect.succeed(false)),
+      Schema.annotateKey({
+        title: "Stop when safeguards switch models",
+        description:
+          "When Claude's safeguards flag a turn and move the session to a fallback model, stop the turn instead of continuing on that model.",
+        providerSettingsForm: { control: "switch", clearWhenEmpty: "omit" },
+      }),
+    ),
   },
   {
-    order: ["binaryPath", "homePath", "autoCompactWindow", "idleCompaction", "launchArgs"],
+    order: [
+      "binaryPath",
+      "homePath",
+      "autoCompactWindow",
+      "idleCompaction",
+      "stopOnSafeguardSwitch",
+      "launchArgs",
+    ],
   },
 );
 export type ClaudeSettings = typeof ClaudeSettings.Type;
