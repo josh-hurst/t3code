@@ -57,6 +57,7 @@ export type T3McpToolSummaryAction =
   | "environment-update"
   | "theme-read"
   | "theme-set"
+  | "discovery-board"
   | "mcp-server-list"
   | "mcp-server-update"
   | "mcp-server-remove"
@@ -442,6 +443,13 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   ),
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  t3_discovery_board: tool(["Read", "Reading", "Read", "the Discovery board"], "discovery-board"),
+  t3_discovery_idea: tool(["Update", "Updating", "Updated", "a Discovery idea"], "discovery-board"),
+  t3_discovery_ask: tool(["Add", "Adding", "Added", "a Discovery board item"], "discovery-board"),
+  t3_discovery_compute: tool(
+    ["Record", "Recording", "Recorded", "Discovery cloud machines"],
+    "discovery-board",
+  ),
   t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   t3_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],

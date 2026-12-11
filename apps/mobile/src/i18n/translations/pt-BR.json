@@ -6366,6 +6366,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usou o quadro do Discovery ", ["count"], " vez"],
+        "other": ["Usou o quadro do Discovery ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou usar o quadro do Discovery ", ["count"], " vez"],
+        "other": ["Tentou usar o quadro do Discovery ", ["count"], " vezes"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

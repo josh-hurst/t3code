@@ -15,6 +15,7 @@ import { AssetSigner } from "../assets/AssetSigner.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../config.ts";
 import { DeviceService } from "../device/DeviceService.ts";
+import { DiscoveryBoard } from "../discovery/DiscoveryBoard.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { GitManager } from "../git/GitManager.ts";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
@@ -72,6 +73,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(AnalyticsService)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(DeviceService)({}),
+  Layer.mock(DiscoveryBoard)({}),
   Layer.mock(DocumentText)({}),
   Layer.mock(EnvironmentThemeService)({}),
   Layer.mock(GitVcsDriver)({}),
@@ -155,7 +157,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
 
 // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
 it.effect(
-  "only t3_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",
+  "only t3_background_wait, request_secret, send_to_user, and the Discovery board ask Claude Code to load them up front",
   () =>
     Effect.gen(function* () {
       const mcp = yield* McpServer.McpServer;
@@ -165,6 +167,8 @@ it.effect(
       expect(alwaysLoad).toEqual([
         ["t3_background_wait", { "anthropic/alwaysLoad": true }],
         ["request_secret", { "anthropic/alwaysLoad": true }],
+        // Listed only in a project whose owner turned Discovery on.
+        ["t3_discovery_board", { "anthropic/alwaysLoad": true }],
         ["send_to_user", { "anthropic/alwaysLoad": true }],
       ]);
     }).pipe(Effect.provide(layerAdvertisedTools)),
@@ -182,12 +186,14 @@ it.effect("agent context matches the committed budget", () =>
       mcpToolListJsonBytes: utf8Bytes(
         JSON.stringify(
           mcp.tools
-            // No agent in a thread is offered these, so they cost no agent any context.
+            // No agent in a thread is offered these, so they cost no agent any context. The
+            // Discovery tools are listed only in a project whose owner turned its board on.
             .filter(({ annotations }) => {
               const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
               return (
                 enabledWhen !== McpInvocationContext.hiddenFromThreads &&
-                enabledWhen !== McpInvocationContext.linkedCallersOnly
+                enabledWhen !== McpInvocationContext.linkedCallersOnly &&
+                enabledWhen !== McpInvocationContext.hiddenWhileDiscoveryOff
               );
             })
             .map(({ tool }) => ({

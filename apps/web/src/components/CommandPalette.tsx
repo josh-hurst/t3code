@@ -98,6 +98,7 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  TelescopeIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { requestStudioPlayStart, useStudioPlayAvailable } from "~/state/studioPlay";
@@ -2004,6 +2005,17 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:discovery",
+    searchTerms: ["discovery", "research", "science", "board", "ideas", "shelf", "hill climb"],
+    title: gt`Open Discovery`,
+    icon: <TelescopeIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/discovery" });
+    },
+  });
 
   actionItems.push({
     kind: "action",

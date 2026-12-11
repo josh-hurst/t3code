@@ -1708,6 +1708,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usou o quadro do Discovery ", ["count"], " vez"],
+        "other": ["Usou o quadro do Discovery ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou usar o quadro do Discovery ", ["count"], " vez"],
+        "other": ["Tentou usar o quadro do Discovery ", ["count"], " vezes"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",
@@ -6749,6 +6769,7 @@
   "6e63446be265174c": "Abrir issues",
   "c239ef746faef305": "Usar o T3 Code em outro app (MCP)",
   "c4a57796810f295b": "Abrir workflows",
+  "0e32c98124b7a08f": "Abrir Discovery",
   "cb786d50180baabf": "Abrir uso",
   "43bf8f748f083289": "Focar a próxima área do workspace",
   "b67bb846c01caafa": "Focar a área anterior do workspace",
@@ -12457,6 +12478,259 @@
   "da8a86d407f89058": "Expandir todas as pastas",
   "7e23a7462deca63c": "Removido",
   "9aea542ec6a53fc9": "Adicionado",
+  "f273b206d76b596b": "Não foi possível enviar a nota.",
+  "069591a3f584f03a": "Deixe um pensamento, uma regra ou uma objeção. Vai para a thread principal.",
+  "8010001421cffc49": "Uma nota para a thread principal",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " precisa de você"],
+        "other": [["count"], " precisam de você"]
+      }
+    ]
+  ],
+  "e9f814b0797c9267": [["count"], " para você fazer"],
+  "0f8bf9c96f5dc5c4": [["count"], " ativas"],
+  "624c296f9160470e": [["count"], " na gaveta"],
+  "fc7cfd4a59a5dda7": "Gaveta · nada terminou ainda",
+  "ee5dfad18db48045": [
+    "Gaveta · ",
+    ["ended"],
+    " encerradas · ",
+    ["won"],
+    " bem-sucedidas · ",
+    ["untested"],
+    " nunca testadas · ",
+    ["shelved"],
+    " engavetadas · ",
+    ["closed"],
+    " fechadas por um teste ou uma fonte"
+  ],
+  "677f3fd2dd419965": "Ainda não há thread principal. O primeiro agente que escrever a meta deste quadro vira o principal, e as notas que você escrever aqui vão para ele.",
+  "06d93bbde52f13aa": "Enviar para a thread principal",
+  "b42f39ab09980df6": "Abrir a thread principal",
+  "2d3764b0e4f9ad1b": "Enviado para a thread principal.",
+  "d90882c09bfa30cb": "Ainda não há meta. O agente principal a escreve na primeira vez que lê este quadro.",
+  "af0e4d5c6756695a": [
+    "Meta: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "04230660b85972b4": [
+    "Meta: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "2e2cba12228f0195": "Precisam de você · agentes esperando",
+  "39557efe2335b559": "Para você fazer",
+  "c68f19185b88e4e9": "Ativas",
+  "3106ced25c4984e3": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · as que mais precisam de atenção vêm primeiro"
+  ],
+  "ac37cc4f251ab746": "Nada está em andamento ainda. Inicie uma thread neste projeto e dê um problema ao agente. Ele abre a ideia aqui e a mantém atualizada.",
+  "40e84f02d138fa17": "Mostrar",
+  "96ed83edaa5b2875": ["Nada em execução. ", ["account"], " não lista nenhuma máquina."],
+  "58ac59c6b35816a5": "Nenhuma máquina na nuvem registrada como em execução.",
+  "eca8d225720e5829": ["Em execução há ", ["time"]],
+  "0a2ea343ce8c2263": ["Em execução há ", ["time"], " · ", ["spend"], " até agora"],
+  "7d07e1b608c1f1e3": ["Deveria ter se desligado sozinha há ", ["time"], "."],
+  "5bb7518d868610af": ["Desliga sozinha em ", ["time"], "."],
+  "5d9ebbd7297f5a14": ["Não verificado em ", ["account"], ": nenhum ID de máquina registrado."],
+  "2f3fcdb8b43bc8df": [["account"], " não a lista como em execução."],
+  "e43ea2f2a7c53626": [["account"], " lista ", ["listed"], " de ", ["total"], " como em execução."],
+  "4c68dd0651528e22": ["Em execução em ", ["account"], ", não registrada neste quadro"],
+  "e5651654b9d23480": [["type"], " · Spot · ativa há ", ["time"]],
+  "4daece95636575f0": [["type"], " · ativa há ", ["time"]],
+  "ad06e79046081fbb": ["Rodou ", ["time"]],
+  "2a16587cdfd39cde": ["Rodou ", ["time"], " · ", ["spend"]],
+  "6f56cf5a9762e9b6": [["account"], " ainda a lista como em execução."],
+  "8037bb8cfbf5163a": [
+    "Verificado em ",
+    ["account"],
+    ". Máquinas em outros lugares não são vistas."
+  ],
+  "0b816ec1f65be314": "Nuvem",
+  "6300b7d545587bd9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " por hora"
+  ],
+  "8f2fc358fb647611": "Marcar como parada",
+  "cfef98c47eec9cd1": "Nenhum timer de desligamento registrado.",
+  "49ae501f4aba89f3": "Não verificado na AWS: a linha de comando dela não está instalada ou está desconectada neste computador.",
+  "3e44d0451506a28e": "Paradas no último dia",
+  "ba588fd7465678a5": "Ainda em execução",
+  "7be97e025e2b94d7": [
+    "Se você não fizer nada: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d92f27e62281be64": "Abrir",
+  "50cf7f7cd7ec4782": "Como as ideias terminaram",
+  "b5f41737aad9d802": ["Tudo ", ["total"]],
+  "107f59b4237ab667": "Carregando a gaveta…",
+  "966a37a10315a633": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tentativa"],
+        "other": [["count"], " tentativas"]
+      }
+    ]
+  ],
+  "ed67f2ba96d646a6": "verificado por outro modelo",
+  "49516dedcbc03b78": ["retomar quando: ", ["when"]],
+  "5d9597d239718d33": ["o que ficou: ", ["what"]],
+  "bc94a85fe3299769": ["Mostrando as ", ["shown"], " mais recentes de ", ["total"], "."],
+  "21ad2ccc83693c25": "Tudo o que não está em andamento agora. Filtre pela forma como terminou.",
+  "fa368774e5b05482": "Nada terminou assim.",
+  "9954067c8a06c2ae": "seu palpite · nunca tentada",
+  "381eb74b1e48599b": "encontrada por uma rodada de resgate · nunca tentada",
+  "a728185fad9c6cb9": "nunca tentada",
+  "09d9d36bb59915cb": ["iniciada ", ["when"], " · última escrita ", ["updated"]],
+  "6a7b73ecb0612434": "abordagens tentadas",
+  "64420705b9ec4b8a": "tentativas registradas",
+  "d6a69c640377c4ec": "threads / modelos que trabalharam nela",
+  "b84258902521793d": "Sim",
+  "b3c242011ba0c279": "Não",
+  "f12fc2ad2dd5cb19": "verificado por outro modelo",
+  "f3d263c3132b464d": "O T3 Code conta isso a partir das threads que escreveram na ideia. Um agente não pode definir esses valores.",
+  "d32be9f5f3ec2a1f": "Como terminou",
+  "f78eee14cd42609c": [
+    "Retomar quando: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "753e23d626f95ad4": [
+    "O que ficou: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "69e5a623739176d5": "O que foi tentado",
+  "4c6722487f79552d": "Uma abordagem é considerada esgotada após três tentativas. Só um teste ou uma fonte a encerra.",
+  "f6078173fbfc7b59": "Nenhuma abordagem foi nomeada para esta ideia ainda.",
+  "5fa06d11e7bb61f2": "Preenchido: encerrado por um teste ou uma fonte. Contorno: tentado e ainda aberto. Tracejado: nomeado e nunca tentado.",
+  "0c5c0c645f3c4b8b": "Etapas",
+  "805719dc22e1325b": "Engavetar",
+  "171a4a1d8cf4365a": "Reabrir",
+  "e2c4122d8e36fbb6": "Abrir a thread que trabalhou nela por último",
+  "659fed0e1186e275": "Computador e máquinas na nuvem",
+  "b2d3c6454bbbf52a": "Trilha do Discovery",
+  "e9dfc47f734d5b4c": "Carregando a ideia…",
+  "86aacbe92dad3b6d": "Esta ideia não está no quadro.",
+  "15fb4484d85d3a74": "Carregando o quadro…",
+  "b642f8baf30f93fe": "Discovery",
+  "0ecce3863e84a0c2": [
+    "Um quadro para pesquisa em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Os agentes nas threads deste projeto o mantêm atualizado: o que cada ideia está esperando, o que foi tentado e com quanto esforço, e o que foi engavetado e por quê. Os outros projetos continuam como estão."
+  ],
+  "47e16f2251b44138": "Ativar o Discovery para este projeto",
+  "16af033f28ff9283": "Computador",
+  "5a3959226541b356": "Engavetadas e encerradas",
+  "555be1399e28dc56": "Regras",
+  "8b7f06a226bbe045": "Ideia",
+  "0854c46d8bc6f4e2": "Adicione um projeto para usar o Discovery.",
+  "9a24f290f2de7a73": "Passado a todo agente que lê o quadro",
+  "b1afc71542a10588": "escrito pela thread principal com base no que você diz a ela",
+  "41c54897cfacc4aa": "Ainda não há meta. Diga a um agente deste projeto o que você busca e o que vale o esforço. Ele escreve isso aqui.",
+  "a9e3180a0084ad82": "Meta",
+  "61bbfd32f772e900": "Patamar",
+  "b961b0762e1851d2": "Vantagem",
+  "d64383213158e37e": "Regras permanentes",
+  "e75d58400f5eb101": "Decidido por você",
+  "7171da20a8a229cc": "pequenas escolhas que os agentes fizeram sem perguntar, no último dia",
+  "4414fc0f51e6bf06": "Nada foi decidido por você no último dia.",
+  "16fb3be87d0f45a6": "O Discovery está ativado neste projeto. Os agentes nas threads dele recebem as ferramentas do quadro. Desativá-lo as oculta e mantém tudo no quadro.",
+  "2ed1fbd5e7012da1": "Desativar o Discovery",
+  "2e950da1837aac63": "Retorno ainda não avaliado",
+  "1a8772aaa7ab9173": [
+    "Retorno",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": "nota contestada"
+    }
+  ],
+  "46de9271b700b8d4": [
+    "Retorno",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "0a5328182bed1607": [
+    "Retorno",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· avaliado por ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "26ea1bc60a71e117": "Esperando você",
+  "7a80c0ce516e2dd9": "Vitória verificada",
+  "e2409a74e480d0c1": "Bloqueada",
+  "ab725ebd49952e11": "Esperando outra pessoa",
+  "47f89d978a4bd4de": "Lenta",
+  "0147433cf705b30d": "Chegando perto",
+  "2259839dca7fd5d5": "Bem-sucedida",
+  "03827aeb881021c4": "Derrubada por um teste",
+  "c6dab80796d8a22b": "Descartada por uma fonte",
+  "51fd3a9fbab74445": "Engavetada",
+  "46e18a2c18bebc31": "Nunca testada",
   "3f2254956e8df58c": "Mostrar o código Mermaid",
   "c7734d64c9da374f": "Mostrar o diagrama renderizado",
   "2677b2dcc81ecb76": "Mostrar código-fonte",
@@ -21771,6 +22045,7 @@
   "18600b36873c0a35": "Início do T3 Code",
   "2fbd421139ce3c29": "Voltar",
   "c4828c33d09ed09c": "Avançar",
+  "209dd53b38baaaf9": "Discovery",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

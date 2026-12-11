@@ -6355,6 +6355,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Discovery-Board ", ["count"], "-mal genutzt"],
+        "other": ["Discovery-Board ", ["count"], "-mal genutzt"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "-mal versucht, das Discovery-Board zu nutzen"],
+        "other": [["count"], "-mal versucht, das Discovery-Board zu nutzen"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

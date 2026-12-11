@@ -5888,6 +5888,24 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["使用了 Discovery 看板 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试使用 Discovery 看板 ", ["count"], " 次"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

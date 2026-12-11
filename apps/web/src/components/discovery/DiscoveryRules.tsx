@@ -1,0 +1,135 @@
+import type { DiscoveryBoard, EnvironmentId } from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import { T, useMessages } from "gt-react";
+
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { Button } from "../ui/button";
+import { DiscoverySectionHeading } from "./DiscoveryBoardView";
+
+/** What every agent in the project is told, and what agents decided without asking. */
+export function DiscoveryRules({
+  environmentId,
+  board,
+  canOperate,
+  onTurnOff,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly board: DiscoveryBoard;
+  readonly canOperate: boolean;
+  readonly onTurnOff: () => void;
+}) {
+  const m = useMessages();
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  const brief = board.brief;
+  return (
+    <div className="flex flex-col gap-4">
+      <section>
+        <DiscoverySectionHeading
+          title={<T>Given to every agent that reads the board</T>}
+          note={<T>written by the lead thread from what you tell it</T>}
+        />
+        {brief === null ? (
+          <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
+            <T>
+              No goal yet. Tell an agent in this project what you are after and what counts as worth
+              the effort. It writes them here.
+            </T>
+          </p>
+        ) : (
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl border bg-card px-4 py-3">
+            <dt className="text-xs text-muted-foreground">
+              <T context="what the research is after">Goal</T>
+            </dt>
+            <dd className="m-0">{brief.goal}</dd>
+            {brief.bar === undefined ? null : (
+              <>
+                <dt className="text-xs text-muted-foreground">
+                  <T context="how good a result must be to be worth the work">Bar</T>
+                </dt>
+                <dd className="m-0">{brief.bar}</dd>
+              </>
+            )}
+            {brief.edge === undefined ? null : (
+              <>
+                <dt className="text-xs text-muted-foreground">
+                  <T context="the advantage the work relies on">Edge</T>
+                </dt>
+                <dd className="m-0">{brief.edge}</dd>
+              </>
+            )}
+          </dl>
+        )}
+      </section>
+
+      {brief === null || brief.rules.length === 0 ? null : (
+        <section>
+          <DiscoverySectionHeading title={<T>Standing rules</T>} />
+          <ul className="m-0 list-none divide-y rounded-xl border bg-card p-0">
+            {brief.rules.map((rule) => (
+              <li key={rule} className="px-4 py-2">
+                {rule}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <DiscoverySectionHeading
+          title={<T>Decided for you</T>}
+          note={<T>small choices agents made without asking, in the last day</T>}
+        />
+        {board.decided.length === 0 ? (
+          <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
+            <T>Nothing was decided for you in the last day.</T>
+          </p>
+        ) : (
+          <ul className="m-0 list-none divide-y rounded-xl border bg-card p-0">
+            {board.decided.map((decided) => (
+              <li key={decided.id} className="px-4 py-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0">{decided.text}</span>
+                  <span className="text-xs whitespace-nowrap text-muted-foreground">
+                    {formatRelativeTimeLabel(decided.at, now, m)}
+                  </span>
+                </div>
+                {decided.reason === undefined ? null : (
+                  <p className="m-0 mt-0.5 text-xs text-muted-foreground">{decided.reason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3">
+        <p className="m-0 min-w-0 flex-1 basis-64 text-xs text-muted-foreground">
+          <T>
+            Discovery is on for this project. Agents in its threads get the board tools. Turning it
+            off hides them and keeps everything on the board.
+          </T>
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {board.leadThreadId === null ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              render={
+                <Link
+                  to="/$environmentId/$threadId"
+                  params={{ environmentId, threadId: board.leadThreadId }}
+                />
+              }
+            >
+              <T>Open the lead thread</T>
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={!canOperate} onClick={onTurnOff}>
+            <T>Turn off Discovery</T>
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}

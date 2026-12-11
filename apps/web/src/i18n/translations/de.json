@@ -1713,6 +1713,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Discovery-Board ", ["count"], "-mal genutzt"],
+        "other": ["Discovery-Board ", ["count"], "-mal genutzt"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "-mal versucht, das Discovery-Board zu nutzen"],
+        "other": [["count"], "-mal versucht, das Discovery-Board zu nutzen"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",
@@ -6816,6 +6836,7 @@
   "6e63446be265174c": "Issues öffnen",
   "c239ef746faef305": "T3 Code in einer anderen App verwenden (MCP)",
   "c4a57796810f295b": "Workflows öffnen",
+  "0e32c98124b7a08f": "Discovery öffnen",
   "cb786d50180baabf": "Nutzung öffnen",
   "43bf8f748f083289": "Nächsten Arbeitsbereich fokussieren",
   "b67bb846c01caafa": "Vorherigen Arbeitsbereich fokussieren",
@@ -12550,6 +12571,259 @@
   "da8a86d407f89058": "Alle Ordner ausklappen",
   "7e23a7462deca63c": "Entfernt",
   "9aea542ec6a53fc9": "Hinzugefügt",
+  "f273b206d76b596b": "Die Notiz konnte nicht gesendet werden.",
+  "069591a3f584f03a": "Schreib einen Gedanken, eine Regel oder einen Einwand. Die Notiz geht an den Haupt-Thread.",
+  "8010001421cffc49": "Eine Notiz an den Haupt-Thread",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " braucht dich"],
+        "other": [["count"], " brauchen dich"]
+      }
+    ]
+  ],
+  "e9f814b0797c9267": [["count"], " für dich zu tun"],
+  "0f8bf9c96f5dc5c4": [["count"], " aktiv"],
+  "624c296f9160470e": [["count"], " in der Ablage"],
+  "fc7cfd4a59a5dda7": "Ablage · noch nichts beendet",
+  "ee5dfad18db48045": [
+    "Ablage · ",
+    ["ended"],
+    " beendet · ",
+    ["won"],
+    " erfolgreich · ",
+    ["untested"],
+    " nie getestet · ",
+    ["shelved"],
+    " abgelegt · ",
+    ["closed"],
+    " durch Test oder Quelle geschlossen"
+  ],
+  "677f3fd2dd419965": "Noch kein Haupt-Thread. Der erste Agent, der das Ziel dieses Boards schreibt, wird zum Haupt-Thread, und deine Notizen hier gehen an ihn.",
+  "06d93bbde52f13aa": "An den Haupt-Thread senden",
+  "b42f39ab09980df6": "Haupt-Thread öffnen",
+  "2d3764b0e4f9ad1b": "An den Haupt-Thread gesendet.",
+  "d90882c09bfa30cb": "Noch kein Ziel. Der Haupt-Agent schreibt es, wenn er dieses Board zum ersten Mal liest.",
+  "af0e4d5c6756695a": [
+    "Ziel: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "04230660b85972b4": [
+    "Ziel: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "2e2cba12228f0195": "Braucht dich · Agenten warten",
+  "39557efe2335b559": "Für dich zu tun",
+  "c68f19185b88e4e9": "Aktiv",
+  "3106ced25c4984e3": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · was am meisten Aufmerksamkeit braucht, steht oben"
+  ],
+  "ac37cc4f251ab746": "Noch wird an nichts gearbeitet. Starte einen Thread in diesem Projekt und gib dem Agenten ein Problem. Er legt die Idee hier an und hält sie aktuell.",
+  "40e84f02d138fa17": "Anzeigen",
+  "96ed83edaa5b2875": ["Nichts läuft. ", ["account"], " listet keine Maschinen."],
+  "58ac59c6b35816a5": "Keine laufenden Cloud-Maschinen erfasst.",
+  "eca8d225720e5829": ["Läuft seit ", ["time"]],
+  "0a2ea343ce8c2263": ["Läuft seit ", ["time"], " · bisher ", ["spend"]],
+  "7d07e1b608c1f1e3": ["Hätte sich vor ", ["time"], " selbst herunterfahren sollen."],
+  "5bb7518d868610af": ["Fährt sich in ", ["time"], " selbst herunter."],
+  "5d9ebbd7297f5a14": ["Nicht mit ", ["account"], " abgeglichen: keine Maschinen-IDs erfasst."],
+  "2f3fcdb8b43bc8df": [["account"], " führt sie nicht als laufend."],
+  "e43ea2f2a7c53626": [["account"], " führt ", ["listed"], " von ", ["total"], " als laufend."],
+  "4c68dd0651528e22": ["Läuft auf ", ["account"], ", nicht auf diesem Board erfasst"],
+  "e5651654b9d23480": [["type"], " · Spot · läuft seit ", ["time"]],
+  "4daece95636575f0": [["type"], " · läuft seit ", ["time"]],
+  "ad06e79046081fbb": ["Lief ", ["time"]],
+  "2a16587cdfd39cde": ["Lief ", ["time"], " · ", ["spend"]],
+  "6f56cf5a9762e9b6": [["account"], " führt sie noch als laufend."],
+  "8037bb8cfbf5163a": [
+    "Mit ",
+    ["account"],
+    " abgeglichen. Maschinen anderswo sind nicht sichtbar."
+  ],
+  "0b816ec1f65be314": "Cloud",
+  "6300b7d545587bd9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " pro Stunde"
+  ],
+  "8f2fc358fb647611": "Als gestoppt markieren",
+  "cfef98c47eec9cd1": "Kein Abschalt-Timer erfasst.",
+  "49ae501f4aba89f3": "Nicht mit AWS abgeglichen: Die Kommandozeile fehlt auf diesem Computer oder ist abgemeldet.",
+  "3e44d0451506a28e": "Am letzten Tag gestoppt",
+  "ba588fd7465678a5": "Läuft noch",
+  "7be97e025e2b94d7": [
+    "Wenn du nichts tust: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d92f27e62281be64": "Öffnen",
+  "50cf7f7cd7ec4782": "Wie die Ideen endeten",
+  "b5f41737aad9d802": ["Alle ", ["total"]],
+  "107f59b4237ab667": "Ablage wird geladen…",
+  "966a37a10315a633": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Versuch"],
+        "other": [["count"], " Versuche"]
+      }
+    ]
+  ],
+  "ed67f2ba96d646a6": "von einem anderen Modell geprüft",
+  "49516dedcbc03b78": ["wieder aufnehmen, wenn: ", ["when"]],
+  "5d9597d239718d33": ["zurückgelassen: ", ["what"]],
+  "bc94a85fe3299769": ["Die neuesten ", ["shown"], " von ", ["total"], " werden angezeigt."],
+  "21ad2ccc83693c25": "Alles, woran gerade nicht gearbeitet wird. Nach Ausgang filtern.",
+  "fa368774e5b05482": "Nichts ist so geendet.",
+  "9954067c8a06c2ae": "deine Vermutung · nie ausprobiert",
+  "381eb74b1e48599b": "in einer Rettungsrunde gefunden · nie ausprobiert",
+  "a728185fad9c6cb9": "nie ausprobiert",
+  "09d9d36bb59915cb": ["begonnen ", ["when"], " · zuletzt geschrieben ", ["updated"]],
+  "6a7b73ecb0612434": "versuchte Ansätze",
+  "64420705b9ec4b8a": "erfasste Versuche",
+  "d6a69c640377c4ec": "Threads / Modelle, die daran gearbeitet haben",
+  "b84258902521793d": "Ja",
+  "b3c242011ba0c279": "Nein",
+  "f12fc2ad2dd5cb19": "von einem anderen Modell geprüft",
+  "f3d263c3132b464d": "T3 Code zählt diese anhand der Threads, die in die Idee geschrieben haben. Ein Agent kann sie nicht festlegen.",
+  "d32be9f5f3ec2a1f": "Wie es endete",
+  "f78eee14cd42609c": [
+    "Wieder aufnehmen, wenn: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "753e23d626f95ad4": [
+    "Zurückgelassen: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "69e5a623739176d5": "Was versucht wurde",
+  "4c6722487f79552d": "Ein Ansatz gilt nach drei Versuchen als ausgeschöpft. Nur ein Test oder eine Quelle schließt ihn.",
+  "f6078173fbfc7b59": "Für diese Idee wurde noch kein Ansatz benannt.",
+  "5fa06d11e7bb61f2": "Gefüllt: durch einen Test oder eine Quelle geschlossen. Umrandet: versucht und noch offen. Gestrichelt: benannt und nie versucht.",
+  "0c5c0c645f3c4b8b": "Schritte",
+  "805719dc22e1325b": "Ablegen",
+  "171a4a1d8cf4365a": "Wieder öffnen",
+  "e2c4122d8e36fbb6": "Thread öffnen, der zuletzt daran gearbeitet hat",
+  "659fed0e1186e275": "Computer und Cloud-Maschinen",
+  "b2d3c6454bbbf52a": "Discovery-Pfad",
+  "e9dfc47f734d5b4c": "Idee wird geladen…",
+  "86aacbe92dad3b6d": "Diese Idee ist nicht auf dem Board.",
+  "15fb4484d85d3a74": "Board wird geladen…",
+  "b642f8baf30f93fe": "Discovery",
+  "0ecce3863e84a0c2": [
+    "Ein Board für Forschung in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Agenten in den Threads dieses Projekts halten es aktuell: worauf jede Idee wartet, was wie intensiv versucht wurde und was abgelegt wurde und warum. Andere Projekte bleiben unverändert."
+  ],
+  "47e16f2251b44138": "Discovery für dieses Projekt aktivieren",
+  "16af033f28ff9283": "Computer",
+  "5a3959226541b356": "Abgelegt und geschlossen",
+  "555be1399e28dc56": "Regeln",
+  "8b7f06a226bbe045": "Idee",
+  "0854c46d8bc6f4e2": "Füge ein Projekt hinzu, um Discovery zu nutzen.",
+  "9a24f290f2de7a73": "Wird jedem Agenten mitgegeben, der das Board liest",
+  "b1afc71542a10588": "vom Haupt-Thread geschrieben, nach dem, was du ihm sagst",
+  "41c54897cfacc4aa": "Noch kein Ziel. Sag einem Agenten in diesem Projekt, worauf du hinauswillst und was die Mühe wert ist. Er schreibt es hier auf.",
+  "a9e3180a0084ad82": "Ziel",
+  "61bbfd32f772e900": "Messlatte",
+  "b961b0762e1851d2": "Vorsprung",
+  "d64383213158e37e": "Dauerhafte Regeln",
+  "e75d58400f5eb101": "Für dich entschieden",
+  "7171da20a8a229cc": "kleine Entscheidungen, die Agenten am letzten Tag ohne Rückfrage getroffen haben",
+  "4414fc0f51e6bf06": "Am letzten Tag wurde nichts für dich entschieden.",
+  "16fb3be87d0f45a6": "Discovery ist für dieses Projekt aktiv. Agenten in seinen Threads erhalten die Board-Tools. Beim Ausschalten werden sie ausgeblendet, und alles auf dem Board bleibt erhalten.",
+  "2ed1fbd5e7012da1": "Discovery deaktivieren",
+  "2e950da1837aac63": "Ertrag noch nicht bewertet",
+  "1a8772aaa7ab9173": [
+    "Ertrag",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": "Bewertung umstritten"
+    }
+  ],
+  "46de9271b700b8d4": [
+    "Ertrag",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "0a5328182bed1607": [
+    "Ertrag",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· bewertet von ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "26ea1bc60a71e117": "Wartet auf dich",
+  "7a80c0ce516e2dd9": "Bestätigter Erfolg",
+  "e2409a74e480d0c1": "Blockiert",
+  "ab725ebd49952e11": "Wartet auf jemand anderen",
+  "47f89d978a4bd4de": "Langsam",
+  "0147433cf705b30d": "Kommt näher",
+  "2259839dca7fd5d5": "Erfolgreich",
+  "03827aeb881021c4": "Durch einen Test widerlegt",
+  "c6dab80796d8a22b": "Durch eine Quelle ausgeschlossen",
+  "51fd3a9fbab74445": "Abgelegt",
+  "46e18a2c18bebc31": "Nie getestet",
   "3f2254956e8df58c": "Mermaid-Quelltext anzeigen",
   "c7734d64c9da374f": "Gerendertes Diagramm anzeigen",
   "2677b2dcc81ecb76": "Quelltext anzeigen",
@@ -21832,6 +22106,7 @@
   "18600b36873c0a35": "T3-Code-Startseite",
   "2fbd421139ce3c29": "Zurück",
   "c4828c33d09ed09c": "Vorwärts",
+  "209dd53b38baaaf9": "Discovery",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

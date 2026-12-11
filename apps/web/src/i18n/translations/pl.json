@@ -1969,6 +1969,30 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Użyto tablicy Discovery ", ["count"], " razy"],
+        "many": ["Użyto tablicy Discovery ", ["count"], " razy"],
+        "one": ["Użyto tablicy Discovery ", ["count"], " raz"],
+        "other": ["Użyto tablicy Discovery ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano użyć tablicy Discovery ", ["count"], " razy"],
+        "many": ["Próbowano użyć tablicy Discovery ", ["count"], " razy"],
+        "one": ["Próbowano użyć tablicy Discovery ", ["count"], " raz"],
+        "other": ["Próbowano użyć tablicy Discovery ", ["count"], " razy"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",
@@ -7477,6 +7501,7 @@
   "6e63446be265174c": "Otwórz zgłoszenia",
   "c239ef746faef305": "Użyj T3 Code w innej aplikacji (MCP)",
   "c4a57796810f295b": "Otwórz przepływy pracy",
+  "0e32c98124b7a08f": "Otwórz Discovery",
   "cb786d50180baabf": "Otwórz użycie",
   "43bf8f748f083289": "Przejdź do następnego obszaru workspace",
   "b67bb846c01caafa": "Przejdź do poprzedniego obszaru workspace",
@@ -13473,6 +13498,269 @@
   "da8a86d407f89058": "Rozwiń wszystkie foldery",
   "7e23a7462deca63c": "Usunięte",
   "9aea542ec6a53fc9": "Dodane",
+  "f273b206d76b596b": "Nie udało się wysłać notatki.",
+  "069591a3f584f03a": "Zostaw myśl, regułę lub sprzeciw. Trafi do wątku głównego.",
+  "8010001421cffc49": "Notatka do wątku głównego",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " potrzebują Ciebie"],
+        "many": [["count"], " potrzebuje Ciebie"],
+        "one": [["count"], " potrzebuje Ciebie"],
+        "other": [["count"], " potrzebuje Ciebie"]
+      }
+    ]
+  ],
+  "e9f814b0797c9267": [["count"], " do zrobienia przez Ciebie"],
+  "0f8bf9c96f5dc5c4": [["count"], " aktywne"],
+  "624c296f9160470e": [["count"], " na półce"],
+  "fc7cfd4a59a5dda7": "Półka · nic się jeszcze nie zakończyło",
+  "ee5dfad18db48045": [
+    "Półka · zakończone: ",
+    ["ended"],
+    " · udane: ",
+    ["won"],
+    " · nigdy nietestowane: ",
+    ["untested"],
+    " · odłożone: ",
+    ["shelved"],
+    " · zamknięte testem lub źródłem: ",
+    ["closed"]
+  ],
+  "677f3fd2dd419965": "Nie ma jeszcze wątku głównego. Pierwszy agent, który zapisze cel tej tablicy, zostanie głównym, a notatki, które tu napiszesz, trafią do niego.",
+  "06d93bbde52f13aa": "Wyślij do wątku głównego",
+  "b42f39ab09980df6": "Otwórz wątek główny",
+  "2d3764b0e4f9ad1b": "Wysłano do wątku głównego.",
+  "d90882c09bfa30cb": "Nie ma jeszcze celu. Główny agent zapisze go, gdy pierwszy raz przeczyta tę tablicę.",
+  "af0e4d5c6756695a": [
+    "Cel: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "04230660b85972b4": [
+    "Cel: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "2e2cba12228f0195": "Potrzebuje Ciebie · agenci czekają",
+  "39557efe2335b559": "Do zrobienia przez Ciebie",
+  "c68f19185b88e4e9": "Aktywne",
+  "3106ced25c4984e3": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · najpierw te, które najbardziej wymagają uwagi"
+  ],
+  "ac37cc4f251ab746": "Nic nie jest jeszcze w toku. Rozpocznij wątek w tym projekcie i daj agentowi problem. Agent otworzy tu pomysł i będzie go aktualizować.",
+  "40e84f02d138fa17": "Pokaż",
+  "96ed83edaa5b2875": ["Nic nie działa. ", ["account"], " nie wykazuje żadnych maszyn."],
+  "58ac59c6b35816a5": "Brak maszyn w chmurze zapisanych jako działające.",
+  "eca8d225720e5829": ["Działa od ", ["time"]],
+  "0a2ea343ce8c2263": ["Działa od ", ["time"], " · dotąd ", ["spend"]],
+  "7d07e1b608c1f1e3": ["Miała się sama wyłączyć ", ["time"], " temu."],
+  "5bb7518d868610af": ["Sama wyłączy się za ", ["time"], "."],
+  "5d9ebbd7297f5a14": [
+    "Nie sprawdzono w ",
+    ["account"],
+    ": brak zapisanych identyfikatorów maszyn."
+  ],
+  "2f3fcdb8b43bc8df": [["account"], " nie wykazuje jej jako działającej."],
+  "e43ea2f2a7c53626": [
+    ["account"],
+    " wykazuje ",
+    ["listed"],
+    " z ",
+    ["total"],
+    " jako działające."
+  ],
+  "4c68dd0651528e22": ["Działa w ", ["account"], ", nie zapisano na tej tablicy"],
+  "e5651654b9d23480": [["type"], " · Spot · działa od ", ["time"]],
+  "4daece95636575f0": [["type"], " · działa od ", ["time"]],
+  "ad06e79046081fbb": ["Działała ", ["time"]],
+  "2a16587cdfd39cde": ["Działała ", ["time"], " · ", ["spend"]],
+  "6f56cf5a9762e9b6": [["account"], " nadal wykazuje ją jako działającą."],
+  "8037bb8cfbf5163a": ["Sprawdzono w ", ["account"], ". Maszyny gdzie indziej nie są widoczne."],
+  "0b816ec1f65be314": "Chmura",
+  "6300b7d545587bd9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " za godzinę"
+  ],
+  "8f2fc358fb647611": "Oznacz jako zatrzymaną",
+  "cfef98c47eec9cd1": "Brak zapisanego minutnika wyłączenia.",
+  "49ae501f4aba89f3": "Nie sprawdzono w AWS: na tym komputerze brakuje jego wiersza poleceń lub nie jest zalogowany.",
+  "3e44d0451506a28e": "Zatrzymane w ciągu ostatniej doby",
+  "ba588fd7465678a5": "Nadal działa",
+  "7be97e025e2b94d7": [
+    "Jeśli nic nie zrobisz: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d92f27e62281be64": "Otwórz",
+  "50cf7f7cd7ec4782": "Jak zakończyły się pomysły",
+  "b5f41737aad9d802": ["Wszystkie ", ["total"]],
+  "107f59b4237ab667": "Wczytywanie półki…",
+  "966a37a10315a633": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " próby"],
+        "many": [["count"], " prób"],
+        "one": [["count"], " próba"],
+        "other": [["count"], " próby"]
+      }
+    ]
+  ],
+  "ed67f2ba96d646a6": "sprawdzone przez inny model",
+  "49516dedcbc03b78": ["wznów, gdy: ", ["when"]],
+  "5d9597d239718d33": ["pozostawiono: ", ["what"]],
+  "bc94a85fe3299769": ["Pokazano najnowsze ", ["shown"], " z ", ["total"], "."],
+  "21ad2ccc83693c25": "Wszystko, nad czym teraz nikt nie pracuje. Filtruj według sposobu zakończenia.",
+  "fa368774e5b05482": "Nic nie zakończyło się w ten sposób.",
+  "9954067c8a06c2ae": "Twoje przeczucie · nigdy niepróbowane",
+  "381eb74b1e48599b": "znalezione w rundzie ratunkowej · nigdy niepróbowane",
+  "a728185fad9c6cb9": "nigdy niepróbowane",
+  "09d9d36bb59915cb": ["rozpoczęto ", ["when"], " · ostatni zapis ", ["updated"]],
+  "6a7b73ecb0612434": "wypróbowane podejścia",
+  "64420705b9ec4b8a": "zapisane próby",
+  "d6a69c640377c4ec": "wątki / modele, które nad tym pracowały",
+  "b84258902521793d": "Tak",
+  "b3c242011ba0c279": "Nie",
+  "f12fc2ad2dd5cb19": "sprawdzone przez inny model",
+  "f3d263c3132b464d": "T3 Code liczy je na podstawie wątków, które zapisywały w tym pomyśle. Agent nie może ich ustawić.",
+  "d32be9f5f3ec2a1f": "Jak się zakończyło",
+  "f78eee14cd42609c": [
+    "Wznów, gdy: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "753e23d626f95ad4": [
+    "Pozostawiono: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "69e5a623739176d5": "Co próbowano",
+  "4c6722487f79552d": "Podejście uznaje się za wyczerpane po trzech próbach. Zamknąć je może tylko test lub źródło.",
+  "f6078173fbfc7b59": "Dla tego pomysłu nie nazwano jeszcze żadnego podejścia.",
+  "5fa06d11e7bb61f2": "Wypełnione: zamknięte testem lub źródłem. Obrys: wypróbowane i wciąż otwarte. Przerywane: nazwane, nigdy niepróbowane.",
+  "0c5c0c645f3c4b8b": "Kroki",
+  "805719dc22e1325b": "Odłóż na półkę",
+  "171a4a1d8cf4365a": "Otwórz ponownie",
+  "e2c4122d8e36fbb6": "Otwórz wątek, który ostatnio nad tym pracował",
+  "659fed0e1186e275": "Komputer i maszyny w chmurze",
+  "b2d3c6454bbbf52a": "Ścieżka Discovery",
+  "e9dfc47f734d5b4c": "Wczytywanie pomysłu…",
+  "86aacbe92dad3b6d": "Tego pomysłu nie ma na tablicy.",
+  "15fb4484d85d3a74": "Wczytywanie tablicy…",
+  "b642f8baf30f93fe": "Discovery",
+  "0ecce3863e84a0c2": [
+    "Tablica do badań w ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Agenci w wątkach tego projektu dbają o jej aktualność: na co czeka każdy pomysł, co i jak intensywnie próbowano oraz co odłożono i dlaczego. Inne projekty pozostają bez zmian."
+  ],
+  "47e16f2251b44138": "Włącz Discovery dla tego projektu",
+  "16af033f28ff9283": "Komputer",
+  "5a3959226541b356": "Odłożone i zamknięte",
+  "555be1399e28dc56": "Reguły",
+  "8b7f06a226bbe045": "Pomysł",
+  "0854c46d8bc6f4e2": "Dodaj projekt, aby korzystać z Discovery.",
+  "9a24f290f2de7a73": "Przekazywane każdemu agentowi, który czyta tablicę",
+  "b1afc71542a10588": "zapisane przez wątek główny na podstawie tego, co mu powiesz",
+  "41c54897cfacc4aa": "Nie ma jeszcze celu. Powiedz agentowi w tym projekcie, do czego dążysz i co jest warte wysiłku. Agent zapisze to tutaj.",
+  "a9e3180a0084ad82": "Cel",
+  "61bbfd32f772e900": "Poprzeczka",
+  "b961b0762e1851d2": "Przewaga",
+  "d64383213158e37e": "Stałe reguły",
+  "e75d58400f5eb101": "Zdecydowano za Ciebie",
+  "7171da20a8a229cc": "drobne wybory, których agenci dokonali bez pytania w ciągu ostatniego dnia",
+  "4414fc0f51e6bf06": "W ciągu ostatniego dnia nic nie zdecydowano za Ciebie.",
+  "16fb3be87d0f45a6": "Discovery jest włączone dla tego projektu. Agenci w jego wątkach dostają narzędzia tablicy. Wyłączenie ukrywa je i zachowuje wszystko na tablicy.",
+  "2ed1fbd5e7012da1": "Wyłącz Discovery",
+  "2e950da1837aac63": "Zysk jeszcze nieoceniony",
+  "1a8772aaa7ab9173": [
+    "Zysk",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": "ocena sporna"
+    }
+  ],
+  "46de9271b700b8d4": [
+    "Zysk",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "0a5328182bed1607": [
+    "Zysk",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ocenił ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "26ea1bc60a71e117": "Czeka na Ciebie",
+  "7a80c0ce516e2dd9": "Potwierdzony sukces",
+  "e2409a74e480d0c1": "Zablokowane",
+  "ab725ebd49952e11": "Czeka na kogoś innego",
+  "47f89d978a4bd4de": "Powoli",
+  "0147433cf705b30d": "Coraz bliżej",
+  "2259839dca7fd5d5": "Udane",
+  "03827aeb881021c4": "Obalone testem",
+  "c6dab80796d8a22b": "Wykluczone przez źródło",
+  "51fd3a9fbab74445": "Odłożone",
+  "46e18a2c18bebc31": "Nigdy nietestowane",
   "3f2254956e8df58c": "Pokaż źródło Mermaid",
   "c7734d64c9da374f": "Pokaż wyrenderowany diagram",
   "2677b2dcc81ecb76": "Pokaż źródło",
@@ -23271,6 +23559,7 @@
   "18600b36873c0a35": "Strona główna T3 Code",
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
+  "209dd53b38baaaf9": "Discovery",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

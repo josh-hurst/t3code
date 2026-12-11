@@ -1,0 +1,1316 @@
+import {
+  CommandId,
+  DISCOVERY_STATUSES,
+  DiscoveryBrief,
+  DiscoveryEnding,
+  DiscoveryEndingHow,
+  DiscoveryError,
+  DiscoveryIdeaId,
+  DiscoveryPayoff,
+  DiscoveryStatus,
+  DiscoveryStep,
+  DiscoveryWay,
+  MessageId,
+  NonNegativeInt,
+  ThreadId,
+  type DiscoveryAnswerDecisionInput,
+  type DiscoveryBoard as Board,
+  type DiscoveryBoardsResult,
+  type DiscoveryCompute,
+  type DiscoveryDecided,
+  type DiscoveryDecision,
+  type DiscoveryEffort,
+  type DiscoveryEndedCounts,
+  type DiscoveryErrand,
+  type DiscoveryIdea,
+  type DiscoveryListEndedInput,
+  type DiscoveryListEndedResult,
+  type DiscoverySetComputeInput,
+  type DiscoverySetEnabledInput,
+  type DiscoverySetErrandInput,
+  type DiscoverySetIdeaInput,
+  type DiscoveryTellLeadInput,
+  type DiscoveryWaySource,
+  type ProjectId,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+
+/**
+ * A way that was worked on fewer times than this is not run dry, so an agent's wish to stop while
+ * one is left goes to the owner. The owner's threads showed stops after one attempt that a second
+ * attempt then solved.
+ */
+export const DISCOVERY_RUN_DRY_ATTEMPTS = 3;
+const ENDED_LIST_MAX = 300;
+const STEPS_MAX = 12;
+const WAYS_MAX = 40;
+const RULES_MAX = 24;
+const MACHINE_IDS_MAX = 64;
+const STOP_OPTIONS = ["Push harder", "Let it stop"] as const;
+
+const StoredIdea = Schema.Struct({
+  name: Schema.String,
+  status: DiscoveryStatus,
+  headline: Schema.optionalKey(Schema.String),
+  detail: Schema.optionalKey(Schema.String),
+  steps: Schema.Array(DiscoveryStep),
+  payoff: Schema.optionalKey(DiscoveryPayoff),
+  ways: Schema.Array(DiscoveryWay),
+  ending: Schema.optionalKey(DiscoveryEnding),
+  threadId: Schema.optionalKey(ThreadId),
+});
+type StoredIdea = typeof StoredIdea.Type;
+
+const StoredEnding = Schema.Struct({
+  how: DiscoveryEndingHow,
+  reason: Schema.String,
+  reopenWhen: Schema.optionalKey(Schema.String),
+  leftBehind: Schema.optionalKey(Schema.String),
+});
+type StoredEnding = typeof StoredEnding.Type;
+
+const StoredDecision = Schema.Struct({
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  question: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  options: Schema.Array(Schema.String),
+  ifNothing: Schema.optionalKey(Schema.String),
+  threadId: Schema.optionalKey(ThreadId),
+  /** A stop the rules held for the owner: the last option ends the idea this way. */
+  stop: Schema.optionalKey(StoredEnding),
+  answer: Schema.optionalKey(
+    Schema.Struct({ option: NonNegativeInt, note: Schema.optionalKey(Schema.String) }),
+  ),
+});
+type StoredDecision = typeof StoredDecision.Type;
+
+const StoredErrand = Schema.Struct({
+  text: Schema.String,
+  note: Schema.optionalKey(Schema.String),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+});
+
+const StoredDecided = Schema.Struct({
+  text: Schema.String,
+  reason: Schema.optionalKey(Schema.String),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  threadId: Schema.optionalKey(ThreadId),
+});
+
+const StoredCompute = Schema.Struct({
+  name: Schema.String,
+  where: Schema.String,
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  costPerHour: Schema.optionalKey(Schema.Finite),
+  shutsDownAt: Schema.optionalKey(Schema.String),
+  machineIds: Schema.Array(Schema.String),
+  threadId: Schema.optionalKey(ThreadId),
+});
+type StoredCompute = typeof StoredCompute.Type;
+
+const IdeaJson = Schema.fromJsonString(StoredIdea);
+const decodeIdea = Schema.decodeUnknownOption(IdeaJson);
+const encodeIdea = Schema.encodeSync(IdeaJson);
+const BriefJson = Schema.fromJsonString(DiscoveryBrief);
+const decodeBrief = Schema.decodeUnknownOption(BriefJson);
+const encodeBrief = Schema.encodeSync(BriefJson);
+const DecisionJson = Schema.fromJsonString(StoredDecision);
+const decodeDecision = Schema.decodeUnknownOption(DecisionJson);
+const encodeDecision = Schema.encodeSync(DecisionJson);
+const ErrandJson = Schema.fromJsonString(StoredErrand);
+const decodeErrand = Schema.decodeUnknownOption(ErrandJson);
+const encodeErrand = Schema.encodeSync(ErrandJson);
+const DecidedJson = Schema.fromJsonString(StoredDecided);
+const decodeDecided = Schema.decodeUnknownOption(DecidedJson);
+const encodeDecided = Schema.encodeSync(DecidedJson);
+const ComputeJson = Schema.fromJsonString(StoredCompute);
+const decodeCompute = Schema.decodeUnknownOption(ComputeJson);
+const encodeCompute = Schema.encodeSync(ComputeJson);
+
+/** Agents write free text; the board keeps what fits a tile instead of refusing the call. */
+const clip = (value: string, max: number): string => {
+  const trimmed = value.trim();
+  return trimmed.length <= max ? trimmed : Array.from(trimmed).slice(0, max).join("").trimEnd();
+};
+const clipOptional = (value: string | undefined, max: number): string | undefined => {
+  if (value === undefined) return undefined;
+  const clipped = clip(value, max);
+  return clipped.length === 0 ? undefined : clipped;
+};
+const sameName = (left: string, right: string) =>
+  left.trim().toLowerCase() === right.trim().toLowerCase();
+
+export interface DiscoveryCaller {
+  readonly threadId: ThreadId;
+  readonly model: string;
+}
+
+export interface DiscoveryBriefWrite {
+  readonly projectId: ProjectId;
+  readonly caller?: DiscoveryCaller | undefined;
+  readonly goal?: string | undefined;
+  readonly bar?: string | undefined;
+  readonly edge?: string | undefined;
+  readonly rules?: ReadonlyArray<string> | undefined;
+  /** Make the calling thread the one the owner's notes from the board go to. */
+  readonly lead?: boolean | undefined;
+}
+
+export interface DiscoveryIdeaWrite {
+  readonly projectId: ProjectId;
+  readonly caller?: DiscoveryCaller | undefined;
+  readonly ideaId: DiscoveryIdeaId;
+  readonly name?: string | undefined;
+  readonly status?: DiscoveryStatus | undefined;
+  readonly headline?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly steps?: ReadonlyArray<DiscoveryStep> | undefined;
+  readonly payoff?: DiscoveryPayoff | undefined;
+  /** Ways to name without an attempt, so the board shows what is still untried. */
+  readonly ways?:
+    | ReadonlyArray<{
+        readonly name: string;
+        readonly source?: DiscoveryWaySource | undefined;
+        readonly note?: string | undefined;
+      }>
+    | undefined;
+  /** One attempt at a way. `closes` says what ended the way; without it the way stays open. */
+  readonly attempt?:
+    | {
+        readonly way: string;
+        readonly closes?: "test" | "source" | undefined;
+        readonly note?: string | undefined;
+      }
+    | undefined;
+  /** The caller checked the idea's current result independently. */
+  readonly check?: boolean | undefined;
+  readonly end?:
+    | {
+        readonly how: "won" | "killed" | "ruled_out" | "shelved";
+        readonly evidence?: "test" | "source" | "argument" | undefined;
+        readonly reason: string;
+        readonly reopenWhen?: string | undefined;
+        readonly leftBehind?: string | undefined;
+      }
+    | undefined;
+}
+
+export interface DiscoveryIdeaWriteResult {
+  readonly idea: DiscoveryIdea;
+  /** What the board did differently from what was asked, in words for the agent. */
+  readonly notes: ReadonlyArray<string>;
+}
+
+export type DiscoveryAsk =
+  | {
+      readonly kind: "decision";
+      readonly projectId: ProjectId;
+      readonly caller?: DiscoveryCaller | undefined;
+      readonly ideaId?: DiscoveryIdeaId | undefined;
+      readonly question: string;
+      readonly detail?: string | undefined;
+      readonly options: ReadonlyArray<string>;
+      readonly ifNothing?: string | undefined;
+    }
+  | {
+      readonly kind: "errand" | "decided";
+      readonly projectId: ProjectId;
+      readonly caller?: DiscoveryCaller | undefined;
+      readonly ideaId?: DiscoveryIdeaId | undefined;
+      readonly text: string;
+      readonly note?: string | undefined;
+    };
+
+export interface DiscoveryComputeWrite {
+  readonly projectId: ProjectId;
+  readonly caller?: DiscoveryCaller | undefined;
+  /** The record to change. Without it a new record is made, which needs `name` and `where`. */
+  readonly computeId?: string | undefined;
+  readonly name?: string | undefined;
+  readonly where?: string | undefined;
+  readonly ideaId?: DiscoveryIdeaId | undefined;
+  readonly costPerHour?: number | undefined;
+  /** Minutes from now until the machines turn themselves off. */
+  readonly shutsDownInMinutes?: number | undefined;
+  readonly machineIds?: ReadonlyArray<string> | undefined;
+  readonly stopped?: boolean | undefined;
+}
+
+export interface DiscoveryAgentView {
+  readonly board: Board;
+  /** Ended ideas by name, so an agent does not start one that already ended. */
+  readonly ended: ReadonlyArray<{
+    readonly id: DiscoveryIdeaId;
+    readonly name: string;
+    readonly how: DiscoveryEndingHow;
+    readonly reason: string;
+    readonly reopenWhen?: string;
+  }>;
+  /** The owner's answers from the last day. */
+  readonly answers: ReadonlyArray<{
+    readonly question: string;
+    readonly answer: string;
+    readonly note?: string;
+    readonly ideaId?: DiscoveryIdeaId;
+  }>;
+}
+
+export class DiscoveryBoard extends Context.Service<
+  DiscoveryBoard,
+  {
+    /** Projects whose board is on. */
+    readonly boards: Effect.Effect<DiscoveryBoardsResult, DiscoveryError>;
+    /** False when the board is off, missing or unreadable. */
+    readonly isEnabled: (projectId: ProjectId) => Effect.Effect<boolean>;
+    readonly read: (projectId: ProjectId) => Effect.Effect<Board, DiscoveryError>;
+    /** The board now, then again after each change to it. */
+    readonly changes: (projectId: ProjectId) => Stream.Stream<Board, DiscoveryError>;
+    readonly listEnded: (
+      input: DiscoveryListEndedInput,
+    ) => Effect.Effect<DiscoveryListEndedResult, DiscoveryError>;
+    readonly setEnabled: (input: DiscoverySetEnabledInput) => Effect.Effect<void, DiscoveryError>;
+    readonly answerDecision: (
+      input: DiscoveryAnswerDecisionInput,
+    ) => Effect.Effect<void, DiscoveryError>;
+    readonly setErrand: (input: DiscoverySetErrandInput) => Effect.Effect<void, DiscoveryError>;
+    readonly setIdea: (input: DiscoverySetIdeaInput) => Effect.Effect<void, DiscoveryError>;
+    readonly setCompute: (input: DiscoverySetComputeInput) => Effect.Effect<void, DiscoveryError>;
+    readonly tellLead: (input: DiscoveryTellLeadInput) => Effect.Effect<void, DiscoveryError>;
+    readonly readForAgent: (
+      projectId: ProjectId,
+    ) => Effect.Effect<DiscoveryAgentView, DiscoveryError>;
+    readonly writeBrief: (input: DiscoveryBriefWrite) => Effect.Effect<Board, DiscoveryError>;
+    readonly writeIdea: (
+      input: DiscoveryIdeaWrite,
+    ) => Effect.Effect<DiscoveryIdeaWriteResult, DiscoveryError>;
+    readonly ask: (input: DiscoveryAsk) => Effect.Effect<{ readonly id: string }, DiscoveryError>;
+    readonly writeCompute: (
+      input: DiscoveryComputeWrite,
+    ) => Effect.Effect<DiscoveryCompute, DiscoveryError>;
+  }
+>()("t3/discovery/DiscoveryBoard") {}
+
+interface EffortRow {
+  readonly ideaId: string;
+  readonly model: string;
+  readonly attempts: number;
+  readonly checks: number;
+}
+
+const NO_EFFORT: DiscoveryEffort = { threads: 0, models: 0, attempts: 0, checkedByOther: false };
+
+function effortOf(rows: ReadonlyArray<EffortRow>): DiscoveryEffort {
+  if (rows.length === 0) return NO_EFFORT;
+  const attemptModels = new Set(rows.filter((row) => row.attempts > 0).map((row) => row.model));
+  return {
+    threads: rows.length,
+    models: new Set(rows.map((row) => row.model)).size,
+    attempts: rows.reduce((total, row) => total + row.attempts, 0),
+    checkedByOther: rows.some((row) => row.checks > 0 && !attemptModels.has(row.model)),
+  };
+}
+
+function effortByIdea(rows: ReadonlyArray<EffortRow>): Map<string, DiscoveryEffort> {
+  const grouped = new Map<string, Array<EffortRow>>();
+  for (const row of rows) {
+    const list = grouped.get(row.ideaId);
+    if (list === undefined) grouped.set(row.ideaId, [row]);
+    else list.push(row);
+  }
+  return new Map(Array.from(grouped, ([ideaId, list]) => [ideaId, effortOf(list)]));
+}
+
+const isDiscoveryError = Schema.is(DiscoveryError);
+
+/**
+ * Sent with each turn in a Discovery project. A tool description alone was not enough: an agent
+ * given a research question with no mention of the board answered it and recorded nothing.
+ */
+export const DISCOVERY_TURN_NOTE =
+  "[T3 Code: this project is in Discovery mode. Its Discovery board is the record the owner reads instead of your messages. Read it with `t3_discovery_board` before you work, open your idea with `t3_discovery_idea` before the first attempt, and record each attempt and result there as you go.]";
+
+/** Whether the project's board is on, for turn start, which is built before the board service. */
+export const discoveryEnabled = (sql: SqlClient.SqlClient, projectId: ProjectId) =>
+  sql<{ readonly enabled: number }>`
+    SELECT enabled FROM tide_discovery_boards WHERE project_id = ${projectId}
+  `.pipe(
+    Effect.map((rows) => rows[0]?.enabled === 1),
+    Effect.orElseSucceed(() => false),
+  );
+
+const statusRank = (status: DiscoveryStatus) => DISCOVERY_STATUSES.indexOf(status);
+
+/** Why the rules will not let an agent shelve the idea itself, or null when it may. */
+function discoveryEarlyStop(idea: { readonly ways: ReadonlyArray<DiscoveryWay> }): string | null {
+  const attempts = idea.ways.reduce((total, way) => total + way.attempts, 0);
+  // Nothing was tried, so nothing is being given up on: it goes to the shelf as untested.
+  if (attempts === 0) return null;
+  const thin = idea.ways.filter(
+    (way) => way.state === "open" && way.attempts < DISCOVERY_RUN_DRY_ATTEMPTS,
+  );
+  const untried = idea.ways.filter((way) => way.state === "untried");
+  if (thin.length === 0 && untried.length === 0) return null;
+  const parts = [
+    thin.length > 0
+      ? `${thin.length} open ${thin.length === 1 ? "way has" : "ways have"} fewer than ${DISCOVERY_RUN_DRY_ATTEMPTS} attempts (${thin.map((way) => `${way.name}: ${way.attempts}`).join("; ")})`
+      : null,
+    untried.length > 0
+      ? `${untried.length} named ${untried.length === 1 ? "way was" : "ways were"} never tried (${untried.map((way) => way.name).join("; ")})`
+      : null,
+  ].filter((part) => part !== null);
+  return `A way counts as run dry after ${DISCOVERY_RUN_DRY_ATTEMPTS} attempts. ${parts.join(". ")}.`;
+}
+
+function normalizeSteps(steps: ReadonlyArray<DiscoveryStep>): ReadonlyArray<DiscoveryStep> {
+  let current = false;
+  return steps.slice(0, STEPS_MAX).flatMap((step) => {
+    const name = clip(step.name, 80);
+    if (name.length === 0) return [];
+    // One step is current; a second claim reads as upcoming.
+    const state = step.state === "current" && current ? "upcoming" : step.state;
+    if (state === "current") current = true;
+    const note = clipOptional(step.note, 200);
+    return [{ name, state, ...(note === undefined ? {} : { note }) }];
+  });
+}
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const random = yield* SecureRandom.SecureRandom;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const hub = yield* PubSub.unbounded<ProjectId>();
+
+  const storage = <A, E, R>(effect: Effect.Effect<A, E | DiscoveryError, R>) =>
+    effect.pipe(
+      Effect.catchIf(
+        (cause): cause is Exclude<E | DiscoveryError, DiscoveryError> => !isDiscoveryError(cause),
+        (cause) =>
+          Effect.logWarning("discovery.board.storage-failed", { cause }).pipe(
+            Effect.andThen(Effect.fail(new DiscoveryError({ reason: "storage" }))),
+          ),
+      ),
+    );
+  const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
+  const changed = (projectId: ProjectId) => PubSub.publish(hub, projectId).pipe(Effect.asVoid);
+
+  const boardRow = (projectId: ProjectId) =>
+    sql<{
+      readonly enabled: number;
+      readonly brief: string | null;
+      readonly leadThreadId: string | null;
+    }>`
+      SELECT enabled, brief_json AS "brief", lead_thread_id AS "leadThreadId"
+      FROM tide_discovery_boards WHERE project_id = ${projectId}
+    `.pipe(Effect.map((rows) => rows[0]));
+
+  const requireOn = Effect.fnUntraced(function* (projectId: ProjectId) {
+    const row = yield* boardRow(projectId);
+    if (row === undefined || row.enabled !== 1) {
+      return yield* new DiscoveryError({ reason: "board_off" });
+    }
+    return row;
+  });
+
+  const effortRows = (projectId: ProjectId, ended: boolean) =>
+    sql<EffortRow>`
+      SELECT worked.idea_id AS "ideaId", worked.model, worked.attempts, worked.checks
+      FROM tide_discovery_idea_threads worked
+      JOIN tide_discovery_ideas idea
+        ON idea.project_id = worked.project_id AND idea.idea_id = worked.idea_id
+      WHERE worked.project_id = ${projectId}
+        AND ${ended ? sql`idea.ended_how IS NOT NULL` : sql`idea.ended_how IS NULL`}
+    `;
+
+  interface IdeaRow {
+    readonly id: string;
+    readonly payload: string;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+  }
+  const toIdea = (row: IdeaRow, efforts: Map<string, DiscoveryEffort>): Array<DiscoveryIdea> => {
+    const stored = decodeIdea(row.payload);
+    if (Option.isNone(stored)) return [];
+    return [
+      {
+        ...stored.value,
+        id: row.id,
+        effort: efforts.get(row.id) ?? NO_EFFORT,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      },
+    ];
+  };
+
+  const read: DiscoveryBoard["Service"]["read"] = Effect.fn("DiscoveryBoard.read")(function* (
+    projectId,
+  ) {
+    const row = yield* boardRow(projectId);
+    const dayAgo = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 1 }));
+    const ideaRows = yield* sql<IdeaRow>`
+        SELECT idea_id AS id, payload_json AS payload, created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM tide_discovery_ideas
+        WHERE project_id = ${projectId} AND ended_how IS NULL
+      `;
+    const efforts = effortByIdea(yield* effortRows(projectId, false));
+    const itemRows = yield* sql<{
+      readonly id: string;
+      readonly kind: string;
+      readonly closedAt: string | null;
+      readonly payload: string;
+      readonly createdAt: string;
+    }>`
+        SELECT item_id AS id, kind, closed_at AS "closedAt", payload_json AS payload,
+          created_at AS "createdAt"
+        FROM tide_discovery_items
+        WHERE project_id = ${projectId} AND (
+          (kind = 'decision' AND closed_at IS NULL)
+          OR (kind = 'errand' AND (closed_at IS NULL OR closed_at > ${dayAgo}))
+          OR (kind = 'decided' AND created_at > ${dayAgo})
+          OR (kind = 'compute' AND (closed_at IS NULL OR closed_at > ${dayAgo}))
+        )
+        ORDER BY created_at DESC, item_id
+      `;
+    const countRows = yield* sql<{ readonly how: string; readonly count: number }>`
+        SELECT ended_how AS how, COUNT(*) AS count FROM tide_discovery_ideas
+        WHERE project_id = ${projectId} AND ended_how IS NOT NULL GROUP BY ended_how
+      `;
+    const count = (how: DiscoveryEndingHow) =>
+      countRows.find((entry) => entry.how === how)?.count ?? 0;
+    const ended: DiscoveryEndedCounts = {
+      won: count("won"),
+      killedByTest: count("killed_by_test"),
+      ruledOutBySource: count("ruled_out_by_source"),
+      shelved: count("shelved"),
+      untested: count("untested"),
+    };
+    const decisions: Array<DiscoveryDecision> = [];
+    const errands: Array<DiscoveryErrand> = [];
+    const decided: Array<DiscoveryDecided> = [];
+    const compute: Array<DiscoveryCompute> = [];
+    for (const item of itemRows) {
+      if (item.kind === "decision") {
+        const stored = decodeDecision(item.payload);
+        if (Option.isNone(stored)) continue;
+        const { stop: _stop, answer: _answer, ...shown } = stored.value;
+        decisions.push({ ...shown, id: item.id, askedAt: item.createdAt });
+      } else if (item.kind === "errand") {
+        const stored = decodeErrand(item.payload);
+        if (Option.isNone(stored)) continue;
+        errands.push({
+          ...stored.value,
+          id: item.id,
+          done: item.closedAt !== null,
+          createdAt: item.createdAt,
+        });
+      } else if (item.kind === "decided") {
+        const stored = decodeDecided(item.payload);
+        if (Option.isNone(stored)) continue;
+        decided.push({ ...stored.value, id: item.id, at: item.createdAt });
+      } else if (item.kind === "compute") {
+        const stored = decodeCompute(item.payload);
+        if (Option.isNone(stored)) continue;
+        compute.push({
+          ...stored.value,
+          id: item.id,
+          startedAt: item.createdAt,
+          ...(item.closedAt === null ? {} : { stoppedAt: item.closedAt }),
+        });
+      }
+    }
+    const brief = row?.brief == null ? Option.none() : decodeBrief(row.brief);
+    return {
+      projectId,
+      enabled: row?.enabled === 1,
+      brief: Option.getOrNull(brief),
+      leadThreadId: row?.leadThreadId == null ? null : ThreadId.make(row.leadThreadId),
+      ideas: ideaRows
+        .flatMap((ideaRow) => toIdea(ideaRow, efforts))
+        .toSorted(
+          (left, right) =>
+            statusRank(left.status) - statusRank(right.status) ||
+            right.updatedAt.localeCompare(left.updatedAt),
+        ),
+      // Oldest first: the question waiting longest is read first.
+      decisions: decisions.toReversed(),
+      errands: errands.toReversed(),
+      decided,
+      compute: compute.toSorted(
+        (left, right) =>
+          Number(left.stoppedAt !== undefined) - Number(right.stoppedAt !== undefined),
+      ),
+      ended,
+    } satisfies Board;
+  }, storage);
+
+  const boards: DiscoveryBoard["Service"]["boards"] = sql<{ readonly projectId: ProjectId }>`
+    SELECT project_id AS "projectId" FROM tide_discovery_boards WHERE enabled = 1
+    ORDER BY project_id
+  `.pipe(
+    Effect.map((rows) => ({ projectIds: rows.map((row) => row.projectId) })),
+    storage,
+    Effect.withSpan("DiscoveryBoard.boards"),
+  );
+
+  const isEnabled: DiscoveryBoard["Service"]["isEnabled"] = (projectId) =>
+    discoveryEnabled(sql, projectId);
+
+  const changes: DiscoveryBoard["Service"]["changes"] = (projectId) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Subscribed before the first read, so a write between the two is not missed.
+        const subscription = yield* PubSub.subscribe(hub);
+        return Stream.concat(
+          Stream.make(projectId),
+          Stream.fromSubscription(subscription).pipe(Stream.filter((id) => id === projectId)),
+        ).pipe(Stream.mapEffect(() => read(projectId)));
+      }),
+    );
+
+  const listEnded: DiscoveryBoard["Service"]["listEnded"] = Effect.fn("DiscoveryBoard.listEnded")(
+    function* (input) {
+      const matches =
+        input.how === undefined ? sql`ended_how IS NOT NULL` : sql`ended_how = ${input.how}`;
+      const rows = yield* sql<IdeaRow>`
+        SELECT idea_id AS id, payload_json AS payload, created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM tide_discovery_ideas
+        WHERE project_id = ${input.projectId} AND ${matches}
+        ORDER BY updated_at DESC, idea_id LIMIT ${ENDED_LIST_MAX}
+      `;
+      const [total] = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count FROM tide_discovery_ideas
+        WHERE project_id = ${input.projectId} AND ${matches}
+      `;
+      const efforts = effortByIdea(yield* effortRows(input.projectId, true));
+      return {
+        ideas: rows.flatMap((row) => toIdea(row, efforts)),
+        total: total?.count ?? 0,
+      };
+    },
+    storage,
+  );
+
+  const setEnabled: DiscoveryBoard["Service"]["setEnabled"] = Effect.fn(
+    "DiscoveryBoard.setEnabled",
+  )(function* (input) {
+    const now = yield* nowIso;
+    yield* sql`
+      INSERT INTO tide_discovery_boards (project_id, enabled, updated_at)
+      VALUES (${input.projectId}, ${input.enabled ? 1 : 0}, ${now})
+      ON CONFLICT (project_id) DO UPDATE SET enabled = excluded.enabled,
+        updated_at = excluded.updated_at
+    `;
+    yield* changed(input.projectId);
+  }, storage);
+
+  const loadIdea = Effect.fnUntraced(function* (projectId: ProjectId, ideaId: DiscoveryIdeaId) {
+    const [row] = yield* sql<{ readonly payload: string }>`
+      SELECT payload_json AS payload FROM tide_discovery_ideas
+      WHERE project_id = ${projectId} AND idea_id = ${ideaId}
+    `;
+    return row === undefined ? Option.none<StoredIdea>() : decodeIdea(row.payload);
+  });
+
+  const saveIdea = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    ideaId: DiscoveryIdeaId,
+    idea: StoredIdea,
+  ) {
+    const now = yield* nowIso;
+    yield* sql`
+      INSERT INTO tide_discovery_ideas (
+        project_id, idea_id, ended_how, payload_json, created_at, updated_at
+      ) VALUES (
+        ${projectId}, ${ideaId}, ${idea.ending?.how ?? null}, ${encodeIdea(idea)}, ${now}, ${now}
+      )
+      ON CONFLICT (project_id, idea_id) DO UPDATE SET ended_how = excluded.ended_how,
+        payload_json = excluded.payload_json, updated_at = excluded.updated_at
+    `;
+  });
+
+  const readIdea = Effect.fnUntraced(function* (projectId: ProjectId, ideaId: DiscoveryIdeaId) {
+    const [row] = yield* sql<IdeaRow>`
+      SELECT idea_id AS id, payload_json AS payload, created_at AS "createdAt",
+        updated_at AS "updatedAt"
+      FROM tide_discovery_ideas WHERE project_id = ${projectId} AND idea_id = ${ideaId}
+    `;
+    const worked = yield* sql<EffortRow>`
+      SELECT idea_id AS "ideaId", model, attempts, checks FROM tide_discovery_idea_threads
+      WHERE project_id = ${projectId} AND idea_id = ${ideaId}
+    `;
+    const idea = row === undefined ? undefined : toIdea(row, effortByIdea(worked))[0];
+    if (idea === undefined) return yield* new DiscoveryError({ reason: "not_found" });
+    return idea;
+  });
+
+  const insertItem = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    kind: "decision" | "errand" | "decided" | "compute",
+    payload: string,
+  ) {
+    const id = yield* random.uuidV4();
+    yield* sql`
+      INSERT INTO tide_discovery_items (project_id, item_id, kind, payload_json, created_at)
+      VALUES (${projectId}, ${id}, ${kind}, ${payload}, ${yield* nowIso})
+    `;
+    return id;
+  });
+
+  /** A record that is already stopped keeps the time it stopped. */
+  const closeCompute = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    computeId: string,
+    stopped: boolean,
+  ) {
+    yield* stopped
+      ? sql`
+          UPDATE tide_discovery_items SET closed_at = ${yield* nowIso}
+          WHERE project_id = ${projectId} AND item_id = ${computeId} AND kind = 'compute'
+            AND closed_at IS NULL
+        `
+      : sql`
+          UPDATE tide_discovery_items SET closed_at = NULL
+          WHERE project_id = ${projectId} AND item_id = ${computeId} AND kind = 'compute'
+        `;
+  });
+
+  /** Open decisions that hold a stop for this idea are answered by whatever ends or reopens it. */
+  const closeStopDecisions = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    ideaId: DiscoveryIdeaId,
+  ) {
+    yield* sql`
+      UPDATE tide_discovery_items SET closed_at = ${yield* nowIso}
+      WHERE project_id = ${projectId} AND kind = 'decision' AND closed_at IS NULL
+        AND json_extract(payload_json, '$.ideaId') = ${ideaId}
+        AND json_extract(payload_json, '$.stop') IS NOT NULL
+    `;
+  });
+
+  const send = Effect.fnUntraced(function* (input: {
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+    readonly text: string;
+  }) {
+    const identity = `discovery:${yield* random.uuidV4()}`;
+    yield* threads.sendToThread({
+      projectId: input.projectId,
+      threadId: input.threadId,
+      commandId: CommandId.make(identity),
+      messageId: MessageId.make(identity),
+      text: input.text,
+      attachments: [],
+      mode: "auto",
+      createdBy: "user",
+      creationSource: "server",
+    });
+  });
+  /** An answer is kept even when its thread is gone; the agent reads it from the board instead. */
+  const sendQuietly = (input: Parameters<typeof send>[0]) =>
+    send(input).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("discovery.board.send-failed", { threadId: input.threadId, cause }),
+      ),
+    );
+
+  const writeBrief: DiscoveryBoard["Service"]["writeBrief"] = Effect.fn(
+    "DiscoveryBoard.writeBrief",
+  )(function* (input) {
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const row = yield* requireOn(input.projectId);
+        const current = row.brief === null ? Option.none() : decodeBrief(row.brief);
+        const before = Option.getOrUndefined(current);
+        const goal = clipOptional(input.goal, 600) ?? before?.goal;
+        const bar = clipOptional(input.bar, 400) ?? before?.bar;
+        const edge = clipOptional(input.edge, 400) ?? before?.edge;
+        const rules =
+          input.rules === undefined
+            ? (before?.rules ?? [])
+            : input.rules
+                .slice(0, RULES_MAX)
+                .map((rule) => clip(rule, 240))
+                .filter((rule) => rule.length > 0);
+        const brief =
+          goal === undefined
+            ? null
+            : encodeBrief({
+                goal,
+                ...(bar === undefined ? {} : { bar }),
+                ...(edge === undefined ? {} : { edge }),
+                rules,
+              });
+        // The first thread to write the brief leads until another takes it.
+        const lead =
+          input.caller !== undefined && (input.lead === true || row.leadThreadId === null)
+            ? input.caller.threadId
+            : row.leadThreadId;
+        yield* sql`
+          UPDATE tide_discovery_boards SET brief_json = ${brief ?? row.brief},
+            lead_thread_id = ${lead}, updated_at = ${yield* nowIso}
+          WHERE project_id = ${input.projectId}
+        `;
+      }),
+    );
+    yield* changed(input.projectId);
+    return yield* read(input.projectId);
+  }, storage);
+
+  const writeIdea: DiscoveryBoard["Service"]["writeIdea"] = Effect.fn("DiscoveryBoard.writeIdea")(
+    function* (input) {
+      const notes: Array<string> = [];
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          yield* requireOn(input.projectId);
+          const existing = Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId));
+          const base: StoredIdea = existing ?? {
+            name: clip(input.name ?? input.ideaId, 80) || input.ideaId,
+            status: "slow",
+            steps: [],
+            ways: [],
+          };
+          if (existing?.ending !== undefined && input.end === undefined) {
+            notes.push(
+              `"${existing.name}" had ended (${existing.ending.how}); it is active again.`,
+            );
+          }
+          const name = clipOptional(input.name, 80) ?? base.name;
+          const headline = clipOptional(input.headline, 160) ?? base.headline;
+          const detail = clipOptional(input.detail, 400) ?? base.detail;
+          const steps = input.steps === undefined ? base.steps : normalizeSteps(input.steps);
+          const payoff =
+            input.payoff === undefined
+              ? base.payoff
+              : (() => {
+                  const gradedBy = clipOptional(input.payoff.gradedBy, 60);
+                  return {
+                    grade: clip(input.payoff.grade, 40),
+                    ...(gradedBy === undefined ? {} : { gradedBy }),
+                    ...(input.payoff.disputed === true ? { disputed: true } : {}),
+                  };
+                })();
+          const ways = base.ways.map((way) => ({ ...way }));
+          for (const named of input.ways ?? []) {
+            const wayName = clip(named.name, 120);
+            if (wayName.length === 0 || ways.some((way) => sameName(way.name, wayName))) continue;
+            if (ways.length >= WAYS_MAX) break;
+            const note = clipOptional(named.note, 200);
+            ways.push({
+              name: wayName,
+              state: "untried",
+              attempts: 0,
+              source: named.source ?? "agent",
+              ...(note === undefined ? {} : { note }),
+            });
+          }
+          if (input.attempt !== undefined) {
+            const wayName = clip(input.attempt.way, 120);
+            const note = clipOptional(input.attempt.note, 200);
+            const index = ways.findIndex((way) => sameName(way.name, wayName));
+            const before = index === -1 ? undefined : ways[index];
+            const next = {
+              name: before?.name ?? wayName,
+              // Only a test or a source closes a way; an argument leaves it open.
+              state:
+                input.attempt.closes !== undefined || before?.state === "closed"
+                  ? ("closed" as const)
+                  : ("open" as const),
+              attempts: (before?.attempts ?? 0) + 1,
+              source: before?.source ?? ("agent" as const),
+              ...(note === undefined
+                ? before?.note === undefined
+                  ? {}
+                  : { note: before.note }
+                : { note }),
+            };
+            if (index === -1) ways.push(next);
+            else ways[index] = next;
+          }
+          if (input.caller !== undefined) {
+            yield* sql`
+              INSERT INTO tide_discovery_idea_threads (
+                project_id, idea_id, thread_id, model, attempts, checks
+              ) VALUES (
+                ${input.projectId}, ${input.ideaId}, ${input.caller.threadId},
+                ${input.caller.model}, ${input.attempt === undefined ? 0 : 1},
+                ${input.check === true ? 1 : 0}
+              )
+              ON CONFLICT (project_id, idea_id, thread_id) DO UPDATE SET
+                model = excluded.model,
+                attempts = tide_discovery_idea_threads.attempts + excluded.attempts,
+                checks = tide_discovery_idea_threads.checks + excluded.checks
+            `;
+          }
+          const worked = yield* sql<EffortRow>`
+            SELECT idea_id AS "ideaId", model, attempts, checks FROM tide_discovery_idea_threads
+            WHERE project_id = ${input.projectId} AND idea_id = ${input.ideaId}
+          `;
+          const effort = effortOf(worked);
+          let status = input.status ?? (existing?.ending === undefined ? base.status : "slow");
+          if (status === "win" && !effort.checkedByOther) {
+            status = "closer";
+            notes.push(
+              "Not shown as a win yet: no thread on a different model has recorded a check. Have another model check it and call this tool with `check: true` from that thread.",
+            );
+          }
+          let ending: StoredIdea["ending"];
+          let heldStop: StoredEnding | undefined;
+          if (input.end !== undefined) {
+            const reason = clip(input.end.reason, 400) || "No reason given.";
+            const reopenWhen = clipOptional(input.end.reopenWhen, 200);
+            const leftBehind = clipOptional(input.end.leftBehind, 200);
+            const rest = {
+              reason,
+              ...(reopenWhen === undefined ? {} : { reopenWhen }),
+              ...(leftBehind === undefined ? {} : { leftBehind }),
+            };
+            const at = yield* nowIso;
+            const attempts = ways.reduce((total, way) => total + way.attempts, 0);
+            const wanted = input.end.how;
+            if (wanted === "won") {
+              if (effort.checkedByOther) ending = { how: "won", ...rest, at };
+              else {
+                notes.push(
+                  "Not ended as won: no thread on a different model has recorded a check of the result.",
+                );
+              }
+            } else if (wanted === "killed" && input.end.evidence === "test") {
+              ending = { how: "killed_by_test", ...rest, at };
+            } else if (
+              (wanted === "ruled_out" || wanted === "killed") &&
+              input.end.evidence === "source"
+            ) {
+              ending = { how: "ruled_out_by_source", ...rest, at };
+            } else {
+              if (wanted !== "shelved") {
+                notes.push(
+                  "Not recorded as killed: an idea is killed only by a test or a source. It is treated as a request to shelve.",
+                );
+              }
+              const early = discoveryEarlyStop({ ways });
+              if (early === null) {
+                ending = { how: attempts === 0 ? "untested" : "shelved", ...rest, at };
+              } else {
+                heldStop = { how: "shelved", ...rest };
+                status = "waiting_on_you";
+                notes.push(
+                  `Not shelved: the stop went to the owner to decide. ${early} Keep working the open and untried ways, or wait for the answer.`,
+                );
+                const [pending] = yield* sql<{ readonly id: string }>`
+                  SELECT item_id AS id FROM tide_discovery_items
+                  WHERE project_id = ${input.projectId} AND kind = 'decision'
+                    AND closed_at IS NULL
+                    AND json_extract(payload_json, '$.ideaId') = ${input.ideaId}
+                    AND json_extract(payload_json, '$.stop') IS NOT NULL
+                `;
+                if (pending === undefined) {
+                  yield* insertItem(
+                    input.projectId,
+                    "decision",
+                    encodeDecision({
+                      ideaId: input.ideaId,
+                      question: `${name}: let the agent stop?`,
+                      detail: `${reason} ${early}`,
+                      options: STOP_OPTIONS,
+                      ...(input.caller === undefined ? {} : { threadId: input.caller.threadId }),
+                      stop: heldStop,
+                    }),
+                  );
+                }
+              }
+            }
+          }
+          if (ending !== undefined) yield* closeStopDecisions(input.projectId, input.ideaId);
+          const threadId = input.caller?.threadId ?? base.threadId;
+          const shownHeadline = heldStop === undefined ? headline : "Agent wants to stop.";
+          yield* saveIdea(input.projectId, input.ideaId, {
+            name,
+            status,
+            ...(shownHeadline === undefined ? {} : { headline: shownHeadline }),
+            ...(detail === undefined ? {} : { detail }),
+            steps,
+            ...(payoff === undefined ? {} : { payoff }),
+            ways,
+            ...(ending === undefined ? {} : { ending }),
+            ...(threadId === undefined ? {} : { threadId }),
+          });
+        }),
+      );
+      yield* changed(input.projectId);
+      return { idea: yield* readIdea(input.projectId, input.ideaId), notes };
+    },
+    storage,
+  );
+
+  const ask: DiscoveryBoard["Service"]["ask"] = Effect.fn("DiscoveryBoard.ask")(function* (input) {
+    const id = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* requireOn(input.projectId);
+        const threadId = input.caller?.threadId;
+        const idea = input.ideaId === undefined ? {} : { ideaId: input.ideaId };
+        if (input.kind === "decision") {
+          const question = clip(input.question, 160);
+          const options = input.options
+            .slice(0, 4)
+            .map((option) => clip(option, 40))
+            .filter((option) => option.length > 0);
+          const detail = clipOptional(input.detail, 600);
+          const ifNothing = clipOptional(input.ifNothing, 200);
+          // The same question asked again replaces the open one instead of stacking up.
+          const open = yield* sql<{ readonly id: string; readonly payload: string }>`
+            SELECT item_id AS id, payload_json AS payload FROM tide_discovery_items
+            WHERE project_id = ${input.projectId} AND kind = 'decision' AND closed_at IS NULL
+          `;
+          const same = open.find((row) => {
+            const stored = decodeDecision(row.payload);
+            return (
+              Option.isSome(stored) &&
+              stored.value.stop === undefined &&
+              stored.value.ideaId === input.ideaId &&
+              sameName(stored.value.question, question)
+            );
+          });
+          const payload = encodeDecision({
+            ...idea,
+            question,
+            ...(detail === undefined ? {} : { detail }),
+            options: options.length >= 2 ? options : ["Yes", "No"],
+            ...(ifNothing === undefined ? {} : { ifNothing }),
+            ...(threadId === undefined ? {} : { threadId }),
+          });
+          if (same === undefined) return yield* insertItem(input.projectId, "decision", payload);
+          yield* sql`
+            UPDATE tide_discovery_items SET payload_json = ${payload}
+            WHERE project_id = ${input.projectId} AND item_id = ${same.id}
+          `;
+          return same.id;
+        }
+        const text = clip(input.text, input.kind === "errand" ? 160 : 200);
+        const note = clipOptional(input.note, input.kind === "errand" ? 160 : 300);
+        return yield* insertItem(
+          input.projectId,
+          input.kind,
+          input.kind === "errand"
+            ? encodeErrand({ ...idea, text, ...(note === undefined ? {} : { note }) })
+            : encodeDecided({
+                ...idea,
+                text,
+                ...(note === undefined ? {} : { reason: note }),
+                ...(threadId === undefined ? {} : { threadId }),
+              }),
+        );
+      }),
+    );
+    yield* changed(input.projectId);
+    return { id };
+  }, storage);
+
+  const answerDecision: DiscoveryBoard["Service"]["answerDecision"] = Effect.fn(
+    "DiscoveryBoard.answerDecision",
+  )(function* (input) {
+    const note = clipOptional(input.note, 8_000);
+    const answered = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const [row] = yield* sql<{ readonly payload: string }>`
+          SELECT payload_json AS payload FROM tide_discovery_items
+          WHERE project_id = ${input.projectId} AND item_id = ${input.decisionId}
+            AND kind = 'decision' AND closed_at IS NULL
+        `;
+        const stored =
+          row === undefined ? Option.none<StoredDecision>() : decodeDecision(row.payload);
+        const decision = Option.getOrUndefined(stored);
+        const option = decision?.options[input.option];
+        if (decision === undefined || option === undefined) {
+          return yield* new DiscoveryError({ reason: "not_found" });
+        }
+        yield* sql`
+          UPDATE tide_discovery_items SET closed_at = ${yield* nowIso},
+            payload_json = ${encodeDecision({
+              ...decision,
+              answer: { option: input.option, ...(note === undefined ? {} : { note }) },
+            })}
+          WHERE project_id = ${input.projectId} AND item_id = ${input.decisionId}
+        `;
+        if (decision.stop !== undefined && decision.ideaId !== undefined) {
+          const idea = Option.getOrUndefined(yield* loadIdea(input.projectId, decision.ideaId));
+          if (idea !== undefined && idea.ending === undefined) {
+            const { headline: _headline, ...kept } = idea;
+            // The last option is the stop; any other answer puts the idea back to work.
+            yield* saveIdea(
+              input.projectId,
+              decision.ideaId,
+              input.option === decision.options.length - 1
+                ? { ...idea, ending: { ...decision.stop, at: yield* nowIso } }
+                : { ...kept, status: "slow" },
+            );
+          }
+        }
+        return { decision, option };
+      }),
+    );
+    yield* changed(input.projectId);
+    if (answered.decision.threadId !== undefined) {
+      yield* sendQuietly({
+        projectId: input.projectId,
+        threadId: answered.decision.threadId,
+        text: `Discovery board: the owner answered "${answered.decision.question}" with "${answered.option}".${note === undefined ? "" : `\n\n${note}`}`,
+      });
+    }
+  }, storage);
+
+  const setErrand: DiscoveryBoard["Service"]["setErrand"] = Effect.fn("DiscoveryBoard.setErrand")(
+    function* (input) {
+      yield* sql`
+        UPDATE tide_discovery_items SET closed_at = ${input.done ? yield* nowIso : null}
+        WHERE project_id = ${input.projectId} AND item_id = ${input.errandId} AND kind = 'errand'
+      `;
+      yield* changed(input.projectId);
+    },
+    storage,
+  );
+
+  const writeCompute: DiscoveryBoard["Service"]["writeCompute"] = Effect.fn(
+    "DiscoveryBoard.writeCompute",
+  )(function* (input) {
+    const id = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* requireOn(input.projectId);
+        const [row] =
+          input.computeId === undefined
+            ? []
+            : yield* sql<{ readonly payload: string }>`
+                SELECT payload_json AS payload FROM tide_discovery_items
+                WHERE project_id = ${input.projectId} AND item_id = ${input.computeId}
+                  AND kind = 'compute'
+              `;
+        const before =
+          row === undefined ? undefined : Option.getOrUndefined(decodeCompute(row.payload));
+        if (input.computeId !== undefined && before === undefined) {
+          return yield* new DiscoveryError({ reason: "not_found" });
+        }
+        const name = clipOptional(input.name, 80) ?? before?.name ?? "Cloud machine";
+        const where = clipOptional(input.where, 120) ?? before?.where ?? "Not said";
+        const ideaId = input.ideaId ?? before?.ideaId;
+        const costPerHour =
+          input.costPerHour !== undefined && Number.isFinite(input.costPerHour)
+            ? Math.max(0, input.costPerHour)
+            : before?.costPerHour;
+        const shutsDownAt =
+          input.shutsDownInMinutes !== undefined && Number.isFinite(input.shutsDownInMinutes)
+            ? DateTime.formatIso(
+                DateTime.add(yield* DateTime.now, {
+                  minutes: Math.max(0, input.shutsDownInMinutes),
+                }),
+              )
+            : before?.shutsDownAt;
+        const machineIds =
+          input.machineIds === undefined
+            ? (before?.machineIds ?? [])
+            : input.machineIds
+                .slice(0, MACHINE_IDS_MAX)
+                .map((machineId) => clip(machineId, 80))
+                .filter((machineId) => machineId.length > 0);
+        const threadId = input.caller?.threadId ?? before?.threadId;
+        const payload = encodeCompute({
+          name,
+          where,
+          ...(ideaId === undefined ? {} : { ideaId }),
+          ...(costPerHour === undefined ? {} : { costPerHour }),
+          ...(shutsDownAt === undefined ? {} : { shutsDownAt }),
+          machineIds,
+          ...(threadId === undefined ? {} : { threadId }),
+        });
+        if (input.computeId === undefined) {
+          const created = yield* insertItem(input.projectId, "compute", payload);
+          if (input.stopped === true) yield* closeCompute(input.projectId, created, true);
+          return created;
+        }
+        yield* sql`
+          UPDATE tide_discovery_items SET payload_json = ${payload}
+          WHERE project_id = ${input.projectId} AND item_id = ${input.computeId}
+        `;
+        if (input.stopped !== undefined) {
+          yield* closeCompute(input.projectId, input.computeId, input.stopped);
+        }
+        return input.computeId;
+      }),
+    );
+    yield* changed(input.projectId);
+    const [row] = yield* sql<{
+      readonly payload: string;
+      readonly createdAt: string;
+      readonly closedAt: string | null;
+    }>`
+      SELECT payload_json AS payload, created_at AS "createdAt", closed_at AS "closedAt"
+      FROM tide_discovery_items WHERE project_id = ${input.projectId} AND item_id = ${id}
+    `;
+    const stored =
+      row === undefined ? undefined : Option.getOrUndefined(decodeCompute(row.payload));
+    if (row === undefined || stored === undefined) {
+      return yield* new DiscoveryError({ reason: "not_found" });
+    }
+    return {
+      ...stored,
+      id,
+      startedAt: row.createdAt,
+      ...(row.closedAt === null ? {} : { stoppedAt: row.closedAt }),
+    };
+  }, storage);
+
+  const setCompute: DiscoveryBoard["Service"]["setCompute"] = Effect.fn(
+    "DiscoveryBoard.setCompute",
+  )(function* (input) {
+    yield* closeCompute(input.projectId, input.computeId, !input.running);
+    yield* changed(input.projectId);
+  }, storage);
+
+  const setIdea: DiscoveryBoard["Service"]["setIdea"] = Effect.fn("DiscoveryBoard.setIdea")(
+    function* (input) {
+      const note = clipOptional(input.note, 400);
+      const told = yield* sql.withTransaction(
+        Effect.gen(function* () {
+          const idea = Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId));
+          if (idea === undefined) return yield* new DiscoveryError({ reason: "not_found" });
+          const board = yield* boardRow(input.projectId);
+          const threadId =
+            idea.threadId ??
+            (board?.leadThreadId == null ? undefined : ThreadId.make(board.leadThreadId));
+          if (input.action === "shelve") {
+            if (idea.ending !== undefined) return undefined;
+            const attempts = idea.ways.reduce((total, way) => total + way.attempts, 0);
+            yield* saveIdea(input.projectId, input.ideaId, {
+              ...idea,
+              ending: {
+                how: attempts === 0 ? "untested" : "shelved",
+                reason: note ?? "Shelved by the owner.",
+                at: yield* nowIso,
+              },
+            });
+            yield* closeStopDecisions(input.projectId, input.ideaId);
+            return {
+              threadId,
+              text: `Discovery board: the owner shelved "${idea.name}". Stop work on it.${note === undefined ? "" : `\n\n${note}`}`,
+            };
+          }
+          if (idea.ending === undefined) return undefined;
+          const { ending: _ending, headline: _headline, ...kept } = idea;
+          yield* saveIdea(input.projectId, input.ideaId, { ...kept, status: "slow" });
+          return {
+            threadId,
+            text: `Discovery board: the owner reopened "${idea.name}". It is active again.${note === undefined ? "" : `\n\n${note}`}`,
+          };
+        }),
+      );
+      yield* changed(input.projectId);
+      if (told?.threadId !== undefined) {
+        yield* sendQuietly({
+          projectId: input.projectId,
+          threadId: told.threadId,
+          text: told.text,
+        });
+      }
+    },
+    storage,
+  );
+
+  const tellLead: DiscoveryBoard["Service"]["tellLead"] = Effect.fn("DiscoveryBoard.tellLead")(
+    function* (input) {
+      const row = yield* requireOn(input.projectId).pipe(storage);
+      if (row.leadThreadId === null) return yield* new DiscoveryError({ reason: "no_lead_thread" });
+      yield* send({
+        projectId: input.projectId,
+        threadId: ThreadId.make(row.leadThreadId),
+        text: input.text,
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("discovery.board.tell-lead-failed", { cause }).pipe(
+            Effect.andThen(Effect.fail(new DiscoveryError({ reason: "send_failed" }))),
+          ),
+        ),
+      );
+    },
+  );
+
+  const readForAgent: DiscoveryBoard["Service"]["readForAgent"] = Effect.fn(
+    "DiscoveryBoard.readForAgent",
+  )(function* (projectId) {
+    yield* requireOn(projectId);
+    const board = yield* read(projectId);
+    const dayAgo = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 1 }));
+    const endedRows = yield* sql<{ readonly id: string; readonly payload: string }>`
+      SELECT idea_id AS id, payload_json AS payload FROM tide_discovery_ideas
+      WHERE project_id = ${projectId} AND ended_how IS NOT NULL
+      ORDER BY updated_at DESC, idea_id LIMIT ${ENDED_LIST_MAX}
+    `;
+    const answerRows = yield* sql<{ readonly payload: string }>`
+      SELECT payload_json AS payload FROM tide_discovery_items
+      WHERE project_id = ${projectId} AND kind = 'decision' AND closed_at > ${dayAgo}
+      ORDER BY closed_at DESC
+    `;
+    return {
+      board,
+      ended: endedRows.flatMap((row) => {
+        const ending = Option.getOrUndefined(decodeIdea(row.payload));
+        if (ending?.ending === undefined) return [];
+        return [
+          {
+            id: row.id,
+            name: ending.name,
+            how: ending.ending.how,
+            reason: ending.ending.reason,
+            ...(ending.ending.reopenWhen === undefined
+              ? {}
+              : { reopenWhen: ending.ending.reopenWhen }),
+          },
+        ];
+      }),
+      answers: answerRows.flatMap((row) => {
+        const decision = Option.getOrUndefined(decodeDecision(row.payload));
+        const answer =
+          decision?.answer === undefined ? undefined : decision.options[decision.answer.option];
+        if (decision?.answer === undefined || answer === undefined) return [];
+        return [
+          {
+            question: decision.question,
+            answer,
+            ...(decision.answer.note === undefined ? {} : { note: decision.answer.note }),
+            ...(decision.ideaId === undefined ? {} : { ideaId: decision.ideaId }),
+          },
+        ];
+      }),
+    };
+  }, storage);
+
+  return DiscoveryBoard.of({
+    boards,
+    isEnabled,
+    read,
+    changes,
+    listEnded,
+    setEnabled,
+    answerDecision,
+    setErrand,
+    setIdea,
+    setCompute,
+    tellLead,
+    readForAgent,
+    writeBrief,
+    writeIdea,
+    ask,
+    writeCompute,
+  });
+});
+
+export const layer = Layer.effect(DiscoveryBoard, make);

@@ -6071,6 +6071,24 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Discovery ボードを ", ["count"], " 回使用しました"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Discovery ボードを ", ["count"], " 回使用しようとしました"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

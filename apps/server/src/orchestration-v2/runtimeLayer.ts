@@ -7,6 +7,8 @@ import * as ContentsRegroupWorker from "./ContentsRegroupWorker.ts";
 import * as ThreadFollowUpService from "./ThreadFollowUpService.ts";
 import * as OpenItemService from "./OpenItemService.ts";
 import * as ProjectChangesService from "./ProjectChangesService.ts";
+import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
+import * as DiscoveryCloud from "../discovery/DiscoveryCloud.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Layer from "effect/Layer";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -386,6 +388,9 @@ const layerOpenItemsProvided = OpenItemService.layer.pipe(
     ),
   ),
 );
+const layerDiscoveryBoardProvided = DiscoveryBoard.layer.pipe(
+  Layer.provide(layerThreadManagementProvided),
+);
 const layerThreadWorkspaceServiceProvided = ThreadWorkspaceService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -524,6 +529,8 @@ export const layerProduction = Layer.mergeAll(
   ),
   layerOpenItemsProvided,
   layerProjectChangesProvided,
+  layerDiscoveryBoardProvided,
+  DiscoveryCloud.layer,
   layerContentsBackfillProvided,
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,

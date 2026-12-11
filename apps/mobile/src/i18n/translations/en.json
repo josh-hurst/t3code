@@ -6282,6 +6282,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Used the Discovery board ", ["count"], " time"],
+        "other": ["Used the Discovery board ", ["count"], " times"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to use the Discovery board ", ["count"], " time"],
+        "other": ["Tried to use the Discovery board ", ["count"], " times"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

@@ -1708,6 +1708,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usó el tablero de Discovery ", ["count"], " vez"],
+        "other": ["Usó el tablero de Discovery ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó usar el tablero de Discovery ", ["count"], " vez"],
+        "other": ["Intentó usar el tablero de Discovery ", ["count"], " veces"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",
@@ -6742,6 +6762,7 @@
   "6e63446be265174c": "Abrir issues",
   "c239ef746faef305": "Usar T3 Code en otra app (MCP)",
   "c4a57796810f295b": "Abrir flujos de trabajo",
+  "0e32c98124b7a08f": "Abrir Discovery",
   "cb786d50180baabf": "Abrir uso",
   "43bf8f748f083289": "Enfocar la siguiente área de trabajo",
   "b67bb846c01caafa": "Enfocar el área de trabajo anterior",
@@ -12423,6 +12444,259 @@
   "da8a86d407f89058": "Expandir todas las carpetas",
   "7e23a7462deca63c": "Eliminado",
   "9aea542ec6a53fc9": "Añadido",
+  "f273b206d76b596b": "No se pudo enviar la nota.",
+  "069591a3f584f03a": "Deja un pensamiento, una regla o una objeción. Se envía al hilo principal.",
+  "8010001421cffc49": "Una nota para el hilo principal",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " te necesita"],
+        "other": [["count"], " te necesitan"]
+      }
+    ]
+  ],
+  "e9f814b0797c9267": [["count"], " por hacer por ti"],
+  "0f8bf9c96f5dc5c4": [["count"], " activas"],
+  "624c296f9160470e": [["count"], " en reserva"],
+  "fc7cfd4a59a5dda7": "Reserva · aún no ha terminado nada",
+  "ee5dfad18db48045": [
+    "Reserva · ",
+    ["ended"],
+    " terminadas · ",
+    ["won"],
+    " logradas · ",
+    ["untested"],
+    " nunca probadas · ",
+    ["shelved"],
+    " apartadas · ",
+    ["closed"],
+    " cerradas por una prueba o una fuente"
+  ],
+  "677f3fd2dd419965": "Aún no hay hilo principal. El primer agente que escriba el objetivo de este tablero pasa a ser el principal, y las notas que escribas aquí le llegarán.",
+  "06d93bbde52f13aa": "Enviar al hilo principal",
+  "b42f39ab09980df6": "Abrir el hilo principal",
+  "2d3764b0e4f9ad1b": "Enviado al hilo principal.",
+  "d90882c09bfa30cb": "Aún no hay objetivo. El agente principal lo escribe la primera vez que lee este tablero.",
+  "af0e4d5c6756695a": [
+    "Objetivo: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "04230660b85972b4": [
+    "Objetivo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "2e2cba12228f0195": "Te necesitan · hay agentes esperando",
+  "39557efe2335b559": "Por hacer por ti",
+  "c68f19185b88e4e9": "Activas",
+  "3106ced25c4984e3": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · primero las que más atención necesitan"
+  ],
+  "ac37cc4f251ab746": "Todavía no se está trabajando en nada. Inicia un hilo en este proyecto y dale un problema al agente. Abrirá la idea aquí y la mantendrá al día.",
+  "40e84f02d138fa17": "Mostrar",
+  "96ed83edaa5b2875": ["Nada en ejecución. ", ["account"], " no muestra ninguna máquina."],
+  "58ac59c6b35816a5": "No hay máquinas en la nube registradas como en ejecución.",
+  "eca8d225720e5829": ["En ejecución desde hace ", ["time"]],
+  "0a2ea343ce8c2263": ["En ejecución desde hace ", ["time"], " · ", ["spend"], " hasta ahora"],
+  "7d07e1b608c1f1e3": ["Debía apagarse sola hace ", ["time"], "."],
+  "5bb7518d868610af": ["Se apaga sola en ", ["time"], "."],
+  "5d9ebbd7297f5a14": ["Sin comprobar con ", ["account"], ": no hay ID de máquina registrados."],
+  "2f3fcdb8b43bc8df": [["account"], " no la muestra como en ejecución."],
+  "e43ea2f2a7c53626": [["account"], " muestra ", ["listed"], " de ", ["total"], " en ejecución."],
+  "4c68dd0651528e22": ["En ejecución en ", ["account"], ", sin registrar en este tablero"],
+  "e5651654b9d23480": [["type"], " · Spot · activa desde hace ", ["time"]],
+  "4daece95636575f0": [["type"], " · activa desde hace ", ["time"]],
+  "ad06e79046081fbb": ["Funcionó ", ["time"]],
+  "2a16587cdfd39cde": ["Funcionó ", ["time"], " · ", ["spend"]],
+  "6f56cf5a9762e9b6": [["account"], " aún la muestra como en ejecución."],
+  "8037bb8cfbf5163a": [
+    "Comprobado con ",
+    ["account"],
+    ". No se ven las máquinas de otros lugares."
+  ],
+  "0b816ec1f65be314": "Nube",
+  "6300b7d545587bd9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " por hora"
+  ],
+  "8f2fc358fb647611": "Marcar como detenida",
+  "cfef98c47eec9cd1": "No hay temporizador de apagado registrado.",
+  "49ae501f4aba89f3": "Sin comprobar con AWS: su línea de comandos no está instalada o no tiene sesión iniciada en este equipo.",
+  "3e44d0451506a28e": "Detenidas en el último día",
+  "ba588fd7465678a5": "Sigue en ejecución",
+  "7be97e025e2b94d7": [
+    "Si no haces nada: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d92f27e62281be64": "Abrir",
+  "50cf7f7cd7ec4782": "Cómo terminaron las ideas",
+  "b5f41737aad9d802": ["Todo ", ["total"]],
+  "107f59b4237ab667": "Cargando la reserva…",
+  "966a37a10315a633": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " intento"],
+        "other": [["count"], " intentos"]
+      }
+    ]
+  ],
+  "ed67f2ba96d646a6": "verificado por otro modelo",
+  "49516dedcbc03b78": ["retomar cuando: ", ["when"]],
+  "5d9597d239718d33": ["lo que quedó: ", ["what"]],
+  "bc94a85fe3299769": ["Mostrando las ", ["shown"], " más recientes de ", ["total"], "."],
+  "21ad2ccc83693c25": "Todo lo que no está en curso ahora. Filtra por cómo terminó.",
+  "fa368774e5b05482": "Nada terminó así.",
+  "9954067c8a06c2ae": "tu corazonada · nunca probado",
+  "381eb74b1e48599b": "encontrado en una ronda de rescate · nunca probado",
+  "a728185fad9c6cb9": "nunca probado",
+  "09d9d36bb59915cb": ["iniciada ", ["when"], " · última escritura ", ["updated"]],
+  "6a7b73ecb0612434": "enfoques probados",
+  "64420705b9ec4b8a": "intentos registrados",
+  "d6a69c640377c4ec": "hilos / modelos que trabajaron en ella",
+  "b84258902521793d": "Sí",
+  "b3c242011ba0c279": "No",
+  "f12fc2ad2dd5cb19": "verificado por otro modelo",
+  "f3d263c3132b464d": "T3 Code los cuenta a partir de los hilos que escribieron en la idea. Un agente no puede establecerlos.",
+  "d32be9f5f3ec2a1f": "Cómo terminó",
+  "f78eee14cd42609c": [
+    "Retomar cuando: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "753e23d626f95ad4": [
+    "Lo que quedó: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "69e5a623739176d5": "Qué se probó",
+  "4c6722487f79552d": "Un enfoque se considera agotado tras tres intentos. Solo una prueba o una fuente lo cierra.",
+  "f6078173fbfc7b59": "Aún no se ha nombrado ningún enfoque para esta idea.",
+  "5fa06d11e7bb61f2": "Relleno: cerrado por una prueba o una fuente. Contorno: probado y aún abierto. Discontinuo: nombrado y nunca probado.",
+  "0c5c0c645f3c4b8b": "Pasos",
+  "805719dc22e1325b": "Apartar",
+  "171a4a1d8cf4365a": "Reabrir",
+  "e2c4122d8e36fbb6": "Abrir el hilo que trabajó en ella por última vez",
+  "659fed0e1186e275": "Equipo y máquinas en la nube",
+  "b2d3c6454bbbf52a": "Ruta de navegación de Discovery",
+  "e9dfc47f734d5b4c": "Cargando la idea…",
+  "86aacbe92dad3b6d": "Esta idea no está en el tablero.",
+  "15fb4484d85d3a74": "Cargando el tablero…",
+  "b642f8baf30f93fe": "Discovery",
+  "0ecce3863e84a0c2": [
+    "Un tablero para la investigación en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Los agentes de los hilos de este proyecto lo mantienen al día: a qué espera cada idea, qué se probó y con cuánto esfuerzo, y qué se apartó y por qué. Los demás proyectos no cambian."
+  ],
+  "47e16f2251b44138": "Activar Discovery para este proyecto",
+  "16af033f28ff9283": "Ordenador",
+  "5a3959226541b356": "Apartadas y cerradas",
+  "555be1399e28dc56": "Reglas",
+  "8b7f06a226bbe045": "Idea",
+  "0854c46d8bc6f4e2": "Añade un proyecto para usar Discovery.",
+  "9a24f290f2de7a73": "Se da a cada agente que lee el tablero",
+  "b1afc71542a10588": "lo escribe el hilo principal a partir de lo que le dices",
+  "41c54897cfacc4aa": "Aún no hay objetivo. Dile a un agente de este proyecto qué buscas y qué merece el esfuerzo. Él lo escribirá aquí.",
+  "a9e3180a0084ad82": "Objetivo",
+  "61bbfd32f772e900": "Listón",
+  "b961b0762e1851d2": "Ventaja",
+  "d64383213158e37e": "Reglas permanentes",
+  "e75d58400f5eb101": "Decidido por ti",
+  "7171da20a8a229cc": "pequeñas decisiones que los agentes tomaron sin preguntar en el último día",
+  "4414fc0f51e6bf06": "No se decidió nada por ti en el último día.",
+  "16fb3be87d0f45a6": "Discovery está activado en este proyecto. Los agentes de sus hilos reciben las herramientas del tablero. Al desactivarlo se ocultan y todo lo del tablero se conserva.",
+  "2ed1fbd5e7012da1": "Desactivar Discovery",
+  "2e950da1837aac63": "Recompensa aún sin calificar",
+  "1a8772aaa7ab9173": [
+    "Recompensa",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": "calificación en disputa"
+    }
+  ],
+  "46de9271b700b8d4": [
+    "Recompensa",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "0a5328182bed1607": [
+    "Recompensa",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· calificado por ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "26ea1bc60a71e117": "Esperándote",
+  "7a80c0ce516e2dd9": "Éxito verificado",
+  "e2409a74e480d0c1": "Bloqueada",
+  "ab725ebd49952e11": "Esperando a otra persona",
+  "47f89d978a4bd4de": "Lenta",
+  "0147433cf705b30d": "Acercándose",
+  "2259839dca7fd5d5": "Lograda",
+  "03827aeb881021c4": "Descartada por una prueba",
+  "c6dab80796d8a22b": "Descartada por una fuente",
+  "51fd3a9fbab74445": "Apartada",
+  "46e18a2c18bebc31": "Nunca probada",
   "3f2254956e8df58c": "Mostrar el código fuente de Mermaid",
   "c7734d64c9da374f": "Mostrar el diagrama renderizado",
   "2677b2dcc81ecb76": "Mostrar el código fuente",
@@ -21743,6 +22017,7 @@
   "18600b36873c0a35": "Inicio de T3 Code",
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
+  "209dd53b38baaaf9": "Discovery",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

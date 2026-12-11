@@ -6327,6 +6327,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Använde Discovery-tavlan ", ["count"], " gång"],
+        "other": ["Använde Discovery-tavlan ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte använda Discovery-tavlan ", ["count"], " gång"],
+        "other": ["Försökte använda Discovery-tavlan ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

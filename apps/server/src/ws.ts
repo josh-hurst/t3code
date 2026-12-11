@@ -250,6 +250,8 @@ import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as StudioPlay from "./studioPlay/StudioPlay.ts";
+import * as DiscoveryBoard from "./discovery/DiscoveryBoard.ts";
+import * as DiscoveryCloud from "./discovery/DiscoveryCloud.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
@@ -2023,6 +2025,8 @@ export const layerWsRpc = (
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
       const studioPlay = yield* StudioPlay.StudioPlay;
+      const discovery = yield* DiscoveryBoard.DiscoveryBoard;
+      const discoveryCloud = yield* DiscoveryCloud.DiscoveryCloud;
       const projectWorkspaceRoot = (projectId: ProjectId) =>
         projectService.getById(projectId).pipe(
           Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot),
@@ -4413,6 +4417,16 @@ export const layerWsRpc = (
             Effect.flatMap((workspaceRoot) => studioPlay.start({ ...input, workspaceRoot })),
           ),
         [WS_METHODS.studioPlayStop]: (_input) => studioPlay.stop,
+        [WS_METHODS.discoveryBoards]: (_input) => discovery.boards,
+        [WS_METHODS.discoverySubscribeBoard]: (input) => discovery.changes(input.projectId),
+        [WS_METHODS.discoveryListEnded]: (input) => discovery.listEnded(input),
+        [WS_METHODS.discoverySetEnabled]: (input) => discovery.setEnabled(input),
+        [WS_METHODS.discoveryAnswerDecision]: (input) => discovery.answerDecision(input),
+        [WS_METHODS.discoverySetErrand]: (input) => discovery.setErrand(input),
+        [WS_METHODS.discoverySetIdea]: (input) => discovery.setIdea(input),
+        [WS_METHODS.discoverySetCompute]: (input) => discovery.setCompute(input),
+        [WS_METHODS.discoveryCloud]: (_input) => discoveryCloud.read,
+        [WS_METHODS.discoveryTellLead]: (input) => discovery.tellLead(input),
         [WS_METHODS.previewStopLocalServer]: (input) => portDiscovery.stopServer(input),
         [WS_METHODS.subscribeDiscoveredLocalServers]: (input) =>
           Stream.callback<DiscoveredLocalServerList>((queue) =>

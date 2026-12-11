@@ -6407,6 +6407,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tableau Discovery utilisé ", ["count"], " fois"],
+        "other": ["Tableau Discovery utilisé ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative d’utiliser le tableau Discovery ", ["count"], " fois"],
+        "other": ["Tentative d’utiliser le tableau Discovery ", ["count"], " fois"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

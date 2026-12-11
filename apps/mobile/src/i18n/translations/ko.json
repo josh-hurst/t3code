@@ -6054,6 +6054,24 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Discovery 보드 ", ["count"], "회 사용함"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Discovery 보드 ", ["count"], "회 사용 시도함"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

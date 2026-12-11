@@ -1,0 +1,152 @@
+import type { DiscoveryBoard, DiscoveryEndingHow, EnvironmentId } from "@t3tools/contracts";
+import { discoveryEndedTotal } from "@t3tools/client-runtime/state/discovery";
+import { part, plural, T, useGT, useMessages } from "gt-react";
+import { useEffect, useRef, useState } from "react";
+
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { discoveryEnvironment } from "../../state/discovery";
+import { useEnvironmentQuery } from "../../state/query";
+import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { Badge } from "../ui/badge";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { DISCOVERY_ENDING_BADGE, DISCOVERY_ENDING_LABEL } from "./discoveryBoard.logic";
+
+const FILTERS = [
+  "won",
+  "shelved",
+  "untested",
+  "killed_by_test",
+  "ruled_out_by_source",
+] as const satisfies ReadonlyArray<DiscoveryEndingHow>;
+
+const COUNT_KEY = {
+  won: "won",
+  shelved: "shelved",
+  untested: "untested",
+  killed_by_test: "killedByTest",
+  ruled_out_by_source: "ruledOutBySource",
+} as const satisfies Record<DiscoveryEndingHow, keyof DiscoveryBoard["ended"]>;
+
+/** Everything no longer being worked on, with why it stopped and what would bring it back. */
+export function DiscoveryEndedList({
+  environmentId,
+  board,
+  onOpenIdea,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly board: DiscoveryBoard;
+  readonly onOpenIdea: (ideaId: string) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  const [how, setHow] = useState<DiscoveryEndingHow | "all">("all");
+  const ended = useEnvironmentQuery(
+    discoveryEnvironment.ended({
+      environmentId,
+      input: { projectId: board.projectId, ...(how === "all" ? {} : { how }) },
+    }),
+    m,
+  );
+  const total = discoveryEndedTotal(board.ended);
+  const counts = Object.values(COUNT_KEY)
+    .map((key) => board.ended[key])
+    .join(":");
+  const readCounts = useRef(counts);
+  const { refresh } = ended;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the list is a one-shot read from the server, so it is read again when the live board's counts show an idea ended or reopened
+  useEffect(() => {
+    if (readCounts.current === counts) return;
+    readCounts.current = counts;
+    refresh();
+  }, [refresh, counts]);
+  const shown = ended.data?.ideas ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="m-0 px-4 text-xs text-muted-foreground">
+        <T>Everything that is not being worked on now. Filter by how it ended.</T>
+      </p>
+      <div className="overflow-x-auto px-4">
+        <ToggleGroup
+          aria-label={gt`How the ideas ended`}
+          size="sm"
+          value={[how]}
+          onValueChange={(next) => {
+            const picked = next[0];
+            if (picked === "all") setHow("all");
+            else {
+              const filter = FILTERS.find((candidate) => candidate === picked);
+              if (filter !== undefined) setHow(filter);
+            }
+          }}
+        >
+          <Toggle value="all">{gt`Everything ${{ total }}`}</Toggle>
+          {FILTERS.map((filter) => (
+            <Toggle key={filter} value={filter}>
+              {`${m(DISCOVERY_ENDING_LABEL[filter])} ${board.ended[COUNT_KEY[filter]]}`}
+            </Toggle>
+          ))}
+        </ToggleGroup>
+      </div>
+      {ended.data === null ? (
+        <p className="m-0 px-4 text-xs text-muted-foreground" role="status">
+          {ended.error ?? gt`Loading the shelf…`}
+        </p>
+      ) : shown.length === 0 ? (
+        <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
+          <T>Nothing ended this way.</T>
+        </p>
+      ) : (
+        <ul className="m-0 list-none divide-y rounded-xl border bg-card p-0">
+          {shown.map((idea) => {
+            const ending = idea.ending;
+            if (ending === undefined) return null;
+            return (
+              <li key={idea.id} className="relative px-4 py-2.5 hover:bg-accent/40">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenIdea(idea.id)}
+                    className="cursor-pointer text-left font-semibold outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                  >
+                    {idea.name}
+                  </button>
+                  <Badge variant={DISCOVERY_ENDING_BADGE[ending.how]}>
+                    {m(DISCOVERY_ENDING_LABEL[ending.how])}
+                  </Badge>
+                  <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
+                    {formatRelativeTimeLabel(ending.at, now, m)}
+                  </span>
+                </div>
+                <p className="m-0 mt-0.5 text-xs text-muted-foreground">
+                  {[
+                    ending.reason,
+                    gt`${plural(
+                      { count: idea.effort.attempts },
+                      {
+                        one: part`${{ count: idea.effort.attempts }} attempt`,
+                        other: part`${{ count: idea.effort.attempts }} attempts`,
+                      },
+                    )}`,
+                    ...(idea.effort.checkedByOther ? [gt`checked by another model`] : []),
+                    ...(ending.reopenWhen === undefined
+                      ? []
+                      : [gt`pick up again when: ${{ when: ending.reopenWhen }}`]),
+                    ...(ending.leftBehind === undefined
+                      ? []
+                      : [gt`left behind: ${{ what: ending.leftBehind }}`]),
+                  ].join(" · ")}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {ended.data !== null && ended.data.total > shown.length ? (
+        <p className="m-0 px-4 text-xs text-muted-foreground">
+          {gt`Showing the newest ${{ shown: shown.length }} of ${{ total: ended.data.total }}.`}
+        </p>
+      ) : null}
+    </div>
+  );
+}

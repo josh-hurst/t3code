@@ -85,6 +85,9 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
+import { DiscoveryToolkit } from "./toolkits/discovery/tools.ts";
+import * as DiscoveryHandlers from "./toolkits/discovery/handlers.ts";
+import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
@@ -389,6 +392,23 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.orElseSucceed(() => undefined),
           ),
   });
+  const discoveryBoards = yield* Effect.serviceOption(DiscoveryBoard.DiscoveryBoard);
+  // Every request reads it, and a board turned on mid-thread lists its tools within seconds.
+  const discoveryOfThread = yield* Cache.make({
+    capacity: 1_000,
+    timeToLive: Duration.seconds(10),
+    lookup: (threadId: ThreadId): Effect.Effect<boolean> =>
+      Option.isNone(discoveryBoards) || Option.isNone(projections)
+        ? Effect.succeed(false)
+        : projections.value.getThreadShell(threadId).pipe(
+            Effect.flatMap((thread) =>
+              thread === null
+                ? Effect.succeed(false)
+                : discoveryBoards.value.isEnabled(thread.projectId),
+            ),
+            Effect.orElseSucceed(() => false),
+          ),
+  });
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
   ) {
@@ -436,6 +456,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.timeoutOption(FORGE_LOOKUP_WAIT),
             Effect.map(Option.getOrUndefined),
           );
+    const discovery =
+      limited.thread !== undefined &&
+      (yield* Cache.get(discoveryOfThread, limited.thread.threadId));
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -445,6 +468,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       threadGroups,
       origin,
       ...(forge === undefined ? {} : { forge }),
+      ...(discovery ? { discovery } : {}),
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });
@@ -1598,6 +1622,8 @@ const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer)
   Layer.provide(ThreadCommandExecutor.layer),
 );
 
+const layerDiscoveryToolkit = toolkitRegistration(DiscoveryToolkit, DiscoveryHandlers.layer);
+
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 
 // Reports may name any tool this server advertises, read when a report arrives.
@@ -1678,6 +1704,7 @@ export const layerTools = Layer.mergeAll(
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,
+  layerDiscoveryToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,

@@ -1,0 +1,306 @@
+import * as Schema from "effect/Schema";
+
+import { IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
+
+/** An agent-chosen slug, so the same idea is written to under the same id by every thread. */
+export const DiscoveryIdeaId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/));
+export type DiscoveryIdeaId = typeof DiscoveryIdeaId.Type;
+
+/** Listed in the order a board sorts by: what most needs the owner comes first. */
+export const DISCOVERY_STATUSES = [
+  "waiting_on_you",
+  "win",
+  "blocked",
+  "waiting_on_other",
+  "slow",
+  "closer",
+] as const;
+export const DiscoveryStatus = Schema.Literals(DISCOVERY_STATUSES);
+export type DiscoveryStatus = typeof DiscoveryStatus.Type;
+
+export const DiscoveryStepState = Schema.Literals(["done", "current", "upcoming"]);
+export type DiscoveryStepState = typeof DiscoveryStepState.Type;
+
+export const DiscoveryStep = Schema.Struct({
+  name: Schema.String,
+  state: DiscoveryStepState,
+  /** What the step produced, or what is happening in it. */
+  note: Schema.optionalKey(Schema.String),
+});
+export type DiscoveryStep = typeof DiscoveryStep.Type;
+
+export const DiscoveryPayoff = Schema.Struct({
+  grade: Schema.String,
+  gradedBy: Schema.optionalKey(Schema.String),
+  disputed: Schema.optionalKey(Schema.Boolean),
+});
+export type DiscoveryPayoff = typeof DiscoveryPayoff.Type;
+
+/** `closed`: a test or a source ended it. `open`: tried and not ended. `untried`: only named. */
+export const DiscoveryWayState = Schema.Literals(["closed", "open", "untried"]);
+export type DiscoveryWayState = typeof DiscoveryWayState.Type;
+
+export const DiscoveryWaySource = Schema.Literals(["agent", "user", "rescuer"]);
+export type DiscoveryWaySource = typeof DiscoveryWaySource.Type;
+
+export const DiscoveryWay = Schema.Struct({
+  name: Schema.String,
+  state: DiscoveryWayState,
+  attempts: NonNegativeInt,
+  note: Schema.optionalKey(Schema.String),
+  source: DiscoveryWaySource,
+});
+export type DiscoveryWay = typeof DiscoveryWay.Type;
+
+/**
+ * `untested` is what a stop argued for without a test or a source becomes: it is never recorded as
+ * killed, so it stays on the shelf where it can be picked up again.
+ */
+export const DiscoveryEndingHow = Schema.Literals([
+  "won",
+  "killed_by_test",
+  "ruled_out_by_source",
+  "shelved",
+  "untested",
+]);
+export type DiscoveryEndingHow = typeof DiscoveryEndingHow.Type;
+
+export const DiscoveryEnding = Schema.Struct({
+  how: DiscoveryEndingHow,
+  reason: Schema.String,
+  reopenWhen: Schema.optionalKey(Schema.String),
+  leftBehind: Schema.optionalKey(Schema.String),
+  at: IsoDateTime,
+});
+export type DiscoveryEnding = typeof DiscoveryEnding.Type;
+
+/** Counted by the server from the threads that wrote to the idea; no agent can set it. */
+export const DiscoveryEffort = Schema.Struct({
+  threads: NonNegativeInt,
+  models: NonNegativeInt,
+  attempts: NonNegativeInt,
+  /** A check was recorded by a model that recorded none of the attempts. */
+  checkedByOther: Schema.Boolean,
+});
+export type DiscoveryEffort = typeof DiscoveryEffort.Type;
+
+export const DiscoveryIdea = Schema.Struct({
+  id: DiscoveryIdeaId,
+  name: Schema.String,
+  status: DiscoveryStatus,
+  /** The current step's measure in a few words, such as a score against its target. */
+  headline: Schema.optionalKey(Schema.String),
+  detail: Schema.optionalKey(Schema.String),
+  steps: Schema.Array(DiscoveryStep),
+  payoff: Schema.optionalKey(DiscoveryPayoff),
+  ways: Schema.Array(DiscoveryWay),
+  ending: Schema.optionalKey(DiscoveryEnding),
+  effort: DiscoveryEffort,
+  /** The thread that last wrote to it. */
+  threadId: Schema.optionalKey(ThreadId),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type DiscoveryIdea = typeof DiscoveryIdea.Type;
+
+export const DiscoveryDecision = Schema.Struct({
+  id: Schema.String,
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  question: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  /** The first is the one the asker recommends. */
+  options: Schema.Array(Schema.String),
+  /** What the asker does when the owner never answers. */
+  ifNothing: Schema.optionalKey(Schema.String),
+  threadId: Schema.optionalKey(ThreadId),
+  askedAt: IsoDateTime,
+});
+export type DiscoveryDecision = typeof DiscoveryDecision.Type;
+
+export const DiscoveryErrand = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  note: Schema.optionalKey(Schema.String),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  done: Schema.Boolean,
+  createdAt: IsoDateTime,
+});
+export type DiscoveryErrand = typeof DiscoveryErrand.Type;
+
+/** A choice an agent made in the owner's place, kept so the owner can see it was made. */
+export const DiscoveryDecided = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  reason: Schema.optionalKey(Schema.String),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  threadId: Schema.optionalKey(ThreadId),
+  at: IsoDateTime,
+});
+export type DiscoveryDecided = typeof DiscoveryDecided.Type;
+
+/** Rented machines an agent launched for the work, recorded by the agent that launched them. */
+export const DiscoveryCompute = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  /** Where it runs and what it is, in the agent's words: `AWS us-east-2, c8g.48xlarge Spot`. */
+  where: Schema.String,
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  /** US dollars an hour for everything in the record. */
+  costPerHour: Schema.optionalKey(Schema.Finite),
+  /** When the machines turn themselves off, from the timer set at launch. */
+  shutsDownAt: Schema.optionalKey(IsoDateTime),
+  /** The provider's ids, such as EC2 instance ids. The cloud check matches on them. */
+  machineIds: Schema.Array(Schema.String),
+  threadId: Schema.optionalKey(ThreadId),
+  startedAt: IsoDateTime,
+  stoppedAt: Schema.optionalKey(IsoDateTime),
+});
+export type DiscoveryCompute = typeof DiscoveryCompute.Type;
+
+export const DiscoveryCloudMachine = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  spot: Schema.Boolean,
+  launchedAt: IsoDateTime,
+  /** Its `Project` tag, or its `Name` tag when it has no project. */
+  label: Schema.optionalKey(Schema.String),
+});
+export type DiscoveryCloudMachine = typeof DiscoveryCloudMachine.Type;
+
+/** What the cloud account itself says is running, read by the server and not by an agent. */
+export const DiscoveryCloud = Schema.Struct({
+  /** False when the server's machine has no AWS command line or could not list machines. */
+  available: Schema.Boolean,
+  /** The one region that was read. Machines in other regions are not seen. */
+  region: Schema.optionalKey(Schema.String),
+  machines: Schema.Array(DiscoveryCloudMachine),
+});
+export type DiscoveryCloud = typeof DiscoveryCloud.Type;
+
+export const DiscoveryBrief = Schema.Struct({
+  goal: Schema.String,
+  bar: Schema.optionalKey(Schema.String),
+  edge: Schema.optionalKey(Schema.String),
+  rules: Schema.Array(Schema.String),
+});
+export type DiscoveryBrief = typeof DiscoveryBrief.Type;
+
+export const DiscoveryEndedCounts = Schema.Struct({
+  won: NonNegativeInt,
+  killedByTest: NonNegativeInt,
+  ruledOutBySource: NonNegativeInt,
+  shelved: NonNegativeInt,
+  untested: NonNegativeInt,
+});
+export type DiscoveryEndedCounts = typeof DiscoveryEndedCounts.Type;
+
+export const DiscoveryBoard = Schema.Struct({
+  projectId: ProjectId,
+  enabled: Schema.Boolean,
+  brief: Schema.NullOr(DiscoveryBrief),
+  /** The thread the owner's notes from the board go to. */
+  leadThreadId: Schema.NullOr(ThreadId),
+  /** Ideas being worked on, sorted by `DISCOVERY_STATUSES`. */
+  ideas: Schema.Array(DiscoveryIdea),
+  decisions: Schema.Array(DiscoveryDecision),
+  /** Open errands, and those ticked off in the last day so a tick can be undone. */
+  errands: Schema.Array(DiscoveryErrand),
+  /** The last day's, newest first. */
+  decided: Schema.Array(DiscoveryDecided),
+  /** Running first, then those stopped in the last day so a stop can be undone. */
+  compute: Schema.Array(DiscoveryCompute),
+  ended: DiscoveryEndedCounts,
+});
+export type DiscoveryBoard = typeof DiscoveryBoard.Type;
+
+export const DiscoveryProjectInput = Schema.Struct({ projectId: ProjectId });
+export type DiscoveryProjectInput = typeof DiscoveryProjectInput.Type;
+
+export const DiscoveryBoardsResult = Schema.Struct({
+  /** Projects whose board is on. */
+  projectIds: Schema.Array(ProjectId),
+});
+export type DiscoveryBoardsResult = typeof DiscoveryBoardsResult.Type;
+
+export const DiscoverySetEnabledInput = Schema.Struct({
+  projectId: ProjectId,
+  enabled: Schema.Boolean,
+});
+export type DiscoverySetEnabledInput = typeof DiscoverySetEnabledInput.Type;
+
+const OwnerNote = Schema.String.check(Schema.isMaxLength(8_000));
+
+export const DiscoveryAnswerDecisionInput = Schema.Struct({
+  projectId: ProjectId,
+  decisionId: Schema.String,
+  /** Index into the decision's `options`. */
+  option: NonNegativeInt,
+  note: Schema.optionalKey(OwnerNote),
+});
+export type DiscoveryAnswerDecisionInput = typeof DiscoveryAnswerDecisionInput.Type;
+
+export const DiscoverySetErrandInput = Schema.Struct({
+  projectId: ProjectId,
+  errandId: Schema.String,
+  done: Schema.Boolean,
+});
+export type DiscoverySetErrandInput = typeof DiscoverySetErrandInput.Type;
+
+export const DiscoverySetComputeInput = Schema.Struct({
+  projectId: ProjectId,
+  computeId: Schema.String,
+  running: Schema.Boolean,
+});
+export type DiscoverySetComputeInput = typeof DiscoverySetComputeInput.Type;
+
+export const DiscoverySetIdeaInput = Schema.Struct({
+  projectId: ProjectId,
+  ideaId: DiscoveryIdeaId,
+  action: Schema.Literals(["shelve", "reopen"]),
+  note: Schema.optionalKey(OwnerNote),
+});
+export type DiscoverySetIdeaInput = typeof DiscoverySetIdeaInput.Type;
+
+export const DiscoveryListEndedInput = Schema.Struct({
+  projectId: ProjectId,
+  how: Schema.optionalKey(DiscoveryEndingHow),
+});
+export type DiscoveryListEndedInput = typeof DiscoveryListEndedInput.Type;
+
+export const DiscoveryListEndedResult = Schema.Struct({
+  /** Newest first, capped; `total` counts every match. */
+  ideas: Schema.Array(DiscoveryIdea),
+  total: NonNegativeInt,
+});
+export type DiscoveryListEndedResult = typeof DiscoveryListEndedResult.Type;
+
+export const DiscoveryTellLeadInput = Schema.Struct({
+  projectId: ProjectId,
+  text: OwnerNote,
+});
+export type DiscoveryTellLeadInput = typeof DiscoveryTellLeadInput.Type;
+
+export const DiscoveryFailureReason = Schema.Literals([
+  "project_not_found",
+  "board_off",
+  "not_found",
+  "no_lead_thread",
+  "send_failed",
+  "storage",
+]);
+export type DiscoveryFailureReason = typeof DiscoveryFailureReason.Type;
+
+export class DiscoveryError extends Schema.TaggedError<DiscoveryError>()("DiscoveryError", {
+  reason: DiscoveryFailureReason,
+}) {
+  override get message(): string {
+    return {
+      project_not_found: "The project was not found.",
+      board_off: "Discovery is off for this project.",
+      not_found: "That item is no longer on the board.",
+      no_lead_thread: "This board has no lead thread yet.",
+      send_failed: "The message could not be sent to the thread.",
+      storage: "The Discovery board could not be read or saved.",
+    }[this.reason];
+  }
+}

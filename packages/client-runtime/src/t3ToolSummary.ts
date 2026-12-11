@@ -1573,6 +1573,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "discovery-board": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Used the Discovery board ${{ count }} time`,
+                other: part`Used the Discovery board ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to use the Discovery board ${{ count }} time`,
+                other: part`Tried to use the Discovery board ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "mcp-server-list": {
       const count = selected.length;
       label = done

@@ -368,6 +368,10 @@
       "types": "./src/state/studioPlay.ts",
       "default": "./src/state/studioPlay.ts"
     },
+    "./state/discovery": {
+      "types": "./src/state/discovery.ts",
+      "default": "./src/state/discovery.ts"
+    },
     "./state/previewTunnel": {
       "types": "./src/state/previewTunnel.ts",
       "default": "./src/state/previewTunnel.ts"

@@ -6376,6 +6376,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usó el tablero de Discovery ", ["count"], " vez"],
+        "other": ["Usó el tablero de Discovery ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó usar el tablero de Discovery ", ["count"], " vez"],
+        "other": ["Intentó usar el tablero de Discovery ", ["count"], " veces"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

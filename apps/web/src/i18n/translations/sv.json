@@ -1703,6 +1703,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Använde Discovery-tavlan ", ["count"], " gång"],
+        "other": ["Använde Discovery-tavlan ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte använda Discovery-tavlan ", ["count"], " gång"],
+        "other": ["Försökte använda Discovery-tavlan ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",
@@ -6686,6 +6706,7 @@
   "6e63446be265174c": "Öppna ärenden",
   "c239ef746faef305": "Använd T3 Code i en annan app (MCP)",
   "c4a57796810f295b": "Öppna arbetsflöden",
+  "0e32c98124b7a08f": "Öppna Discovery",
   "cb786d50180baabf": "Öppna användning",
   "43bf8f748f083289": "Fokusera nästa område i arbetsytan",
   "b67bb846c01caafa": "Fokusera föregående område i arbetsytan",
@@ -12369,6 +12390,255 @@
   "da8a86d407f89058": "Fäll ut alla mappar",
   "7e23a7462deca63c": "Borttagen",
   "9aea542ec6a53fc9": "Tillagd",
+  "f273b206d76b596b": "Anteckningen kunde inte skickas.",
+  "069591a3f584f03a": "Skriv en tanke, en regel eller en invändning. Den går till huvudtråden.",
+  "8010001421cffc49": "En anteckning till huvudtråden",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " behöver dig"],
+        "other": [["count"], " behöver dig"]
+      }
+    ]
+  ],
+  "e9f814b0797c9267": [["count"], " för dig att göra"],
+  "0f8bf9c96f5dc5c4": [["count"], " aktiva"],
+  "624c296f9160470e": [["count"], " på hyllan"],
+  "fc7cfd4a59a5dda7": "Hyllan · inget har avslutats än",
+  "ee5dfad18db48045": [
+    "Hyllan · ",
+    ["ended"],
+    " avslutade · ",
+    ["won"],
+    " lyckade · ",
+    ["untested"],
+    " aldrig testade · ",
+    ["shelved"],
+    " lagda på hyllan · ",
+    ["closed"],
+    " stängda av ett test eller en källa"
+  ],
+  "677f3fd2dd419965": "Ingen huvudtråd än. Den första agenten som skriver tavlans mål blir huvudtråd, och anteckningar du skriver här går till den.",
+  "06d93bbde52f13aa": "Skicka till huvudtråden",
+  "b42f39ab09980df6": "Öppna huvudtråden",
+  "2d3764b0e4f9ad1b": "Skickat till huvudtråden.",
+  "d90882c09bfa30cb": "Inget mål än. Huvudagenten skriver det första gången den läser tavlan.",
+  "af0e4d5c6756695a": [
+    "Mål: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "04230660b85972b4": [
+    "Mål: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "2e2cba12228f0195": "Behöver dig · agenter väntar",
+  "39557efe2335b559": "För dig att göra",
+  "c68f19185b88e4e9": "Aktiva",
+  "3106ced25c4984e3": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · de som mest behöver uppmärksamhet kommer först"
+  ],
+  "ac37cc4f251ab746": "Inget pågår än. Starta en tråd i det här projektet och ge agenten ett problem. Den lägger upp idén här och håller den uppdaterad.",
+  "40e84f02d138fa17": "Visa",
+  "96ed83edaa5b2875": ["Inget körs. ", ["account"], " listar inga maskiner."],
+  "58ac59c6b35816a5": "Inga molnmaskiner registrerade som igång.",
+  "eca8d225720e5829": ["Igång i ", ["time"]],
+  "0a2ea343ce8c2263": ["Igång i ", ["time"], " · ", ["spend"], " hittills"],
+  "7d07e1b608c1f1e3": ["Skulle ha stängt av sig själv för ", ["time"], " sedan."],
+  "5bb7518d868610af": ["Stänger av sig själv om ", ["time"], "."],
+  "5d9ebbd7297f5a14": ["Inte kontrollerad mot ", ["account"], ": inga maskin-id:n registrerade."],
+  "2f3fcdb8b43bc8df": [["account"], " listar den inte som igång."],
+  "e43ea2f2a7c53626": [["account"], " listar ", ["listed"], " av ", ["total"], " som igång."],
+  "4c68dd0651528e22": ["Körs på ", ["account"], ", inte registrerad på den här tavlan"],
+  "e5651654b9d23480": [["type"], " · Spot · uppe i ", ["time"]],
+  "4daece95636575f0": [["type"], " · uppe i ", ["time"]],
+  "ad06e79046081fbb": ["Körde i ", ["time"]],
+  "2a16587cdfd39cde": ["Körde i ", ["time"], " · ", ["spend"]],
+  "6f56cf5a9762e9b6": [["account"], " listar den fortfarande som igång."],
+  "8037bb8cfbf5163a": ["Kontrollerad mot ", ["account"], ". Maskiner på andra ställen syns inte."],
+  "0b816ec1f65be314": "Moln",
+  "6300b7d545587bd9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " i timmen"
+  ],
+  "8f2fc358fb647611": "Markera som stoppad",
+  "cfef98c47eec9cd1": "Ingen avstängningstimer registrerad.",
+  "49ae501f4aba89f3": "Inte kontrollerad mot AWS: dess kommandorad saknas eller är utloggad på den här datorn.",
+  "3e44d0451506a28e": "Stoppade det senaste dygnet",
+  "ba588fd7465678a5": "Körs fortfarande",
+  "7be97e025e2b94d7": [
+    "Om du inte gör något: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d92f27e62281be64": "Öppna",
+  "50cf7f7cd7ec4782": "Hur idéerna slutade",
+  "b5f41737aad9d802": ["Alla ", ["total"]],
+  "107f59b4237ab667": "Läser in hyllan…",
+  "966a37a10315a633": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " försök"],
+        "other": [["count"], " försök"]
+      }
+    ]
+  ],
+  "ed67f2ba96d646a6": "kontrollerad av en annan modell",
+  "49516dedcbc03b78": ["ta upp igen när: ", ["when"]],
+  "5d9597d239718d33": ["lämnat kvar: ", ["what"]],
+  "bc94a85fe3299769": ["Visar de senaste ", ["shown"], " av ", ["total"], "."],
+  "21ad2ccc83693c25": "Allt som inte pågår just nu. Filtrera på hur det slutade.",
+  "fa368774e5b05482": "Inget slutade så.",
+  "9954067c8a06c2ae": "din aning · aldrig prövad",
+  "381eb74b1e48599b": "hittad av en räddningsrunda · aldrig prövad",
+  "a728185fad9c6cb9": "aldrig prövad",
+  "09d9d36bb59915cb": ["startad ", ["when"], " · senast skriven ", ["updated"]],
+  "6a7b73ecb0612434": "prövade angreppssätt",
+  "64420705b9ec4b8a": "registrerade försök",
+  "d6a69c640377c4ec": "trådar / modeller som arbetat med den",
+  "b84258902521793d": "Ja",
+  "b3c242011ba0c279": "Nej",
+  "f12fc2ad2dd5cb19": "kontrollerad av en annan modell",
+  "f3d263c3132b464d": "T3 Code räknar dessa utifrån trådarna som skrev till idén. En agent kan inte ange dem.",
+  "d32be9f5f3ec2a1f": "Hur det slutade",
+  "f78eee14cd42609c": [
+    "Ta upp igen när: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "753e23d626f95ad4": [
+    "Lämnat kvar: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "69e5a623739176d5": "Vad som prövades",
+  "4c6722487f79552d": "Ett angreppssätt räknas som uttömt efter tre försök. Bara ett test eller en källa stänger det.",
+  "f6078173fbfc7b59": "Inget angreppssätt har namngetts för den här idén än.",
+  "5fa06d11e7bb61f2": "Ifylld: stängd av ett test eller en källa. Kontur: prövad och fortfarande öppen. Streckad: namngiven men aldrig prövad.",
+  "0c5c0c645f3c4b8b": "Steg",
+  "805719dc22e1325b": "Lägg på hyllan",
+  "171a4a1d8cf4365a": "Öppna igen",
+  "e2c4122d8e36fbb6": "Öppna tråden som senast arbetade med den",
+  "659fed0e1186e275": "Dator och molnmaskiner",
+  "b2d3c6454bbbf52a": "Sökväg i Discovery",
+  "e9dfc47f734d5b4c": "Läser in idén…",
+  "86aacbe92dad3b6d": "Den här idén finns inte på tavlan.",
+  "15fb4484d85d3a74": "Läser in tavlan…",
+  "b642f8baf30f93fe": "Discovery",
+  "0ecce3863e84a0c2": [
+    "En tavla för forskning i ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Agenter i projektets trådar håller den uppdaterad: vad varje idé väntar på, vad som prövats och hur mycket, och vad som lagts på hyllan och varför. Andra projekt förblir som de är."
+  ],
+  "47e16f2251b44138": "Slå på Discovery för det här projektet",
+  "16af033f28ff9283": "Dator",
+  "5a3959226541b356": "På hyllan och stängda",
+  "555be1399e28dc56": "Regler",
+  "8b7f06a226bbe045": "Idé",
+  "0854c46d8bc6f4e2": "Lägg till ett projekt för att använda Discovery.",
+  "9a24f290f2de7a73": "Ges till varje agent som läser tavlan",
+  "b1afc71542a10588": "skrivet av huvudtråden utifrån det du säger till den",
+  "41c54897cfacc4aa": "Inget mål än. Berätta för en agent i projektet vad du är ute efter och vad som är värt mödan. Den skriver det här.",
+  "a9e3180a0084ad82": "Mål",
+  "61bbfd32f772e900": "Ribba",
+  "b961b0762e1851d2": "Försprång",
+  "d64383213158e37e": "Stående regler",
+  "e75d58400f5eb101": "Beslutat åt dig",
+  "7171da20a8a229cc": "små val som agenter gjort utan att fråga, det senaste dygnet",
+  "4414fc0f51e6bf06": "Inget har beslutats åt dig det senaste dygnet.",
+  "16fb3be87d0f45a6": "Discovery är på för det här projektet. Agenter i dess trådar får tavlans verktyg. Om du stänger av det döljs de och allt på tavlan behålls.",
+  "2ed1fbd5e7012da1": "Stäng av Discovery",
+  "2e950da1837aac63": "Utdelningen är inte bedömd än",
+  "1a8772aaa7ab9173": [
+    "Utdelning",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": "betyget omstritt"
+    }
+  ],
+  "46de9271b700b8d4": [
+    "Utdelning",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "0a5328182bed1607": [
+    "Utdelning",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· bedömd av ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "26ea1bc60a71e117": "Väntar på dig",
+  "7a80c0ce516e2dd9": "Verifierad vinst",
+  "e2409a74e480d0c1": "Blockerad",
+  "ab725ebd49952e11": "Väntar på någon annan",
+  "47f89d978a4bd4de": "Långsam",
+  "0147433cf705b30d": "Närmar sig",
+  "2259839dca7fd5d5": "Lyckad",
+  "03827aeb881021c4": "Fälld av ett test",
+  "c6dab80796d8a22b": "Utesluten av en källa",
+  "51fd3a9fbab74445": "På hyllan",
+  "46e18a2c18bebc31": "Aldrig testad",
   "3f2254956e8df58c": "Visa Mermaid-källa",
   "c7734d64c9da374f": "Visa renderat diagram",
   "2677b2dcc81ecb76": "Visa källa",
@@ -21640,6 +21910,7 @@
   "18600b36873c0a35": "T3 Code start",
   "2fbd421139ce3c29": "Gå tillbaka",
   "c4828c33d09ed09c": "Gå framåt",
+  "209dd53b38baaaf9": "Discovery",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

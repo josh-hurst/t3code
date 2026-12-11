@@ -1,6 +1,7 @@
 import {
   ArrowLeftIcon,
   ChartNoAxesColumnIcon,
+  TelescopeIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   SettingsIcon,
@@ -46,6 +47,7 @@ import { IssueGlyph } from "../issue/issuePresentation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarChangesButton, type SidebarChangedProject } from "./SidebarChangesButton";
 import { resolveSidebarFooterVisibility } from "./sidebarFooterItems";
+import { useDiscoveryInUse } from "../../state/discovery";
 import { SidebarFooterItemsMenuItems } from "./SidebarFooterItemsMenu";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
@@ -236,6 +238,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const visible = useClientSettings(resolveSidebarFooterVisibility);
+  const discoveryInUse = useDiscoveryInUse();
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [hiddenEntries] = useHiddenNavigationEntries();
   const closeMobileSidebar = () => {
@@ -264,6 +267,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
       setOpenMobile(false);
     }
     void navigate({ to: "/usage" });
+  };
+
+  const handleDiscoveryClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/discovery" });
   };
 
   const handleBackClick = () => {
@@ -324,6 +332,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
                 icon={<ChartNoAxesColumnIcon />}
                 label={gt`Usage`}
                 onClick={handleUsageClick}
+              />
+            ) : null}
+            {discoveryInUse ? (
+              <SidebarUtilityItem
+                icon={<TelescopeIcon />}
+                label={gt({ context: "sidebar link to the research board" })`Discovery`}
+                onClick={handleDiscoveryClick}
               />
             ) : null}
           </>

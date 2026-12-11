@@ -6787,6 +6787,30 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Użyto tablicy Discovery ", ["count"], " razy"],
+        "many": ["Użyto tablicy Discovery ", ["count"], " razy"],
+        "one": ["Użyto tablicy Discovery ", ["count"], " raz"],
+        "other": ["Użyto tablicy Discovery ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano użyć tablicy Discovery ", ["count"], " razy"],
+        "many": ["Próbowano użyć tablicy Discovery ", ["count"], " razy"],
+        "one": ["Próbowano użyć tablicy Discovery ", ["count"], " raz"],
+        "other": ["Próbowano użyć tablicy Discovery ", ["count"], " razy"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",

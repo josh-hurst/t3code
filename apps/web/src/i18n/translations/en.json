@@ -1678,6 +1678,26 @@
       }
     ]
   ],
+  "82a9377a23227e6e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Used the Discovery board ", ["count"], " time"],
+        "other": ["Used the Discovery board ", ["count"], " times"]
+      }
+    ]
+  ],
+  "51a3997966def92a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to use the Discovery board ", ["count"], " time"],
+        "other": ["Tried to use the Discovery board ", ["count"], " times"]
+      }
+    ]
+  ],
   "aef5df95b3f3c660": [
     [
       "count",
@@ -6613,6 +6633,7 @@
   "6e63446be265174c": "Open issues",
   "c239ef746faef305": "Use T3 Code in another app (MCP)",
   "c4a57796810f295b": "Open workflows",
+  "0e32c98124b7a08f": "Open Discovery",
   "cb786d50180baabf": "Open usage",
   "43bf8f748f083289": "Focus Next Workspace Area",
   "b67bb846c01caafa": "Focus Previous Workspace Area",
@@ -12231,6 +12252,255 @@
   "da8a86d407f89058": "Expand all folders",
   "7e23a7462deca63c": "Removed",
   "9aea542ec6a53fc9": "Added",
+  "f273b206d76b596b": "The note could not be sent.",
+  "069591a3f584f03a": "Drop a thought, a rule or a push-back. It goes to the lead thread.",
+  "8010001421cffc49": "A note to the lead thread",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " needs you"],
+        "other": [["count"], " need you"]
+      }
+    ]
+  ],
+  "e9f814b0797c9267": [["count"], " for you to do"],
+  "0f8bf9c96f5dc5c4": [["count"], " active"],
+  "624c296f9160470e": [["count"], " on the shelf"],
+  "fc7cfd4a59a5dda7": "Shelf · nothing has ended yet",
+  "ee5dfad18db48045": [
+    "Shelf · ",
+    ["ended"],
+    " ended · ",
+    ["won"],
+    " won · ",
+    ["untested"],
+    " never tested · ",
+    ["shelved"],
+    " shelved · ",
+    ["closed"],
+    " closed by a test or a source"
+  ],
+  "677f3fd2dd419965": "No lead thread yet. The first agent that writes this board's goal becomes the lead, and notes you write here go to it.",
+  "06d93bbde52f13aa": "Send to the lead",
+  "b42f39ab09980df6": "Open the lead thread",
+  "2d3764b0e4f9ad1b": "Sent to the lead thread.",
+  "d90882c09bfa30cb": "No goal yet. The lead agent writes it the first time it reads this board.",
+  "af0e4d5c6756695a": [
+    "Goal: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "04230660b85972b4": [
+    "Goal: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "2e2cba12228f0195": "Needs you · agents are waiting",
+  "39557efe2335b559": "For you to do",
+  "c68f19185b88e4e9": "Active",
+  "3106ced25c4984e3": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " · the ones that most need attention come first"
+  ],
+  "ac37cc4f251ab746": "Nothing is being worked on yet. Start a thread in this project and give the agent a problem. It opens the idea here and keeps it up to date.",
+  "40e84f02d138fa17": "Show",
+  "96ed83edaa5b2875": ["Nothing running. ", ["account"], " lists no machines."],
+  "58ac59c6b35816a5": "No cloud machines recorded as running.",
+  "eca8d225720e5829": ["Running ", ["time"]],
+  "0a2ea343ce8c2263": ["Running ", ["time"], " · ", ["spend"], " so far"],
+  "7d07e1b608c1f1e3": ["Was due to shut itself down ", ["time"], " ago."],
+  "5bb7518d868610af": ["Shuts itself down in ", ["time"], "."],
+  "5d9ebbd7297f5a14": ["Not checked against ", ["account"], ": no machine ids recorded."],
+  "2f3fcdb8b43bc8df": [["account"], " does not list it as running."],
+  "e43ea2f2a7c53626": [["account"], " lists ", ["listed"], " of ", ["total"], " as running."],
+  "4c68dd0651528e22": ["Running on ", ["account"], ", not recorded on this board"],
+  "e5651654b9d23480": [["type"], " · Spot · up ", ["time"]],
+  "4daece95636575f0": [["type"], " · up ", ["time"]],
+  "ad06e79046081fbb": ["Ran ", ["time"]],
+  "2a16587cdfd39cde": ["Ran ", ["time"], " · ", ["spend"]],
+  "6f56cf5a9762e9b6": [["account"], " still lists it as running."],
+  "8037bb8cfbf5163a": ["Checked against ", ["account"], ". Machines elsewhere are not seen."],
+  "0b816ec1f65be314": "Cloud",
+  "6300b7d545587bd9": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " an hour"
+  ],
+  "8f2fc358fb647611": "Mark stopped",
+  "cfef98c47eec9cd1": "No shutdown timer recorded.",
+  "49ae501f4aba89f3": "Not checked against AWS: its command line is missing or signed out on this computer.",
+  "3e44d0451506a28e": "Stopped in the last day",
+  "ba588fd7465678a5": "Still running",
+  "7be97e025e2b94d7": [
+    "If you do nothing: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d92f27e62281be64": "Open",
+  "50cf7f7cd7ec4782": "How the ideas ended",
+  "b5f41737aad9d802": ["Everything ", ["total"]],
+  "107f59b4237ab667": "Loading the shelf…",
+  "966a37a10315a633": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " attempt"],
+        "other": [["count"], " attempts"]
+      }
+    ]
+  ],
+  "ed67f2ba96d646a6": "checked by another model",
+  "49516dedcbc03b78": ["pick up again when: ", ["when"]],
+  "5d9597d239718d33": ["left behind: ", ["what"]],
+  "bc94a85fe3299769": ["Showing the newest ", ["shown"], " of ", ["total"], "."],
+  "21ad2ccc83693c25": "Everything that is not being worked on now. Filter by how it ended.",
+  "fa368774e5b05482": "Nothing ended this way.",
+  "9954067c8a06c2ae": "your hunch · never run",
+  "381eb74b1e48599b": "found by a rescue round · never run",
+  "a728185fad9c6cb9": "never run",
+  "09d9d36bb59915cb": ["started ", ["when"], " · last written ", ["updated"]],
+  "6a7b73ecb0612434": "ways tried",
+  "64420705b9ec4b8a": "attempts recorded",
+  "d6a69c640377c4ec": "threads / models that worked on it",
+  "b84258902521793d": "Yes",
+  "b3c242011ba0c279": "No",
+  "f12fc2ad2dd5cb19": "checked by another model",
+  "f3d263c3132b464d": "T3 Code counts these from the threads that wrote to the idea. An agent cannot set them.",
+  "d32be9f5f3ec2a1f": "How it ended",
+  "f78eee14cd42609c": [
+    "Pick it up again when: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "753e23d626f95ad4": [
+    "Left behind: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "69e5a623739176d5": "What was tried",
+  "4c6722487f79552d": "A way counts as run dry after three attempts. Only a test or a source closes one.",
+  "f6078173fbfc7b59": "No way has been named for this idea yet.",
+  "5fa06d11e7bb61f2": "Filled: closed by a test or a source. Outlined: tried and still open. Dashed: named and never tried.",
+  "0c5c0c645f3c4b8b": "Steps",
+  "805719dc22e1325b": "Shelve",
+  "171a4a1d8cf4365a": "Reopen",
+  "e2c4122d8e36fbb6": "Open the thread that last worked on it",
+  "659fed0e1186e275": "Computer and cloud machines",
+  "b2d3c6454bbbf52a": "Discovery breadcrumb",
+  "e9dfc47f734d5b4c": "Loading the idea…",
+  "86aacbe92dad3b6d": "This idea is not on the board.",
+  "15fb4484d85d3a74": "Loading the board…",
+  "b642f8baf30f93fe": "Discovery",
+  "0ecce3863e84a0c2": [
+    "A board for research in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Agents in this project's threads keep it up to date: what each idea is waiting on, what was tried and how hard, and what was shelved and why. Other projects stay as they are."
+  ],
+  "47e16f2251b44138": "Turn on Discovery for this project",
+  "16af033f28ff9283": "Computer",
+  "5a3959226541b356": "Shelved and closed",
+  "555be1399e28dc56": "Rules",
+  "8b7f06a226bbe045": "Idea",
+  "0854c46d8bc6f4e2": "Add a project to use Discovery.",
+  "9a24f290f2de7a73": "Given to every agent that reads the board",
+  "b1afc71542a10588": "written by the lead thread from what you tell it",
+  "41c54897cfacc4aa": "No goal yet. Tell an agent in this project what you are after and what counts as worth the effort. It writes them here.",
+  "a9e3180a0084ad82": "Goal",
+  "61bbfd32f772e900": "Bar",
+  "b961b0762e1851d2": "Edge",
+  "d64383213158e37e": "Standing rules",
+  "e75d58400f5eb101": "Decided for you",
+  "7171da20a8a229cc": "small choices agents made without asking, in the last day",
+  "4414fc0f51e6bf06": "Nothing was decided for you in the last day.",
+  "16fb3be87d0f45a6": "Discovery is on for this project. Agents in its threads get the board tools. Turning it off hides them and keeps everything on the board.",
+  "2ed1fbd5e7012da1": "Turn off Discovery",
+  "2e950da1837aac63": "Payoff not graded yet",
+  "1a8772aaa7ab9173": [
+    "Payoff",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": "grade disputed"
+    }
+  ],
+  "46de9271b700b8d4": [
+    "Payoff",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "0a5328182bed1607": [
+    "Payoff",
+    " ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "· graded by ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "26ea1bc60a71e117": "Waiting on you",
+  "7a80c0ce516e2dd9": "Verified win",
+  "e2409a74e480d0c1": "Blocked",
+  "ab725ebd49952e11": "Waiting on someone else",
+  "47f89d978a4bd4de": "Slow",
+  "0147433cf705b30d": "Getting closer",
+  "2259839dca7fd5d5": "Won",
+  "03827aeb881021c4": "Killed by a test",
+  "c6dab80796d8a22b": "Ruled out by a source",
+  "51fd3a9fbab74445": "Shelved",
+  "46e18a2c18bebc31": "Never tested",
   "3f2254956e8df58c": "Show Mermaid source",
   "c7734d64c9da374f": "Show rendered diagram",
   "2677b2dcc81ecb76": "Show source",
@@ -21489,6 +21759,7 @@
   "18600b36873c0a35": "T3 Code home",
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
+  "209dd53b38baaaf9": "Discovery",
   "aba2fe3ecdb4e1ed": [
     [
       "count",

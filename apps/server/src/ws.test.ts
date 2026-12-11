@@ -128,6 +128,8 @@ import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as BuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as CodexInstallation from "./provider/CodexInstallation.ts";
 import * as DeviceService from "./device/DeviceService.ts";
+import * as DiscoveryBoard from "./discovery/DiscoveryBoard.ts";
+import * as DiscoveryCloud from "./discovery/DiscoveryCloud.ts";
 import * as StudioPlay from "./studioPlay/StudioPlay.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import {
@@ -1638,6 +1640,8 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   ThreadViewers.layer,
   Layer.mock(CodexInstallation.CodexInstallation)({ managedDirectory: "/unused" }),
   Layer.mock(DeviceService.DeviceService)({}),
+  Layer.mock(DiscoveryBoard.DiscoveryBoard)({}),
+  Layer.mock(DiscoveryCloud.DiscoveryCloud)({}),
   Layer.mock(StudioPlay.StudioPlay)({}),
   Layer.mock(EnvironmentTheme.EnvironmentThemeService)({}),
   Layer.mock(GitWorkflowService.GitWorkflowService)({}),
