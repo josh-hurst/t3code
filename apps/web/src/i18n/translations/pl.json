@@ -13503,7 +13503,12 @@
   "8010001421cffc49": "Notatka do wątku głównego",
   "73951fbbb7dedf72": "Nie udało się wysłać.",
   "4624aac2c57dcad2": "Twoja odpowiedź dotycząca tego pomysłu",
+  "1ba11c8425f71e31": ["Odpowiedź: „Działaj” · ", ["when"]],
+  "f7f4043c739904dd": ["Odpowiedź: „Nie teraz” · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Twoja odpowiedź dotycząca tego kroku",
   "243f6189837a7fd5": ["Plan napisany ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -13567,11 +13572,17 @@
   "d92f27e62281be64": "Otwórz",
   "feafda6832413226": "Wyślij",
   "2a33c2fcdded6f15": "Wysłano.",
+  "9a34e253c7b51fd7": "Zmień",
+  "6adc2e64a56a9c10": "Nie teraz",
   "cd41d155b1b1f39e": "Bez celu",
   "2d2a7c41e95ea7a1": "Pomysły, którymi nie zajął się żaden wątek celu.",
   "7463c82562b8e2ee": "Nie ma jeszcze planu. Poproś wątek główny o aktualizację, a opisze, na jakim etapie jest praca i czym zająć się dalej.",
   "405bb3f1fbbfbed6": "Następnie",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Poproś wątek główny o aktualizację",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Poproszono. Tablica zmienia się, gdy wątek główny pisze.",
   "caa46683aabb6112": "Nic nie jest teraz realizowane w ramach tego celu.",
   "c43e6ba87114e495": "Ukryj",
@@ -13726,6 +13737,8 @@
   "555be1399e28dc56": "Reguły",
   "8b7f06a226bbe045": "Pomysł",
   "0854c46d8bc6f4e2": "Dodaj projekt, aby korzystać z Discovery.",
+  "621d9d04a7e9852c": "Sprawdzone przez inny model",
+  "6a2f8f8ad6615591": "Cel osiągnięty",
   "9a24f290f2de7a73": "Przekazywane każdemu agentowi, który czyta tablicę",
   "41c54897cfacc4aa": "Nie ma jeszcze celu. Powiedz agentowi w tym projekcie, do czego dążysz i co jest warte wysiłku. Agent zapisze to tutaj.",
   "0df2b1734cefa14b": "spisany przez jego wątek główny na podstawie tego, co mu przekażesz",
@@ -13742,19 +13755,6 @@
   "4414fc0f51e6bf06": "W ciągu ostatniego dnia nic nie zdecydowano za Ciebie.",
   "16fb3be87d0f45a6": "Discovery jest włączone dla tego projektu. Agenci w jego wątkach dostają narzędzia tablicy. Wyłączenie ukrywa je i zachowuje wszystko na tablicy.",
   "2ed1fbd5e7012da1": "Wyłącz Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " krok ukończony"],
-        "few": [["count"], " kroki ukończone"],
-        "many": [["count"], " kroków ukończonych"],
-        "other": [["count"], " kroki ukończone"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["i jeszcze ", ["count"]],
   "2e950da1837aac63": "Zysk jeszcze nieoceniony",
   "1a8772aaa7ab9173": [
     "Zysk",
@@ -13806,6 +13806,8 @@
     }
   ],
   "0bdc6f923e241466": "Dalsze kroki nie są wymienione",
+  "a491614ff533e166": "Sprawdzone przez inny model",
+  "3eb2bfa6d769de5e": "Cel osiągnięty",
   "26ea1bc60a71e117": "Czeka na Ciebie",
   "7a80c0ce516e2dd9": "Potwierdzony sukces",
   "e2409a74e480d0c1": "Zablokowane",

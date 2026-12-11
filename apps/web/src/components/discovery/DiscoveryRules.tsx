@@ -1,6 +1,6 @@
-import type { DiscoveryBoard, EnvironmentId } from "@t3tools/contracts";
+import { discoveryPathStages, type DiscoveryBoard, type EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { Fragment } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -20,6 +20,7 @@ export function DiscoveryRules({
   readonly canOperate: boolean;
   readonly onTurnOff: () => void;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}:00Z`);
   return (
@@ -94,7 +95,13 @@ export function DiscoveryRules({
                     {(goal.paths ?? []).map((path) => (
                       <Fragment key={path.name}>
                         <dt className="text-xs text-muted-foreground">{path.name}</dt>
-                        <dd className="m-0">{path.steps.join(" → ")}</dd>
+                        <dd className="m-0">
+                          {[
+                            ...discoveryPathStages(path),
+                            gt`Checked by another model`,
+                            goal.finish ?? gt`Goal reached`,
+                          ].join(" → ")}
+                        </dd>
                       </Fragment>
                     ))}
                   </dl>

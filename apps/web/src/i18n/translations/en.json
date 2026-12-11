@@ -12257,7 +12257,12 @@
   "8010001421cffc49": "A note to the lead thread",
   "73951fbbb7dedf72": "It could not be sent.",
   "4624aac2c57dcad2": "Your answer about this idea",
+  "1ba11c8425f71e31": ["You said go ahead · ", ["when"]],
+  "f7f4043c739904dd": ["You said not now · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Your answer about this move",
   "243f6189837a7fd5": ["Plan written ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -12316,11 +12321,17 @@
   "d92f27e62281be64": "Open",
   "feafda6832413226": "Send",
   "2a33c2fcdded6f15": "Sent.",
+  "9a34e253c7b51fd7": "Change",
+  "6adc2e64a56a9c10": "Not now",
   "cd41d155b1b1f39e": "No goal",
   "2d2a7c41e95ea7a1": "Ideas that no goal's threads have taken up.",
   "7463c82562b8e2ee": "No plan yet. Ask the lead for an update and it writes where this stands and what to pursue next.",
   "405bb3f1fbbfbed6": "Next",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Ask the lead for an update",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Asked. The board changes as the lead writes.",
   "caa46683aabb6112": "Nothing is being worked on toward this goal.",
   "c43e6ba87114e495": "Hide",
@@ -12460,6 +12471,8 @@
   "555be1399e28dc56": "Rules",
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Add a project to use Discovery.",
+  "621d9d04a7e9852c": "Checked by another model",
+  "6a2f8f8ad6615591": "Goal reached",
   "9a24f290f2de7a73": "Given to every agent that reads the board",
   "41c54897cfacc4aa": "No goal yet. Tell an agent in this project what you are after and what counts as worth the effort. It writes them here.",
   "0df2b1734cefa14b": "written by its lead thread from what you tell it",
@@ -12476,17 +12489,6 @@
   "4414fc0f51e6bf06": "Nothing was decided for you in the last day.",
   "16fb3be87d0f45a6": "Discovery is on for this project. Agents in its threads get the board tools. Turning it off hides them and keeps everything on the board.",
   "2ed1fbd5e7012da1": "Turn off Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " step done"],
-        "other": [["count"], " steps done"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["and ", ["count"], " more"],
   "2e950da1837aac63": "Payoff not graded yet",
   "1a8772aaa7ab9173": [
     "Payoff",
@@ -12538,6 +12540,8 @@
     }
   ],
   "0bdc6f923e241466": "Later steps not listed",
+  "a491614ff533e166": "Checked by another model",
+  "3eb2bfa6d769de5e": "Goal reached",
   "26ea1bc60a71e117": "Waiting on you",
   "7a80c0ce516e2dd9": "Verified win",
   "e2409a74e480d0c1": "Blocked",

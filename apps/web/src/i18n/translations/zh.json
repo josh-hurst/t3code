@@ -11497,7 +11497,12 @@
   "8010001421cffc49": "给主会话的备注",
   "73951fbbb7dedf72": "无法发送。",
   "4624aac2c57dcad2": "你对这个想法的回答",
+  "1ba11c8425f71e31": ["你选择了“继续” · ", ["when"]],
+  "f7f4043c739904dd": ["你选择了“暂不” · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "你对这一步的回答",
   "243f6189837a7fd5": ["计划写于 ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -11554,11 +11559,17 @@
   "d92f27e62281be64": "打开",
   "feafda6832413226": "发送",
   "2a33c2fcdded6f15": "已发送。",
+  "9a34e253c7b51fd7": "更改",
+  "6adc2e64a56a9c10": "暂不",
   "cd41d155b1b1f39e": "无目标",
   "2d2a7c41e95ea7a1": "尚无任何目标的会话接手的想法。",
   "7463c82562b8e2ee": "还没有计划。请主会话更新进展，它会写下当前情况以及接下来要推进什么。",
   "405bb3f1fbbfbed6": "接下来",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "请主会话更新进展",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "已请求。看板会随主会话的书写而更新。",
   "caa46683aabb6112": "目前没有针对此目标的工作在进行。",
   "c43e6ba87114e495": "隐藏",
@@ -11696,6 +11707,8 @@
   "555be1399e28dc56": "规则",
   "8b7f06a226bbe045": "想法",
   "0854c46d8bc6f4e2": "添加一个项目以使用 Discovery。",
+  "621d9d04a7e9852c": "已由另一个模型检查",
+  "6a2f8f8ad6615591": "目标达成",
   "9a24f290f2de7a73": "提供给每个读取看板的智能体",
   "41c54897cfacc4aa": "还没有目标。告诉此项目中的智能体你想要什么，以及什么样的结果值得投入。它会写在这里。",
   "0df2b1734cefa14b": "由其主会话根据你提供的信息撰写",
@@ -11712,17 +11725,6 @@
   "4414fc0f51e6bf06": "过去一天没有替你做任何决定。",
   "16fb3be87d0f45a6": "此项目已开启 Discovery。其会话中的智能体可使用看板工具。关闭后会隐藏这些工具，看板上的内容全部保留。",
   "2ed1fbd5e7012da1": "关闭 Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["已完成 ", ["count"], " 步"],
-        "other": ["已完成 ", ["count"], " 步"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["还有 ", ["count"], " 步"],
   "2e950da1837aac63": "回报尚未评级",
   "1a8772aaa7ab9173": [
     "回报",
@@ -11774,6 +11776,8 @@
     }
   ],
   "0bdc6f923e241466": "未列出后续步骤",
+  "a491614ff533e166": "已由另一个模型检查",
+  "3eb2bfa6d769de5e": "目标达成",
   "26ea1bc60a71e117": "等你处理",
   "7a80c0ce516e2dd9": "已验证的成果",
   "e2409a74e480d0c1": "受阻",

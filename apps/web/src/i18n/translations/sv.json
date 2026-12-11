@@ -12395,7 +12395,12 @@
   "8010001421cffc49": "En anteckning till huvudtråden",
   "73951fbbb7dedf72": "Det gick inte att skicka.",
   "4624aac2c57dcad2": "Ditt svar om den här idén",
+  "1ba11c8425f71e31": ["Du sa ”Kör” · ", ["when"]],
+  "f7f4043c739904dd": ["Du sa ”Inte nu” · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Ditt svar om det här steget",
   "243f6189837a7fd5": ["Plan skriven ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -12454,11 +12459,17 @@
   "d92f27e62281be64": "Öppna",
   "feafda6832413226": "Skicka",
   "2a33c2fcdded6f15": "Skickat.",
+  "9a34e253c7b51fd7": "Ändra",
+  "6adc2e64a56a9c10": "Inte nu",
   "cd41d155b1b1f39e": "Inget mål",
   "2d2a7c41e95ea7a1": "Idéer som ingen av målens trådar har tagit sig an.",
   "7463c82562b8e2ee": "Ingen plan än. Be huvudtråden om en uppdatering så skriver den var det här står och vad som bör drivas härnäst.",
   "405bb3f1fbbfbed6": "Härnäst",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Be huvudtråden om en uppdatering",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Begärt. Tavlan ändras medan huvudtråden skriver.",
   "caa46683aabb6112": "Inget arbete pågår mot det här målet.",
   "c43e6ba87114e495": "Dölj",
@@ -12598,6 +12609,8 @@
   "555be1399e28dc56": "Regler",
   "8b7f06a226bbe045": "Idé",
   "0854c46d8bc6f4e2": "Lägg till ett projekt för att använda Discovery.",
+  "621d9d04a7e9852c": "Kontrollerat av en annan modell",
+  "6a2f8f8ad6615591": "Målet nått",
   "9a24f290f2de7a73": "Ges till varje agent som läser tavlan",
   "41c54897cfacc4aa": "Inget mål än. Berätta för en agent i projektet vad du är ute efter och vad som är värt mödan. Den skriver det här.",
   "0df2b1734cefa14b": "skrivet av dess huvudtråd utifrån det du berättar",
@@ -12614,17 +12627,6 @@
   "4414fc0f51e6bf06": "Inget har beslutats åt dig det senaste dygnet.",
   "16fb3be87d0f45a6": "Discovery är på för det här projektet. Agenter i dess trådar får tavlans verktyg. Om du stänger av det döljs de och allt på tavlan behålls.",
   "2ed1fbd5e7012da1": "Stäng av Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " steg klart"],
-        "other": [["count"], " steg klara"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["och ", ["count"], " till"],
   "2e950da1837aac63": "Utdelningen är inte bedömd än",
   "1a8772aaa7ab9173": [
     "Utdelning",
@@ -12676,6 +12678,8 @@
     }
   ],
   "0bdc6f923e241466": "Senare steg inte angivna",
+  "a491614ff533e166": "Kontrollerat av en annan modell",
+  "3eb2bfa6d769de5e": "Målet nått",
   "26ea1bc60a71e117": "Väntar på dig",
   "7a80c0ce516e2dd9": "Verifierad vinst",
   "e2409a74e480d0c1": "Blockerad",

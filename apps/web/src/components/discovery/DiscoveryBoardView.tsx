@@ -18,6 +18,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import {
   discoveryIdeasByGoal,
   discoveryIdeasInPlay,
+  discoveryPlannedIdeaIds,
   discoveryWaitingIdeas,
 } from "./discoveryBoard.logic";
 import { DiscoveryDecisionRow, DiscoveryErrandRow } from "./DiscoveryDecisions";
@@ -232,6 +233,159 @@ function WaitingIdeaRow({
 }
 
 /**
+ * One move of a goal's plan, answered where it is read. A question an agent asked about the
+ * move's idea is answered here with its own choices; a move nobody asked about takes a yes, a not
+ * now, or the owner's words, which go to the lead that wrote the plan.
+ */
+function PlanMove({
+  environmentId,
+  board,
+  goalId,
+  index,
+  move,
+  idea,
+  said,
+  canOperate,
+  onOpenIdea,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly board: DiscoveryBoard;
+  readonly goalId: string;
+  readonly index: number;
+  readonly move: NonNullable<DiscoveryGoal["plan"]>["next"][number];
+  /** The idea the move is about, while it is still on the board. */
+  readonly idea: DiscoveryIdea | undefined;
+  /** When the owner last answered this move, as shown. */
+  readonly said: string | undefined;
+  readonly canOperate: boolean;
+  readonly onOpenIdea: (ideaId: string) => void;
+}) {
+  const gt = useGT();
+  const tell = useDiscoveryTell(environmentId, board.projectId);
+  const [typing, setTyping] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [state, setState] = useState<
+    { kind: "idle" } | { kind: "sending" } | { kind: "failed"; message: string }
+  >({ kind: "idle" });
+  const questions =
+    idea === undefined ? [] : board.decisions.filter((decision) => decision.ideaId === idea.id);
+  const blocked = !canOperate || state.kind === "sending";
+  const answer = async (choice: "go" | "not_now") => {
+    setState({ kind: "sending" });
+    const failure = await tell({ goalId, move: { index, answer: choice } });
+    if (failure === null) {
+      setChanging(false);
+      setTyping(false);
+    }
+    setState(
+      failure === null
+        ? { kind: "idle" }
+        : { kind: "failed", message: failure === "" ? gt`It could not be sent.` : failure },
+    );
+  };
+  const answered = move.said !== undefined && !changing;
+  return (
+    <li className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-1.5">
+      <span className="text-muted-foreground tabular-nums">{index + 1}.</span>
+      <div className="min-w-0">
+        {idea === undefined ? (
+          <span>{move.text}</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenIdea(idea.id)}
+            className="cursor-pointer rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {move.text}
+          </button>
+        )}
+        {questions.map((decision) => (
+          <DiscoveryDecisionRow
+            key={decision.id}
+            environmentId={environmentId}
+            board={board}
+            decision={decision}
+            canOperate={canOperate}
+            inset
+          />
+        ))}
+        {questions.length > 0 ? null : answered ? (
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              {move.said?.answer === "go"
+                ? gt`You said go ahead · ${{ when: said ?? "" }}`
+                : move.said?.answer === "not_now"
+                  ? gt`You said not now · ${{ when: said ?? "" }}`
+                  : gt`You answered “${{ answer: move.said?.text ?? "" }}” · ${{ when: said ?? "" }}`}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={!canOperate}
+              onClick={() => setChanging(true)}
+            >
+              <T context="button: lets the owner give a different answer">Change</T>
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <Button size="xs" disabled={blocked} onClick={() => void answer("go")}>
+              <T context="button: tells the agent to proceed with what it recommended">Go ahead</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={blocked}
+              onClick={() => void answer("not_now")}
+            >
+              <T context="button: tells the agent to leave this for now">Not now</T>
+            </Button>
+            {typing ? null : (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={blocked}
+                onClick={() => setTyping(true)}
+              >
+                <T context="button that opens a box to type an answer none of the choices cover">
+                  Something else
+                </T>
+              </Button>
+            )}
+          </div>
+        )}
+        {state.kind !== "failed" ? null : (
+          <p className="m-0 mt-1 text-xs text-destructive-foreground" role="status">
+            {state.message}
+          </p>
+        )}
+        {typing && questions.length === 0 && !answered ? (
+          <div className="mt-2">
+            <DiscoveryReplyBox
+              autoFocus
+              send={async (text) => {
+                const failure = await tell({ goalId, move: { index } }, text);
+                if (failure === null) {
+                  setTyping(false);
+                  setChanging(false);
+                }
+                return failure;
+              }}
+              canOperate={canOperate}
+              inline
+              placeholder={gt`Type your answer`}
+              label={gt`Your answer about this move`}
+              sendLabel={<T context="verb, sends a typed reply">Send</T>}
+              sentLabel={<T context="a typed reply was sent">Sent.</T>}
+            />
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/**
  * One goal: where it stands and what comes next, in its lead's words, then the ideas that plan
  * names. The rest stay a click away, so the page shows what is being pursued and not everything
  * that ever was.
@@ -259,6 +413,7 @@ function GoalSection({
     { kind: "idle" } | { kind: "asking" } | { kind: "asked" } | { kind: "failed"; message: string }
   >({ kind: "idle" });
   const [showingSetAside, setShowingSetAside] = useState(false);
+  const [holding, setHolding] = useState(false);
   const { pursued, setAside } = discoveryIdeasInPlay(goal, ideas);
   const unclear = ideas.filter((idea) => idea.rewrite !== undefined).length;
   const plan = goal?.plan;
@@ -268,6 +423,16 @@ function GoalSection({
     setUpdate(
       failure === null
         ? { kind: "asked" }
+        : { kind: "failed", message: failure === "" ? gt`It could not be sent.` : failure },
+    );
+  };
+  const hold = async (goalId: string, paused: boolean) => {
+    setHolding(true);
+    const failure = await tell({ goalId, hold: paused });
+    setHolding(false);
+    setUpdate(
+      failure === null
+        ? { kind: "idle" }
         : { kind: "failed", message: failure === "" ? gt`It could not be sent.` : failure },
     );
   };
@@ -298,35 +463,43 @@ function GoalSection({
                   <h3 className="m-0 mt-2.5 text-xs font-normal text-muted-foreground">
                     <T context="heading over the ordered list of what to do next">Next</T>
                   </h3>
-                  <ol className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
-                    {plan.next.map((move, index) => {
-                      const about = ideas.find((idea) => idea.id === move.ideaId);
-                      return (
-                        <li
-                          // oxlint-disable-next-line react/no-array-index-key -- moves have no id and never reorder
-                          key={index}
-                          className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-1.5"
-                        >
-                          <span className="text-muted-foreground tabular-nums">{index + 1}.</span>
-                          {about === undefined ? (
-                            <span className="min-w-0">{move.text}</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpenIdea(about.id)}
-                              className="min-w-0 cursor-pointer rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                            >
-                              {move.text}
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
+                  <ol className="m-0 mt-1 flex list-none flex-col gap-2 p-0">
+                    {plan.next.map((move, index) => (
+                      <PlanMove
+                        // oxlint-disable-next-line react/no-array-index-key -- moves have no id and never reorder
+                        key={index}
+                        environmentId={environmentId}
+                        board={board}
+                        goalId={goal.id}
+                        index={index}
+                        move={move}
+                        idea={ideas.find((idea) => idea.id === move.ideaId)}
+                        said={
+                          move.said === undefined
+                            ? undefined
+                            : formatRelativeTimeLabel(move.said.at, now, m)
+                        }
+                        canOperate={canOperate}
+                        onOpenIdea={onOpenIdea}
+                      />
+                    ))}
                   </ol>
                 </>
               )}
             </>
           )}
+          {goal.paused === true ? (
+            <p className="m-0 mt-2.5 text-xs text-warning-foreground">
+              <T>Paused. No agent on this goal is woken until you resume it.</T>
+            </p>
+          ) : goal.drive?.state === "stalled" ? (
+            <p className="m-0 mt-2.5 text-xs text-warning-foreground">
+              <T>
+                The lead stopped with moves left and recorded nothing new after being sent back
+                twice, so it is being left alone. It is sent back again once work is recorded.
+              </T>
+            </p>
+          ) : null}
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
             <Button
               size="xs"
@@ -335,6 +508,18 @@ function GoalSection({
               onClick={() => void askForUpdate(goal.id)}
             >
               <T>Ask the lead for an update</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={!canOperate || holding}
+              onClick={() => void hold(goal.id, goal.paused !== true)}
+            >
+              {goal.paused === true ? (
+                <T context="button: lets a paused goal's agents work again">Resume</T>
+              ) : (
+                <T context="button: stops the board from waking a goal's agents">Pause</T>
+              )}
             </Button>
             <span role="status" className="min-w-0">
               {update.kind === "asked" ? (
@@ -348,6 +533,9 @@ function GoalSection({
                   plan === undefined
                     ? null
                     : gt`Plan written ${{ when: formatRelativeTimeLabel(plan.at, now, m) }}`,
+                  goal.paused === true || goal.drive?.state !== "woke"
+                    ? null
+                    : gt`Lead sent back to work ${{ when: formatRelativeTimeLabel(goal.drive.at, now, m) }}`,
                   unclear === 0
                     ? null
                     : gt`${plural(
@@ -372,7 +560,12 @@ function GoalSection({
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] items-stretch gap-2.5">
           {pursued.map((idea) => (
-            <DiscoveryTile key={idea.id} idea={idea} onOpen={() => onOpenIdea(idea.id)} />
+            <DiscoveryTile
+              key={idea.id}
+              idea={idea}
+              finish={goal?.finish}
+              onOpen={() => onOpenIdea(idea.id)}
+            />
           ))}
         </div>
       )}
@@ -439,8 +632,15 @@ export function DiscoveryBoardView({
   const gt = useGT();
   const ended = discoveryEndedTotal(board.ended);
   const errandsLeft = board.errands.filter((errand) => !errand.done).length;
+  // What a plan's own ideas need is answered beside the move, so it is not listed twice.
+  const planned = discoveryPlannedIdeaIds(board);
   const waiting = discoveryWaitingIdeas(board);
   const decisions = board.decisions.length + waiting.length;
+  const openDecisions = board.decisions.filter(
+    (decision) => decision.ideaId === undefined || !planned.has(decision.ideaId),
+  );
+  const openWaiting = waiting.filter((idea) => !planned.has(idea.id));
+  const listed = openDecisions.length + openWaiting.length;
   const active = board.ideas.length;
   const groups = discoveryIdeasByGoal(board);
   return (
@@ -467,16 +667,16 @@ export function DiscoveryBoardView({
         </div>
       </div>
 
-      {decisions === 0 && board.errands.length === 0 ? null : (
+      {listed === 0 && board.errands.length === 0 ? null : (
         <div className="grid grid-cols-1 gap-2.5 @2xl/discovery:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-          {decisions === 0 ? null : (
+          {listed === 0 ? null : (
             <section className="rounded-xl border border-warning/50 bg-card pb-1 only:col-span-full">
               <h2 className="m-0 flex items-center gap-1.5 px-4 pt-2.5 text-xs font-semibold text-warning-foreground">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
                 <T>Needs you · agents are waiting</T>
               </h2>
               <div className="divide-y">
-                {board.decisions.map((decision) => (
+                {openDecisions.map((decision) => (
                   <DiscoveryDecisionRow
                     key={decision.id}
                     environmentId={environmentId}
@@ -486,7 +686,7 @@ export function DiscoveryBoardView({
                     onOpenIdea={onOpenIdea}
                   />
                 ))}
-                {waiting.map((idea) => (
+                {openWaiting.map((idea) => (
                   <WaitingIdeaRow
                     key={idea.id}
                     environmentId={environmentId}

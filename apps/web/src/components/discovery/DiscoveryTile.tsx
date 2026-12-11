@@ -1,14 +1,10 @@
 import { discoveryCurrentStep } from "@t3tools/client-runtime/state/discovery";
 import type { DiscoveryIdea, DiscoveryPayoff, DiscoveryStatus } from "@t3tools/contracts";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
-import { CheckIcon } from "lucide-react";
+import { T, useMessages, Var } from "gt-react";
+import { CheckIcon, FlagIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
-import {
-  DISCOVERY_STATUS_LABEL,
-  DISCOVERY_STATUS_STYLE,
-  discoveryTileSteps,
-} from "./discoveryBoard.logic";
+import { DISCOVERY_STATUS_LABEL, DISCOVERY_STATUS_STYLE } from "./discoveryBoard.logic";
 
 export function DiscoveryStatusPill({ status }: { readonly status: DiscoveryStatus }) {
   const m = useMessages();
@@ -88,52 +84,85 @@ function UnlistedSteps() {
   );
 }
 
-/** Every step of an idea top to bottom, with the one being worked on opened up. */
+/**
+ * The end of every idea's steps, which the board adds itself: a check by a different model, then
+ * the goal's finish. Both are ticked from what T3 Code counts, never from an agent's say-so, so
+ * the steps read as the whole way there and passing the listed ones is not mistaken for the end.
+ */
+function boardMarks(
+  idea: DiscoveryIdea,
+): ReadonlyArray<{ readonly kind: "check" | "finish"; readonly done: boolean }> {
+  if (idea.ending !== undefined && idea.ending.how !== "won") return [];
+  const won = idea.ending?.how === "won" || idea.status === "win";
+  return [
+    { kind: "check", done: won || idea.effort.checkedByOther },
+    { kind: "finish", done: won },
+  ];
+}
+
+/**
+ * Every step of an idea from the first to its goal's finish, with the one being worked on opened
+ * up. `glance` is the tile: one line a step, and results of finished steps left for the idea's
+ * own page.
+ */
 export function DiscoverySteps({
   idea,
   status,
+  finish,
+  glance = false,
 }: {
   readonly idea: DiscoveryIdea;
   readonly status: DiscoveryStatus;
+  /** What reaching the idea's goal is called. */
+  readonly finish: string | undefined;
+  readonly glance?: boolean;
 }) {
   const style = DISCOVERY_STATUS_STYLE[status];
   const current = idea.ending === undefined ? discoveryCurrentStep(idea) : null;
   const unlisted = idea.rewrite?.includes("no_steps_ahead") === true;
-  if (idea.steps.length === 0 && !unlisted) {
-    return idea.headline === undefined && idea.detail === undefined ? null : (
-      <div className={cn("-mx-2 rounded-md px-2 py-1.5 text-xs", style.tint)}>
-        {idea.headline === undefined ? null : <div>{idea.headline}</div>}
-        {idea.detail === undefined ? null : (
-          <div className="mt-0.5 text-muted-foreground">{idea.detail}</div>
-        )}
-      </div>
-    );
-  }
+  const marks = boardMarks(idea);
+  // With every listed step behind it, an active idea stands at the first mark it has not reached.
+  const openMark =
+    current === null && idea.ending === undefined ? marks.find((mark) => !mark.done) : undefined;
+  const standing = idea.headline ?? current?.note;
+  const where = (
+    <>
+      {standing === undefined ? null : (
+        <span className={cn("mt-px block", glance && "line-clamp-2")}>{standing}</span>
+      )}
+      {idea.detail === undefined ? null : (
+        <span className={cn("mt-0.5 block text-muted-foreground", glance && "line-clamp-2")}>
+          {idea.detail}
+        </span>
+      )}
+    </>
+  );
+  const open = cn(STEP_ROW, "-mx-2 my-1 rounded-md px-2 py-1.5 text-foreground", style.tint);
+  const dot = (
+    <span className="flex h-4.5 items-center justify-center">
+      <span aria-hidden="true" className={cn("size-2 rounded-full", style.mark)} />
+    </span>
+  );
   return (
     <ol className="m-0 flex list-none flex-col p-0 text-xs text-muted-foreground">
+      {/* An idea that ended has no step to open up; where it stood is still said. */}
+      {current !== null ||
+      openMark !== undefined ||
+      (standing === undefined && idea.detail === undefined) ? null : (
+        <li className={cn("-mx-2 mb-1 rounded-md px-2 py-1.5 text-foreground", style.tint)}>
+          {where}
+        </li>
+      )}
       {idea.steps.map((step, index) =>
         step === current ? (
-          <li
-            // oxlint-disable-next-line react/no-array-index-key -- steps have no id and never reorder
-            key={index}
-            aria-current="step"
-            className={cn(
-              STEP_ROW,
-              "-mx-2 my-1 rounded-md px-2 py-1.5 text-foreground",
-              style.tint,
-            )}
-          >
-            <span className="flex h-4.5 items-center justify-center">
-              <span aria-hidden="true" className={cn("size-2 rounded-full", style.mark)} />
-            </span>
+          // oxlint-disable-next-line react/no-array-index-key -- steps have no id and never reorder
+          <li key={index} aria-current="step" className={open}>
+            {dot}
             <span className="min-w-0">
-              <span className="block font-semibold">{step.name}</span>
-              {(idea.headline ?? step.note) === undefined ? null : (
-                <span className="mt-px block">{idea.headline ?? step.note}</span>
-              )}
-              {idea.detail === undefined ? null : (
-                <span className="mt-0.5 block text-muted-foreground">{idea.detail}</span>
-              )}
+              <span className={cn("block font-semibold", glance && "line-clamp-2")}>
+                {step.name}
+              </span>
+              {where}
             </span>
           </li>
         ) : (
@@ -143,8 +172,8 @@ export function DiscoverySteps({
             className={cn(STEP_ROW, "py-px", step.state !== "done" && "opacity-70")}
           >
             <StepMark state={step.state === "done" ? "done" : "ahead"} />
-            <span className="min-w-0">
-              {step.note === undefined || step.state !== "done"
+            <span className={cn("min-w-0", glance && "truncate")}>
+              {glance || step.note === undefined || step.state !== "done"
                 ? step.name
                 : `${step.name} · ${step.note}`}
             </span>
@@ -152,113 +181,57 @@ export function DiscoverySteps({
         ),
       )}
       {unlisted ? <UnlistedSteps /> : null}
-    </ol>
-  );
-}
-
-/**
- * An idea's steps as a tile shows them: how many are done, the one being worked on, and the next
- * few by name. Results of finished steps are read by opening the idea.
- */
-function TileSteps({ idea }: { readonly idea: DiscoveryIdea }) {
-  const gt = useGT();
-  const style = DISCOVERY_STATUS_STYLE[idea.status];
-  const current = discoveryCurrentStep(idea);
-  const steps = discoveryTileSteps(idea, current);
-  const standing = idea.headline ?? current?.note;
-  return (
-    <ol className="m-0 flex list-none flex-col p-0 text-xs text-muted-foreground">
-      {steps.done === 0 ? null : (
-        <li className={cn(STEP_ROW, "py-px")}>
-          <StepMark state="done" />
-          <span className="min-w-0">
-            {gt`${plural(
-              { count: steps.done },
-              {
-                one: part`${{ count: steps.done }} step done`,
-                other: part`${{ count: steps.done }} steps done`,
-              },
-            )}`}
-          </span>
-        </li>
-      )}
-      {current === null && standing === undefined && idea.detail === undefined ? null : (
-        <li
-          aria-current="step"
-          className={cn(STEP_ROW, "-mx-2 my-1 rounded-md px-2 py-1.5 text-foreground", style.tint)}
-        >
-          <span className="flex h-4.5 items-center justify-center">
-            <span aria-hidden="true" className={cn("size-2 rounded-full", style.mark)} />
-          </span>
-          <span className="min-w-0">
-            {current === null ? null : (
-              <span className="line-clamp-2 font-semibold">{current.name}</span>
+      {marks.map((mark) => {
+        const label =
+          mark.kind === "check" ? (
+            <T>Checked by another model</T>
+          ) : (
+            (finish ?? (
+              <T context="the last mark on a list of steps: the goal was met">Goal reached</T>
+            ))
+          );
+        return mark === openMark ? (
+          <li key={mark.kind} aria-current="step" className={open}>
+            {dot}
+            <span className="min-w-0">
+              <span className="block font-semibold">{label}</span>
+              {where}
+            </span>
+          </li>
+        ) : (
+          <li
+            key={mark.kind}
+            className={cn(
+              STEP_ROW,
+              "py-px",
+              !mark.done && "opacity-70",
+              mark.done && mark.kind === "finish" && "font-semibold text-success-foreground",
             )}
-            {standing === undefined ? null : <span className="mt-px line-clamp-2">{standing}</span>}
-            {idea.detail === undefined ? null : (
-              <span className="mt-0.5 line-clamp-2 text-muted-foreground">{idea.detail}</span>
+          >
+            {mark.kind === "finish" ? (
+              <span className="flex h-4.5 items-center justify-center">
+                <FlagIcon aria-hidden="true" className="size-3" />
+              </span>
+            ) : (
+              <StepMark state={mark.done ? "done" : "ahead"} />
             )}
-          </span>
-        </li>
-      )}
-      {steps.ahead.map((step, index) => (
-        // oxlint-disable-next-line react/no-array-index-key -- steps have no id and never reorder
-        <li key={index} className={cn(STEP_ROW, "py-px opacity-70")}>
-          <StepMark state="ahead" />
-          <span className="min-w-0 truncate">{step.name}</span>
-        </li>
-      ))}
-      {steps.more === 0 ? null : (
-        <li className={cn(STEP_ROW, "py-px opacity-70")}>
-          <span />
-          <span className="min-w-0">{gt`and ${{ count: steps.more }} more`}</span>
-        </li>
-      )}
-      {steps.unlisted ? <UnlistedSteps /> : null}
+            <span className="min-w-0 truncate">{label}</span>
+          </li>
+        );
+      })}
     </ol>
-  );
-}
-
-export function DiscoveryStepBar({
-  idea,
-  status,
-}: {
-  readonly idea: DiscoveryIdea;
-  readonly status: DiscoveryStatus;
-}) {
-  const current = idea.ending === undefined ? discoveryCurrentStep(idea) : null;
-  const unlisted = idea.rewrite?.includes("no_steps_ahead") === true;
-  if (idea.steps.length === 0) return null;
-  return (
-    <div aria-hidden="true" className="flex gap-0.75">
-      {idea.steps.map((step, index) => (
-        <span
-          // oxlint-disable-next-line react/no-array-index-key -- steps have no id and never reorder
-          key={index}
-          className={cn(
-            "h-1 flex-1 rounded-full",
-            step === current
-              ? DISCOVERY_STATUS_STYLE[status].mark
-              : step.state === "done"
-                ? "bg-foreground/50"
-                : "bg-muted-foreground/20",
-          )}
-        />
-      ))}
-      {/* The work the record leaves out: the bar must not look full when it is not. */}
-      {unlisted ? (
-        <span className="h-1 flex-[2] rounded-full bg-linear-to-r from-muted-foreground/25 to-transparent" />
-      ) : null}
-    </div>
   );
 }
 
 /** One idea on the board: its name first, then what it needs, then how far along it is. */
 export function DiscoveryTile({
   idea,
+  finish,
   onOpen,
 }: {
   readonly idea: DiscoveryIdea;
+  /** What reaching the idea's goal is called. */
+  readonly finish: string | undefined;
   readonly onOpen: () => void;
 }) {
   return (
@@ -281,10 +254,9 @@ export function DiscoveryTile({
       <div className="mt-1.5 flex">
         <DiscoveryStatusPill status={idea.status} />
       </div>
-      <div className="mt-2.5 mb-1.5 empty:hidden">
-        <DiscoveryStepBar idea={idea} status={idea.status} />
+      <div className="mt-2.5">
+        <DiscoverySteps idea={idea} status={idea.status} finish={finish} glance />
       </div>
-      <TileSteps idea={idea} />
       <div className="mt-auto pt-2.5 text-xs text-muted-foreground">
         <DiscoveryPayoffLine payoff={idea.payoff} />
       </div>

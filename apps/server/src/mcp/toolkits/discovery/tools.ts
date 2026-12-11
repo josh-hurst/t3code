@@ -56,14 +56,14 @@ const IdeaSteps = Schema.Array(
   }),
 ).annotate({
   description:
-    "Only for an idea that fits none of its goal's `paths`; otherwise send `path` and `stage`. The whole path from the first step to done, replacing the list: what is finished, one `current` step, and every step still ahead as `upcoming`, through the check by a different model and what is done with the result. The owner reads the upcoming steps as the work left.",
+    "Only for an idea that fits none of its goal's `paths`; otherwise send `path` and `stage`. The whole way, replacing the list: what is finished, one `current` step, and every step still ahead as `upcoming`, up to the result meeting the goal's bar. The board adds the check by a different model and the goal's finish after them. The owner reads the upcoming steps as the work left.",
 });
 const IdeaPath = Text.annotate({
   description: "The name of the path this idea follows, from its goal's `paths`.",
 });
 const IdeaStage = Text.annotate({
   description:
-    "The stage of that path the idea is at now, by name. The board marks the stages before it done and lists the ones after it as the work left.",
+    "The stage of that path the idea is at now, by name. The board marks the stages before it done and lists the ones after it as the work left. A result that passed its checks but is smaller than the goal's bar is at the path's `bar` stage.",
 });
 
 const shared = {
@@ -111,6 +111,11 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
         goal: Schema.optionalKey(Text),
         bar: Schema.optionalKey(Text),
         edge: Schema.optionalKey(Text),
+        finish: Schema.optionalKey(
+          Text.annotate({
+            description: `What reaching the end of this goal is called, in two or three words, e.g. \`Problem solved\` or \`Patent filed\` (${limits.stepName} characters at most). The owner sees it as the last mark on every idea, after the path's stages.`,
+          }),
+        ),
         rules: Schema.optionalKey(Schema.Array(Text)),
         paths: Schema.optionalKey(
           Schema.Array(
@@ -119,12 +124,17 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
                 description: "The kind of idea, one or two words, e.g. `proof` or `patent`.",
               }),
               steps: Schema.Array(Text).annotate({
-                description: `Every stage in order, from the first look to the finish, 2 or 3 plain words each (${limits.stepName} characters at most). Include the check by a different model and what is done with a result that holds.`,
+                description: `The stages that show a claim is true, in order from the first look, 2 or 3 plain words each (${limits.stepName} characters at most). Leave out the check by a different model and the finish: the board adds both after the bar. A decision by the owner is not a stage: an idea waiting on one stays at the stage it is in.`,
               }),
+              bar: Schema.optionalKey(
+                Text.annotate({
+                  description: `The stage after \`steps\`: the result is big enough for the goal's bar. Name it for the bar, e.g. \`Beat 285.50\` (${limits.stepName} characters at most). An idea that passed every step with a small result is here, not near the end.`,
+                }),
+              ),
             }),
           ).annotate({
             description:
-              "One path per kind of idea this goal produces, replacing the goal's paths. Take them from the owner's own pipeline where the rules describe one.",
+              "One path per kind of idea this goal produces, replacing the goal's paths. Take them from the owner's own pipeline where the rules describe one. Ideas already on a path keep their stage and show its new stages.",
           }),
         ),
         lead: Schema.optionalKey(Schema.Boolean),
@@ -208,6 +218,12 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
       }),
     ),
     check: Schema.optionalKey(Schema.Boolean),
+    barMet: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "True once the idea's measure reaches its goal's bar: every stage shows done and the check by a different model is next. Send `stage` again to take it back.",
+      }),
+    ),
     end: Schema.optionalKey(
       Schema.Struct({
         how: Schema.Literals(["won", "killed", "ruled_out", "shelved"]),

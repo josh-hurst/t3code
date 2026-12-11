@@ -12576,7 +12576,12 @@
   "8010001421cffc49": "Eine Notiz an den Haupt-Thread",
   "73951fbbb7dedf72": "Senden fehlgeschlagen.",
   "4624aac2c57dcad2": "Deine Antwort zu dieser Idee",
+  "1ba11c8425f71e31": ["Du hast „Leg los“ gesagt · ", ["when"]],
+  "f7f4043c739904dd": ["Du hast „Jetzt nicht“ gesagt · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Deine Antwort zu diesem Schritt",
   "243f6189837a7fd5": ["Plan geschrieben ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -12635,11 +12640,17 @@
   "d92f27e62281be64": "Öffnen",
   "feafda6832413226": "Senden",
   "2a33c2fcdded6f15": "Gesendet.",
+  "9a34e253c7b51fd7": "Ändern",
+  "6adc2e64a56a9c10": "Jetzt nicht",
   "cd41d155b1b1f39e": "Kein Ziel",
   "2d2a7c41e95ea7a1": "Ideen, die noch kein Thread eines Ziels aufgegriffen hat.",
   "7463c82562b8e2ee": "Noch kein Plan. Bitte den Haupt-Thread um ein Update, dann schreibt er, wo die Sache steht und was als Nächstes verfolgt werden soll.",
   "405bb3f1fbbfbed6": "Als Nächstes",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Haupt-Thread um ein Update bitten",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Angefragt. Das Board ändert sich, während der Haupt-Thread schreibt.",
   "caa46683aabb6112": "An diesem Ziel wird gerade nicht gearbeitet.",
   "c43e6ba87114e495": "Ausblenden",
@@ -12783,6 +12794,8 @@
   "555be1399e28dc56": "Regeln",
   "8b7f06a226bbe045": "Idee",
   "0854c46d8bc6f4e2": "Füge ein Projekt hinzu, um Discovery zu nutzen.",
+  "621d9d04a7e9852c": "Von einem anderen Modell geprüft",
+  "6a2f8f8ad6615591": "Ziel erreicht",
   "9a24f290f2de7a73": "Wird jedem Agenten mitgegeben, der das Board liest",
   "41c54897cfacc4aa": "Noch kein Ziel. Sag einem Agenten in diesem Projekt, worauf du hinauswillst und was die Mühe wert ist. Er schreibt es hier auf.",
   "0df2b1734cefa14b": "von seinem Haupt-Thread nach deinen Angaben geschrieben",
@@ -12799,17 +12812,6 @@
   "4414fc0f51e6bf06": "Am letzten Tag wurde nichts für dich entschieden.",
   "16fb3be87d0f45a6": "Discovery ist für dieses Projekt aktiv. Agenten in seinen Threads erhalten die Board-Tools. Beim Ausschalten werden sie ausgeblendet, und alles auf dem Board bleibt erhalten.",
   "2ed1fbd5e7012da1": "Discovery deaktivieren",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Schritt erledigt"],
-        "other": [["count"], " Schritte erledigt"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["und ", ["count"], " weitere"],
   "2e950da1837aac63": "Ertrag noch nicht bewertet",
   "1a8772aaa7ab9173": [
     "Ertrag",
@@ -12861,6 +12863,8 @@
     }
   ],
   "0bdc6f923e241466": "Spätere Schritte nicht aufgeführt",
+  "a491614ff533e166": "Von einem anderen Modell geprüft",
+  "3eb2bfa6d769de5e": "Ziel erreicht",
   "26ea1bc60a71e117": "Wartet auf dich",
   "7a80c0ce516e2dd9": "Bestätigter Erfolg",
   "e2409a74e480d0c1": "Blockiert",

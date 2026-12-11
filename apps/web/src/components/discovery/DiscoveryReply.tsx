@@ -119,12 +119,20 @@ export function DiscoveryReplyBox({
 
 /**
  * Sends the owner's words about one idea, or about a goal, to the thread behind it. `tidy` sends
- * the goal's lead the board's own request to rewrite the ideas that read badly.
+ * the goal's lead the board's own request to bring the goal up to date, `move` answers one move
+ * of its plan, and `hold` pauses or resumes the goal.
  */
 export function useDiscoveryTell(environmentId: EnvironmentId, projectId: ProjectId) {
   const tell = useAtomCommand(discoveryEnvironment.tellLead, { reportFailure: false });
   return async (
-    target: { readonly goalId: string; readonly tidy?: true } | { readonly ideaId: string },
+    target:
+      | {
+          readonly goalId: string;
+          readonly tidy?: true;
+          readonly move?: { readonly index: number; readonly answer?: "go" | "not_now" };
+          readonly hold?: boolean;
+        }
+      | { readonly ideaId: string },
     text?: string,
   ): Promise<string | null> => {
     const result = await tell({

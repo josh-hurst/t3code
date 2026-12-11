@@ -20,12 +20,7 @@ import { DiscoverySectionHeading } from "./DiscoveryBoardView";
 import { DISCOVERY_ENDING_BADGE, DISCOVERY_ENDING_LABEL } from "./discoveryBoard.logic";
 import { DiscoveryDecisionRow } from "./DiscoveryDecisions";
 import { DiscoveryReplyBox, useDiscoveryTell } from "./DiscoveryReply";
-import {
-  DiscoveryPayoffLine,
-  DiscoveryStatusPill,
-  DiscoveryStepBar,
-  DiscoverySteps,
-} from "./DiscoveryTile";
+import { DiscoveryPayoffLine, DiscoveryStatusPill, DiscoverySteps } from "./DiscoveryTile";
 
 function Stamp({
   value,
@@ -274,10 +269,11 @@ export function DiscoveryIdeaView({
         <section>
           <DiscoverySectionHeading title={<T context="the steps of a piece of work">Steps</T>} />
           <div className="rounded-xl border bg-card px-4 py-3">
-            <div className="mb-2 empty:hidden">
-              <DiscoveryStepBar idea={idea} status={idea.status} />
-            </div>
-            <DiscoverySteps idea={idea} status={idea.status} />
+            <DiscoverySteps
+              idea={idea}
+              status={idea.status}
+              finish={board.goals.find((candidate) => candidate.id === idea.goalId)?.finish}
+            />
           </div>
         </section>
       )}

@@ -19,13 +19,16 @@ export function DiscoveryDecisionRow({
   decision,
   canOperate,
   onOpenIdea,
+  inset = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly board: DiscoveryBoard;
   readonly decision: DiscoveryDecision;
   readonly canOperate: boolean;
-  /** Absent where the idea is already open. */
+  /** Absent where the idea is already open or named beside the question. */
   readonly onOpenIdea?: (ideaId: string) => void;
+  /** Under something that already has the row's inset, such as a move of the plan. */
+  readonly inset?: boolean;
 }) {
   const gt = useGT();
   const answer = useAtomCommand(discoveryEnvironment.answerDecision);
@@ -44,7 +47,7 @@ export function DiscoveryDecisionRow({
     setSending(false);
   };
   return (
-    <div className="px-4 py-2.5">
+    <div className={inset ? "mt-1" : "px-4 py-2.5"}>
       {idea === undefined || onOpenIdea === undefined ? null : (
         <div className="truncate text-xs text-muted-foreground">{idea.name}</div>
       )}

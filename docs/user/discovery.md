@@ -18,7 +18,7 @@ The board groups its ideas under each goal. **Needs you** and **For you to do** 
 
 ## Read the board
 
-Each goal opens with its **plan**, written by its lead thread: a sentence or two on where the goal stands, then what it would do next, in order. Press a move to open the idea it is about.
+Each goal opens with its **plan**, written by its lead thread: a sentence or two on where the goal stands, then what it would do next, in order. Each move can be answered where it stands: **Go ahead**, **Not now**, or **Something else** to type your own answer. The answer goes to the lead thread, and the move shows what you said. Where an agent asked a question about a move's idea, the move shows that question's own buttons instead. Press a move's text to open the idea it is about.
 
 Under the plan are the ideas it names, as tiles in the plan's order. Ideas the plan leaves out are being held, not pursued; they are counted in one line under the tiles, and **Show** lists them. A goal with no plan shows every idea.
 
@@ -35,9 +35,11 @@ Each tile is one idea. Its name comes first, then a coloured status:
 | Slow                    | Being worked on, with no recent gain.                              |
 | Getting closer          | The measure moved lately.                                          |
 
-Below that is how far along the idea is: how many steps are done, the step being worked on with its measure, and the next steps by name. Then what the result would be worth.
+Below that are the idea's steps from the first to the finish: the ones done, the step being worked on with its measure, and every step still ahead. Then what the result would be worth.
 
-The steps come from the goal's **stages**, which the lead writes once for each kind of idea the goal produces. An agent only says which stage an idea is at, and the board lists the rest as work still ahead. A tile says **Later steps not listed** when its record stops at the current step although nobody has checked the result yet, so a tile never looks nearly finished when it is not.
+The last two marks are the board's own, and no agent can tick them. **Checked by another model** is ticked once a thread on a different model has recorded a check. The goal's finish, such as **Problem solved**, is ticked only on a verified win. An idea that passed every test an agent set for it still shows both as open, so a tile never reads as nearly finished when the result has only been vetted.
+
+The steps come from the goal's **stages**, which the lead writes once for each kind of idea the goal produces, along with what the finish is called. The last stage of each list is where an idea sits when its result is true but its measure has not reached the goal's bar yet. An agent only says which stage an idea is at, and the board lists the rest as work still ahead. When the lead rewrites the stages, every idea on them shows the new ones. A decision of yours is never a stage: the idea waits at the stage it is in. A tile says **Later steps not listed** when an agent listed its own steps and stopped at the current one although nobody has checked the result yet.
 
 Tiles are kept short on purpose. Open one for the idea's background, the result of each finished step and everything that was tried.
 
@@ -45,11 +47,25 @@ Tiles are kept short on purpose. Open one for the idea's background, the result 
 
 You should rarely need to open a thread. Everything that needs you can be answered from the board:
 
-- **Needs you** lists the questions agents are waiting on, each with buttons for its options, the one the agent recommends first. Press one. **Something else** opens a box for an answer the buttons do not cover. An idea that is waiting on you with no question filed is listed there too, with **Go ahead**, which tells the agent to do what it recommended, and **Shelve it**. The answer goes to the thread behind the work, and the idea goes back to work.
+- **Needs you** lists the questions agents are waiting on that no plan covers, each with buttons for its options, the one the agent recommends first. Press one. **Something else** opens a box for an answer the buttons do not cover. An idea that is waiting on you with no question filed is listed there too, with **Go ahead**, which tells the agent to do what it recommended, and **Shelve it**. The answer goes to the thread behind the work, and the idea goes back to work. What a plan's own ideas need is answered on the plan, beside the move.
 - Open any idea and write in its box to say what to do next, push back or add a hunch. It goes to the top-level thread that works on that idea.
 - The box at the bottom of the board sends a thought or a rule to a goal's lead thread. With several goals, pick which goal the note is for.
 
 **For you to do** lists things only you can do, such as sending a message to someone.
+
+## Leave it running
+
+A goal keeps working while you are away. You do not have to keep a thread open or check in.
+
+- When a thread on a goal finishes a run, the goal's lead thread is told, so it can read the result and start the next thing. A thread the lead started itself reports back to it as before.
+- When the lead stops while its plan still has a move that is not waiting on you, the board sends it back to that move.
+- A question does not stop the rest. The agent files it under **Needs you** or on the plan and carries on with whatever does not depend on the answer. When you answer, the thread that asked is told and picks the work up again.
+
+What stays waiting is only what is yours: a move whose idea has an open question, a move you answered **Not now**, and anything waiting on someone outside.
+
+If the lead is sent back twice and records nothing new, the board leaves it alone and says so on the goal, so a stuck agent cannot spend the night repeating itself. It is sent back again as soon as work is recorded.
+
+**Pause** on a goal stops the board from waking any of its threads and tells the lead to stop; **Resume** starts it again. A run that hits a usage limit or an error is not retried by the board, and the computer has to stay awake.
 
 ## How hard was it tried
 

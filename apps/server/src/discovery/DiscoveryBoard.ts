@@ -1,4 +1,5 @@
 import {
+  discoveryPathStages,
   CommandId,
   DISCOVERY_STATUSES,
   DiscoveryBrief,
@@ -14,6 +15,7 @@ import {
   MessageId,
   NonNegativeInt,
   ThreadId,
+  type RunId,
   type DiscoveryAnswerDecisionInput,
   type DiscoveryBoard as Board,
   type DiscoveryBoardsResult,
@@ -26,6 +28,7 @@ import {
   type DiscoveryGoal,
   type DiscoveryIdea,
   type DiscoveryPath,
+  type DiscoveryPlan,
   type DiscoveryListEndedInput,
   type DiscoveryListEndedResult,
   type DiscoverySetComputeInput,
@@ -227,27 +230,25 @@ const overNote = (over: ReadonlyMap<string, number>): ReadonlyArray<string> =>
         `Too long and cut: ${Array.from(over, ([field, max]) => `\`${field}\` (${max} characters)`).join(", ")}. Send them again within those lengths. A tile is read at a glance; the idea's background goes in \`about\`.`,
       ];
 /**
- * Said when a list of steps stops at or just past the present, since the owner reads the rest as
- * the work left. Until another model has checked the result, that check and what follows it are
- * known to be ahead, so one step ahead is not yet the whole path.
+ * Said when steps listed by hand stop at the present, since the owner reads the rest as the work
+ * left. The check by another model and the goal's finish are added by the board, so the last step
+ * before them may be the current one; a list that stops there by habit is the fault.
  */
-const stepsAheadNote = (
-  steps: ReadonlyArray<DiscoveryStep>,
-  checkedByOther: boolean,
-): ReadonlyArray<string> => {
+const stepsAheadNote = (steps: ReadonlyArray<DiscoveryStep>): ReadonlyArray<string> => {
   if (steps.length === 0) {
     return [
-      "No `steps` are listed. Send the whole path: what is done, the one `current` step, and every step still ahead as `upcoming`.",
+      "No steps are listed. Name the idea's `path` and `stage`, or send `steps`: what is done, the one `current` step, and every step still ahead as `upcoming`.",
     ];
   }
-  const ahead = steps.filter((step) => step.state === "upcoming").length;
-  if (ahead >= (checkedByOther ? 1 : 2)) return [];
-  return [
-    checkedByOther
-      ? "`steps` lists nothing after the current step, so the owner sees no work left. Add each step still ahead as its own `upcoming` step. If the current step is the last, leave it."
-      : `\`steps\` lists ${ahead === 0 ? "nothing" : "one step"} after the current step. No other model has checked this result yet, so at least that check and what is done with the result are still ahead. Send \`steps\` again with every remaining stage as its own \`upcoming\` step. If the current step is that check, leave it.`,
-  ];
+  return stopsAtPresent(steps)
+    ? [
+        "`steps` lists nothing after the current step, so the owner sees no work left before the check by another model, which the board adds itself. Name the idea's `path` and `stage`, or add each step still ahead as its own `upcoming` step. If the current step really is the last one before that check, leave it.",
+      ]
+    : [];
 };
+const stopsAtPresent = (steps: ReadonlyArray<DiscoveryStep>) =>
+  steps.some((step) => step.state === "current") &&
+  !steps.some((step) => step.state === "upcoming");
 
 /**
  * Why an active idea reads badly on its tile. Judged here so the board can say it and ask for a
@@ -273,12 +274,12 @@ function rewriteReasons(
         over(step.name, DISCOVERY_TILE_LIMITS.stepName) ||
         over(step.note, DISCOVERY_TILE_LIMITS.stepNote),
     );
-  // Steps that come from the goal's path are the whole path, so its last stage is the end.
+  // A path is the lead's account of the whole way, so only steps sent by hand can stop short.
   const noStepsAhead =
     idea.path === undefined &&
     !checkedByOther &&
     idea.status !== "win" &&
-    !idea.steps.some((step) => step.state === "upcoming");
+    (idea.steps.length === 0 || stopsAtPresent(idea.steps));
   return [
     ...(long ? (["long"] as const) : []),
     ...(noStepsAhead ? (["no_steps_ahead"] as const) : []),
@@ -307,9 +308,15 @@ function tidyRequest(input: {
     ].join("; ");
   return [
     `Discovery board: the owner asked for "${input.goal.name}" to be brought up to date, so they can read it at a glance and answer with a click. This updates records only: run no research, and send no \`attempt\` or \`check\`. Where a record does not say how things stand, read the thread that did the work.`,
-    paths.length === 0
-      ? "1. Give the goal its paths first. Call `t3_discovery_board` with `brief.paths`: one path per kind of idea this goal produces, each listing every stage in order from the first look to the finish, including the check by another model and whatever is done with a result that holds. Stage names are two or three plain words. Use the owner's pipeline where the rules or your instructions describe one."
-      : `1. The goal's paths: ${paths.map((path) => `\`${path.name}\` (${path.steps.join(" → ")})`).join("; ")}. Add a path with \`brief.paths\` only if an idea below fits none of them.`,
+    [
+      paths.length === 0
+        ? "1. Give the goal its paths and its finish first, with `t3_discovery_board` `brief`."
+        : `1. The goal's paths: ${paths.map((path) => `\`${path.name}\` (${discoveryPathStages(path).join(" → ")})`).join("; ")}${input.goal.finish === undefined ? "" : `, ending at \`${input.goal.finish}\``}. Write \`brief.paths\` again where one breaks a rule below or an idea fits none; ideas on a path you rewrite keep their stage.`,
+      "- `brief.paths`: one path per kind of idea this goal produces. `steps` are the stages that show a claim is true, in order from the first look, two or three plain words each. Use the owner's pipeline where the rules or your instructions describe one.",
+      "- Each path's `bar` is the stage after those: the result is big enough for the goal's bar. An idea that passed every step with a small result is at `bar`, not near the end. Name it for the bar, such as `Beat 285.50`.",
+      "- Leave out the check by another model and the finish: the board adds both after the bar and ticks them from what it counts. A decision by the owner is not a stage: the idea waits at the stage it is in.",
+      "- `brief.finish`: what reaching the end is called, two or three words such as `Problem solved` or `Patent filed`.",
+    ].join("\n"),
     "2. Write the goal's plan: call `t3_discovery_board` with `plan`. `standing` is one or two sentences on where the goal is now. `next` is what you would do next, most important first, each naming the `ideaId` it is about. The owner sees the ideas it names as being pursued and every other idea as set aside, so name all that are in play and none that are not. End ideas that are dead with `end`.",
     "3. Where the next move is the owner's call, ask it with `t3_discovery_ask` `decision`, naming the `ideaId`: one sentence, and 2 to 4 `options` as buttons with the one you recommend first. The owner answers with a click and does not open this thread, so do not ask in your reply.",
     ...(input.ideas.length === 0
@@ -317,7 +324,7 @@ function tidyRequest(input: {
       : [
           [
             "4. For each idea listed below call `t3_discovery_idea` with its `ideaId` and:",
-            "- `path` and `stage`: the path it follows and the stage it is really at now. The board then lists every stage still ahead.",
+            "- `path` and `stage`: the path it follows and the stage it is really at now. The board then lists every stage still ahead. A result that passed its checks but is smaller than the goal's bar is at the path's `bar` stage; say its measure against the bar in `headline`.",
             `- \`name\`: what the idea is, in plain words, at most ${DISCOVERY_TILE_LIMITS.name} characters. No code names, ids or prefixes.`,
             `- \`headline\`: where it stands now, at most ${DISCOVERY_TILE_LIMITS.headline} characters.`,
             `- \`detail\`: one sentence, at most ${DISCOVERY_TILE_LIMITS.detail} characters. Background moves to \`about\`.`,
@@ -328,8 +335,79 @@ function tidyRequest(input: {
   ].join("\n\n");
 }
 
+/** FNV-1a: enough to tell whether a goal's records changed between two looks. */
+const fingerprint = (text: string): string => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+};
+
+/** A lead that changed nothing after this many wake-ups in a row is left alone. */
+const DRIVE_STALLS_MAX = 2;
+const DRIVE_LISTED_MAX = 5;
+
+/** Sent to a lead that stopped while its plan still had moves the owner is not holding. */
+const carryOn = (goal: DiscoveryGoal, moves: ReadonlyArray<DiscoveryPlan["next"][number]>) =>
+  [
+    `Discovery board: you stopped, and your goal "${goal.name}" still has moves that do not wait on the owner:`,
+    "",
+    ...moves
+      .slice(0, DRIVE_LISTED_MAX)
+      .map(
+        (move, index) =>
+          `${index + 1}. ${move.text}${move.ideaId === undefined ? "" : ` (idea \`${move.ideaId}\`)`}`,
+      ),
+    "",
+    "Carry on with the first one now. The owner is away and reads the board, not this thread, so do not stop to report here or to ask here. When a move needs the owner, ask it with `t3_discovery_ask` `decision` and go on to the next move. If none of these can move without the owner, write the plan again to say so, and stop.",
+  ].join("\n");
+
+/** Sent to a goal's lead when a thread on the goal that reports to nobody ends a run. */
+const threadReport = (input: {
+  readonly goal: DiscoveryGoal;
+  readonly title: string;
+  readonly failed: boolean;
+  readonly ideas: ReadonlyArray<DiscoveryIdea>;
+}) =>
+  [
+    `Discovery board: the thread "${input.title}" on your goal "${input.goal.name}" ${input.failed ? "stopped on an error" : "finished its run"}.`,
+    ...(input.ideas.length === 0
+      ? []
+      : [
+          "",
+          "It works on:",
+          ...input.ideas.slice(0, DRIVE_LISTED_MAX).map((idea) => {
+            const stage = idea.steps.find((step) => step.state === "current")?.name;
+            return `- "${idea.name}" (idea \`${idea.id}\`): ${[stage, idea.status, idea.headline].filter((part) => part !== undefined).join(" · ")}`;
+          }),
+        ]),
+    "",
+    "Read the board, write the plan again if this changes it, and start the next move that does not wait on the owner.",
+  ].join("\n");
+
+/** What the owner's answer to one move of the plan says to the goal's lead, who wrote it. */
+function moveReply(input: {
+  readonly goal: DiscoveryGoal;
+  readonly move: { readonly text: string; readonly ideaId?: DiscoveryIdeaId | undefined };
+  readonly answer: "go" | "not_now" | undefined;
+  readonly text: string | undefined;
+}): string | undefined {
+  const about = `this move from your plan for "${input.goal.name}"${input.move.ideaId === undefined ? "" : ` (idea \`${input.move.ideaId}\`)`}: "${input.move.text}"`;
+  const more = input.text === undefined ? "" : `\n\n${input.text}`;
+  return input.answer === "go"
+    ? `Discovery board: the owner said go ahead on ${about}. Carry it out, then write the plan again with \`plan\`.${more}`
+    : input.answer === "not_now"
+      ? `Discovery board: the owner said not now to ${about}. Leave it, and write the plan again without it.${more}`
+      : input.text === undefined
+        ? undefined
+        : `Discovery board: the owner wrote about ${about}${more}`;
+}
+
 const PATHS_MAX = 6;
 const PLAN_NEXT_MAX = 5;
+/** A stage that is the owner's call. The wait is a status, and what follows the answer is a stage. */
+const DECISION_STAGE = /\b(decides?|decision|approv\w*|sign[- ]?off)\b/i;
 export const DISCOVERY_PLAN_LIMITS = { standing: 240, next: 90 } as const;
 
 /**
@@ -344,10 +422,48 @@ function leadNotes(
   const named = new Set((goal.plan?.next ?? []).flatMap((move) => move.ideaId ?? []));
   const unknown = Array.from(named).filter((id) => !active.some((idea) => idea.id === id));
   const unnamed = active.filter((idea) => !named.has(idea.id));
+  const decisions = (goal.paths ?? []).flatMap((path) =>
+    discoveryPathStages(path)
+      .filter((step) => DECISION_STAGE.test(step))
+      .map((step) => `\`${step}\``),
+  );
+  const noBar = (goal.paths ?? []).filter((path) => path.bar === undefined);
+  // Ideas a rewritten path left behind: the stage they were at is no longer on it.
+  const offPath = active.filter((idea) => {
+    const path = (goal.paths ?? []).find(
+      (known) => idea.path !== undefined && sameName(known.name, idea.path),
+    );
+    const at = idea.steps.find((step) => step.state === "current")?.name;
+    return (
+      path !== undefined &&
+      at !== undefined &&
+      !discoveryPathStages(path).some((step) => sameName(step, at))
+    );
+  });
   return [
+    ...(decisions.length === 0
+      ? []
+      : [
+          `Your paths have ${Array.from(new Set(decisions)).join(", ")} as a stage. A decision is not a stage: an idea that needs one stays at the stage it is in and shows as waiting once you ask with \`t3_discovery_ask\`. Write \`brief.paths\` again without it.`,
+        ]),
+    ...(noBar.length === 0
+      ? []
+      : [
+          `These paths have no \`bar\` stage: ${noBar.map((path) => `\`${path.name}\``).join(", ")}. Passing a path's steps shows a claim is true, not that it is big enough to matter, so the owner reads an idea at the last step as nearly done. Write \`brief.paths\` again with each path's \`bar\`: the stage where the result has to meet the goal's bar, named for it. Leave out the check by another model and the finish; the board adds them.`,
+        ]),
+    ...(offPath.length === 0
+      ? []
+      : [
+          `These ideas are at a stage their path no longer has: ${offPath.map((idea) => `\`${idea.id}\``).join(", ")}. Send each one's \`stage\` with \`t3_discovery_idea\`.`,
+        ]),
     ...((goal.paths ?? []).length === 0
       ? [
           "Your goal has no `paths`. Write them with `brief.paths`, so each idea shows the work it has left.",
+        ]
+      : []),
+    ...(goal.finish === undefined
+      ? [
+          "Your goal has no `finish`. Set `brief.finish` to what reaching the end is called, in two or three words such as `Problem solved` or `Patent filed`: the board ends every idea's steps at it.",
         ]
       : []),
     ...(goal.plan === undefined
@@ -370,20 +486,32 @@ function leadNotes(
 }
 
 function normalizePaths(
-  paths: ReadonlyArray<{ readonly name: string; readonly steps: ReadonlyArray<string> }>,
+  paths: ReadonlyArray<{
+    readonly name: string;
+    readonly steps: ReadonlyArray<string>;
+    readonly bar?: string | undefined;
+  }>,
   over: Map<string, number>,
 ): ReadonlyArray<DiscoveryPath> {
   const kept: Array<DiscoveryPath> = [];
   for (const path of paths.slice(0, PATHS_MAX)) {
     const name = clip(path.name, 40);
+    const bar = fitOptional(path.bar, DISCOVERY_TILE_LIMITS.stepName, "paths[].bar", over);
     const steps = path.steps
-      .slice(0, STEPS_MAX)
+      .slice(0, STEPS_MAX - 1)
       .map((step) => fit(step, DISCOVERY_TILE_LIMITS.stepName, "paths[].steps[]", over))
-      .filter((step, index, all) => step.length > 0 && all.indexOf(step) === index);
-    if (name.length === 0 || steps.length < 2 || kept.some((known) => sameName(known.name, name))) {
+      .filter(
+        (step, index, all) =>
+          step.length > 0 &&
+          all.indexOf(step) === index &&
+          (bar === undefined || !sameName(step, bar)),
+      );
+    // Two stages make a path, and the bar is one of them.
+    const stages = steps.length + (bar === undefined ? 0 : 1);
+    if (name.length === 0 || stages < 2 || kept.some((known) => sameName(known.name, name))) {
       continue;
     }
-    kept.push({ name, steps });
+    kept.push({ name, steps, ...(bar === undefined ? {} : { bar }) });
   }
   return kept;
 }
@@ -395,12 +523,14 @@ function normalizePaths(
  */
 function stepsOnPath(
   path: DiscoveryPath,
-  stage: string,
+  /** `null` once every stage is behind it: the bar is met and the check by another model is next. */
+  stage: string | null,
   notes: ReadonlyArray<DiscoveryStep>,
 ): ReadonlyArray<DiscoveryStep> | undefined {
-  const at = path.steps.findIndex((step) => sameName(step, stage));
+  const stages = discoveryPathStages(path);
+  const at = stage === null ? stages.length : stages.findIndex((step) => sameName(step, stage));
   if (at === -1) return undefined;
-  return path.steps.map((name, index) => {
+  return stages.map((name, index) => {
     const note = notes.find((step) => sameName(step.name, name))?.note;
     return {
       name,
@@ -426,9 +556,15 @@ export interface DiscoveryBriefWrite {
   readonly goal?: string | undefined;
   readonly bar?: string | undefined;
   readonly edge?: string | undefined;
+  /** What reaching the end of this goal is called. */
+  readonly finish?: string | undefined;
   readonly rules?: ReadonlyArray<string> | undefined;
   readonly paths?:
-    | ReadonlyArray<{ readonly name: string; readonly steps: ReadonlyArray<string> }>
+    | ReadonlyArray<{
+        readonly name: string;
+        readonly steps: ReadonlyArray<string>;
+        readonly bar?: string | undefined;
+      }>
     | undefined;
   readonly plan?:
     | {
@@ -478,6 +614,8 @@ export interface DiscoveryIdeaWrite {
     | undefined;
   /** The caller checked the idea's current result independently. */
   readonly check?: boolean | undefined;
+  /** The idea's measure reached its goal's bar: every step is done and the check is next. */
+  readonly barMet?: boolean | undefined;
   readonly end?:
     | {
         readonly how: "won" | "killed" | "ruled_out" | "shelved";
@@ -605,6 +743,16 @@ export class DiscoveryBoard extends Context.Service<
     readonly setIdea: (input: DiscoverySetIdeaInput) => Effect.Effect<void, DiscoveryError>;
     readonly setCompute: (input: DiscoverySetComputeInput) => Effect.Effect<void, DiscoveryError>;
     readonly tellLead: (input: DiscoveryTellLeadInput) => Effect.Effect<void, DiscoveryError>;
+    /**
+     * A thread's run ended. This is what keeps a goal moving with the owner away: a thread that
+     * reports to nobody is reported to its goal's lead, and a lead that stopped with moves it
+     * could still make is sent back to work.
+     */
+    readonly threadStopped: (input: {
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+      readonly outcome: "completed" | "failed";
+    }) => Effect.Effect<void>;
     readonly readForAgent: (
       projectId: ProjectId,
       caller?: DiscoveryCaller,
@@ -1144,11 +1292,17 @@ const make = Effect.gen(function* () {
       readonly steps: ReadonlyArray<DiscoveryStep>;
     };
     readonly sent: ReadonlyArray<DiscoveryStep> | undefined;
+    /** The bar is met: every stage of the path is behind the idea. */
+    readonly past: boolean;
     readonly notes: Array<string>;
   }): { readonly path: string; readonly steps: ReadonlyArray<DiscoveryStep> } | undefined => {
     const paths = input.goal?.paths ?? [];
     const listed = paths.map((path) => `\`${path.name}\``).join(", ");
-    if (input.path === undefined && input.stage === undefined) {
+    if (
+      input.path === undefined &&
+      input.stage === undefined &&
+      !(input.past && input.known.path !== undefined)
+    ) {
       if (input.sent !== undefined && paths.length > 0) {
         input.notes.push(
           `Your goal has paths (${listed}). Name the idea's \`path\` and \`stage\` and the board lists every stage still ahead; send \`steps\` only when no path fits.`,
@@ -1167,14 +1321,18 @@ const make = Effect.gen(function* () {
       return undefined;
     }
     const current = input.known.steps.find((step) => step.state === "current")?.name;
-    const stage = input.stage ?? current ?? path.steps[0];
+    const stage = input.past ? null : (input.stage ?? current ?? path.steps[0]);
     const steps =
       stage === undefined
         ? undefined
         : stepsOnPath(path, stage, [...input.known.steps, ...(input.sent ?? [])]);
     if (steps === undefined) {
       input.notes.push(
-        `\`${stage ?? ""}\` is not a stage of the path \`${path.name}\`. Its stages: ${path.steps.map((step) => `\`${step}\``).join(", ")}.`,
+        `\`${stage ?? ""}\` is not a stage of the path \`${path.name}\`. Its stages: ${discoveryPathStages(
+          path,
+        )
+          .map((step) => `\`${step}\``)
+          .join(", ")}.`,
       );
       return undefined;
     }
@@ -1238,17 +1396,31 @@ const make = Effect.gen(function* () {
                 .slice(0, RULES_MAX)
                 .map((rule) => clip(rule, 240))
                 .filter((rule) => rule.length > 0);
-        const paths =
-          input.paths === undefined
-            ? (before?.paths ?? [])
-            : normalizePaths(input.paths, new Map());
+        const finish = clipOptional(input.finish, DISCOVERY_TILE_LIMITS.stepName) ?? before?.finish;
+        // The board ends every idea at the finish itself, so a path does not list it again.
+        const paths = (
+          input.paths === undefined ? (before?.paths ?? []) : normalizePaths(input.paths, new Map())
+        )
+          .map((path) => ({
+            ...path,
+            steps: path.steps.filter((step) => finish === undefined || !sameName(step, finish)),
+          }))
+          .filter((path) => discoveryPathStages(path).length >= 2);
         const planNext = (input.plan?.next ?? [])
           .slice(0, PLAN_NEXT_MAX)
           .map((move) => ({
             text: fit(move.text, DISCOVERY_PLAN_LIMITS.next, "plan.next[].text", new Map()),
             ...(move.ideaId === undefined ? {} : { ideaId: move.ideaId }),
           }))
-          .filter((move) => move.text.length > 0);
+          .filter((move) => move.text.length > 0)
+          // A move the lead wrote again unchanged keeps the owner's answer; a reworded one is a
+          // new proposal and starts clean.
+          .map((move) => {
+            const said = before?.plan?.next.find(
+              (known) => known.text === move.text && known.ideaId === move.ideaId,
+            )?.said;
+            return said === undefined ? move : { ...move, said };
+          });
         const plan =
           input.plan === undefined
             ? before?.plan
@@ -1281,7 +1453,10 @@ const make = Effect.gen(function* () {
               ...(edge === undefined ? {} : { edge }),
               rules,
               ...(paths.length === 0 ? {} : { paths }),
+              ...(finish === undefined ? {} : { finish }),
               ...(plan === undefined ? {} : { plan }),
+              ...(before?.paused === true ? { paused: true } : {}),
+              ...(before?.drive === undefined ? {} : { drive: before.drive }),
             })},
             ${lead}, ${now}, ${now}
           )
@@ -1289,6 +1464,28 @@ const make = Effect.gen(function* () {
             brief_json = excluded.brief_json, lead_thread_id = excluded.lead_thread_id,
             updated_at = excluded.updated_at
         `;
+        // A path written again moves every idea on it: each keeps its stage and shows the new
+        // stages ahead, so one write by the lead fixes the timeline of all of them.
+        if (input.paths !== undefined || input.finish !== undefined) {
+          const rows = yield* sql<{ readonly id: string; readonly payload: string }>`
+            SELECT idea_id AS id, payload_json AS payload FROM tide_discovery_ideas
+            WHERE project_id = ${input.projectId} AND ended_how IS NULL
+          `;
+          for (const row of rows) {
+            const idea = Option.getOrUndefined(decodeIdea(row.payload));
+            const path = paths.find(
+              (known) => idea?.path !== undefined && sameName(known.name, idea.path),
+            );
+            const at = idea?.steps.find((step) => step.state === "current")?.name;
+            if (idea === undefined || idea.goalId !== goalId || path === undefined) continue;
+            const steps = at === undefined ? undefined : stepsOnPath(path, at, idea.steps);
+            if (steps === undefined) continue;
+            yield* sql`
+              UPDATE tide_discovery_ideas SET payload_json = ${encodeIdea({ ...idea, steps })}
+              WHERE project_id = ${input.projectId} AND idea_id = ${row.id}
+            `;
+          }
+        }
         if (joining !== undefined) {
           yield* sql`
             INSERT INTO tide_discovery_goal_threads (project_id, thread_id, goal_id)
@@ -1346,9 +1543,15 @@ const make = Effect.gen(function* () {
             stage: input.stage,
             known: base,
             sent: sentSteps,
+            past: input.barMet === true,
             notes,
           });
-          const steps = onPath?.steps ?? sentSteps ?? base.steps;
+          const listed = onPath?.steps ?? sentSteps ?? base.steps;
+          // With the bar met every step is behind the idea, whether a path gave them or not.
+          const steps =
+            input.barMet === true
+              ? listed.map((step) => ({ ...step, state: "done" as const }))
+              : listed;
           // Steps sent by hand leave the path; a path named again takes them back.
           const path = onPath?.path ?? (sentSteps === undefined ? base.path : undefined);
           const payoff =
@@ -1512,9 +1715,11 @@ const make = Effect.gen(function* () {
             ending === undefined &&
             heldStop === undefined &&
             status !== "win" &&
-            (input.steps !== undefined || input.stage !== undefined || existing === undefined)
+            path === undefined &&
+            input.barMet !== true &&
+            (input.steps !== undefined || existing === undefined)
           ) {
-            notes.push(...stepsAheadNote(steps, effort.checkedByOther));
+            notes.push(...stepsAheadNote(steps));
           }
           yield* saveIdea(input.projectId, input.ideaId, {
             name,
@@ -1700,6 +1905,7 @@ const make = Effect.gen(function* () {
           stage: input.stage,
           known: { steps: [] },
           sent: input.steps === undefined ? undefined : sentSteps,
+          past: false,
           notes,
         });
         const steps = onPath?.steps ?? sentSteps;
@@ -1725,8 +1931,8 @@ const make = Effect.gen(function* () {
         }
         const name = fit(input.name, DISCOVERY_TILE_LIMITS.name, "name", over) || input.ideaId;
         notes.push(...overNote(over));
-        if (ending === undefined && status !== "win") {
-          notes.push(...stepsAheadNote(steps, effort.checkedByOther));
+        if (ending === undefined && status !== "win" && onPath === undefined) {
+          notes.push(...stepsAheadNote(steps));
         }
         yield* saveIdea(input.projectId, input.ideaId, {
           name,
@@ -1885,6 +2091,23 @@ const make = Effect.gen(function* () {
             !(yield* hasOpenDecision(input.projectId, decision.ideaId))
           ) {
             yield* saveIdea(input.projectId, decision.ideaId, { ...idea, status: "slow" });
+          }
+        }
+        // The plan's move about this idea shows the answer where the question was.
+        if (decision.ideaId !== undefined) {
+          const ideaId = decision.ideaId;
+          const about = Option.getOrUndefined(yield* loadIdea(input.projectId, ideaId));
+          const goal = (yield* goalRows(input.projectId)).find(
+            (known) => known.id === about?.goalId,
+          );
+          if (goal !== undefined) {
+            yield* markMoves({
+              projectId: input.projectId,
+              goal,
+              answer: "note",
+              text: option ?? note,
+              matches: (move) => move.ideaId === ideaId,
+            });
           }
         }
         return { decision, option };
@@ -2082,6 +2305,40 @@ const make = Effect.gen(function* () {
     return lead;
   });
 
+  /**
+   * Writes what the owner answered onto the plan's moves, so the plan shows it until its lead
+   * writes the next one.
+   */
+  const markMoves = Effect.fnUntraced(function* (input: {
+    readonly projectId: ProjectId;
+    readonly goal: DiscoveryGoal;
+    readonly answer: "go" | "not_now" | "note";
+    readonly text?: string | undefined;
+    readonly matches: (move: DiscoveryPlan["next"][number], index: number) => boolean;
+  }) {
+    const plan = input.goal.plan;
+    if (plan === undefined || !plan.next.some(input.matches)) return;
+    const { id: _id, name: _name, leadThreadId: _lead, ...brief } = input.goal;
+    const text = clipOptional(input.text, 120);
+    const said = {
+      answer: input.answer,
+      ...(text === undefined ? {} : { text }),
+      at: yield* nowIso,
+    };
+    yield* sql`
+      UPDATE tide_discovery_goals SET brief_json = ${encodeBrief({
+        ...brief,
+        plan: {
+          ...plan,
+          next: plan.next.map((move, index) =>
+            input.matches(move, index) ? { ...move, said } : move,
+          ),
+        },
+      })}
+      WHERE project_id = ${input.projectId} AND goal_id = ${input.goal.id}
+    `;
+  });
+
   const tellLead: DiscoveryBoard["Service"]["tellLead"] = Effect.fn("DiscoveryBoard.tellLead")(
     function* (input) {
       yield* requireOn(input.projectId).pipe(storage);
@@ -2094,6 +2351,34 @@ const make = Effect.gen(function* () {
       if (input.ideaId !== undefined ? idea === undefined : goal === undefined) {
         return yield* new DiscoveryError({ reason: "not_found" });
       }
+      if (input.hold !== undefined && goal !== undefined) {
+        // Resuming starts the count of idle wake-ups again.
+        const {
+          id: _id,
+          name: _name,
+          leadThreadId: _lead,
+          paused: _paused,
+          drive: _drive,
+          ...kept
+        } = goal;
+        yield* sql`
+          UPDATE tide_discovery_goals
+          SET brief_json = ${encodeBrief(input.hold ? { ...kept, paused: true } : kept)}
+          WHERE project_id = ${input.projectId} AND goal_id = ${goal.id}
+        `.pipe(storage);
+        yield* changed(input.projectId);
+        const lead = yield* leadOf(input.projectId, goal).pipe(storage);
+        if (lead !== undefined) {
+          yield* sendQuietly({
+            projectId: input.projectId,
+            threadId: lead,
+            text: input.hold
+              ? `Discovery board: the owner paused "${goal.name}". Record where the step you are in stands, stop, and start nothing new, in this thread or any you started, until the owner resumes it.`
+              : `Discovery board: the owner resumed "${goal.name}". Read the board and carry on with the plan.`,
+          });
+        }
+        return;
+      }
       const threadId =
         idea?.threadId === undefined
           ? goal === undefined
@@ -2101,26 +2386,35 @@ const make = Effect.gen(function* () {
             : yield* leadOf(input.projectId, goal).pipe(storage)
           : yield* topOf(idea.threadId);
       if (threadId === undefined) return yield* new DiscoveryError({ reason: "no_lead_thread" });
+      const move =
+        input.move === undefined || idea !== undefined
+          ? undefined
+          : goal?.plan?.next[input.move.index];
+      if (input.move !== undefined && move === undefined) {
+        return yield* new DiscoveryError({ reason: "not_found" });
+      }
       const text =
-        input.tidy === true && goal !== undefined && idea === undefined
-          ? yield* Effect.gen(function* () {
-              const board = yield* read(input.projectId);
-              const ideas = board.ideas
-                .filter((known) => known.goalId === goal.id)
-                .map((known) => ({
-                  idea: known,
-                  unasked:
-                    known.status === "waiting_on_you" &&
-                    !board.decisions.some((decision) => decision.ideaId === known.id),
-                }))
-                .filter((entry) => entry.idea.rewrite !== undefined || entry.unasked);
-              return tidyRequest({ goal, ideas });
-            }).pipe(storage)
-          : input.text === undefined
-            ? undefined
-            : idea === undefined
-              ? input.text
-              : `Discovery board: the owner wrote about "${idea.name}" (idea \`${input.ideaId}\`):\n\n${input.text}`;
+        move !== undefined && goal !== undefined
+          ? moveReply({ goal, move, answer: input.move?.answer, text: input.text })
+          : input.tidy === true && goal !== undefined && idea === undefined
+            ? yield* Effect.gen(function* () {
+                const board = yield* read(input.projectId);
+                const ideas = board.ideas
+                  .filter((known) => known.goalId === goal.id)
+                  .map((known) => ({
+                    idea: known,
+                    unasked:
+                      known.status === "waiting_on_you" &&
+                      !board.decisions.some((decision) => decision.ideaId === known.id),
+                  }))
+                  .filter((entry) => entry.idea.rewrite !== undefined || entry.unasked);
+                return tidyRequest({ goal, ideas });
+              }).pipe(storage)
+            : input.text === undefined
+              ? undefined
+              : idea === undefined
+                ? input.text
+                : `Discovery board: the owner wrote about "${idea.name}" (idea \`${input.ideaId}\`):\n\n${input.text}`;
       if (text === undefined) return;
       yield* send({
         projectId: input.projectId,
@@ -2133,6 +2427,31 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
+      if (move !== undefined && goal !== undefined && input.move !== undefined) {
+        const at = input.move.index;
+        yield* markMoves({
+          projectId: input.projectId,
+          goal,
+          answer: input.move.answer ?? "note",
+          text: input.move.answer === undefined ? input.text : undefined,
+          matches: (_move, index) => index === at,
+        }).pipe(storage);
+        // Going ahead on a move is the answer its idea was waiting for, unless a question is held.
+        const waiting =
+          input.move.answer !== "go" || move.ideaId === undefined
+            ? undefined
+            : Option.getOrUndefined(yield* loadIdea(input.projectId, move.ideaId).pipe(storage));
+        if (
+          move.ideaId !== undefined &&
+          waiting?.status === "waiting_on_you" &&
+          waiting.ending === undefined &&
+          !(yield* hasOpenDecision(input.projectId, move.ideaId).pipe(storage))
+        ) {
+          yield* saveIdea(input.projectId, move.ideaId, { ...waiting, status: "slow" }).pipe(
+            storage,
+          );
+        }
+      }
       // The owner's reply is what a waiting idea was waiting for; a held question still needs its
       // own answer.
       if (
@@ -2210,7 +2529,113 @@ const make = Effect.gen(function* () {
     };
   }, storage);
 
+  const isBusy = (threadId: ThreadId, settled?: RunId) =>
+    threads.getThreadShell(threadId).pipe(
+      Effect.map(
+        (shell) =>
+          shell !== null &&
+          ((shell.activeRunId !== null && shell.activeRunId !== settled) ||
+            (shell.runningSubagentCount ?? 0) > 0 ||
+            (shell.pendingBackgroundTasks?.length ?? 0) > 0),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+
+  const threadStopped: DiscoveryBoard["Service"]["threadStopped"] = Effect.fn(
+    "DiscoveryBoard.threadStopped",
+  )(
+    function* (input) {
+      const shell = yield* threads.getThreadShell(input.threadId);
+      if (shell === null) return;
+      const projectId = shell.projectId;
+      if ((yield* boardRow(projectId))?.enabled !== 1) return;
+      const goalId = yield* goalOfThread(projectId, input.threadId);
+      const goal = (yield* goalRows(projectId)).find((known) => known.id === goalId);
+      if (goal === undefined || goal.leadThreadId === null || goal.paused === true) return;
+      const lead = goal.leadThreadId;
+      const ideas = (yield* read(projectId)).ideas.filter((idea) => idea.goalId === goal.id);
+
+      if (input.threadId !== lead) {
+        // A delegate's result already goes to the thread that started it.
+        if (shell.delegatedFrom !== undefined) return;
+        yield* send({
+          projectId,
+          threadId: lead,
+          text: threadReport({
+            goal,
+            title: shell.title,
+            failed: input.outcome === "failed",
+            ideas: ideas.filter((idea) => idea.threadId === input.threadId),
+          }),
+        });
+        return;
+      }
+
+      // A lead that failed is not sent back into the same failure.
+      if (input.outcome !== "completed") return;
+      const open = (goal.plan?.next ?? []).filter((move) => {
+        if (move.said?.answer === "not_now") return false;
+        if (move.ideaId === undefined) return true;
+        const idea = ideas.find((known) => known.id === move.ideaId);
+        return (
+          idea !== undefined &&
+          idea.status !== "waiting_on_you" &&
+          idea.status !== "waiting_on_other" &&
+          idea.status !== "win"
+        );
+      });
+      if (open.length === 0) return;
+      // Work still running reports back by itself, and that wakes the lead.
+      const joined = yield* sql<{ readonly threadId: string }>`
+        SELECT thread_id AS "threadId" FROM tide_discovery_goal_threads
+        WHERE project_id = ${projectId} AND goal_id = ${goal.id}
+      `;
+      const others = new Set<ThreadId>([
+        ...joined.map((row) => ThreadId.make(row.threadId)),
+        ...ideas.flatMap((idea) => idea.threadId ?? []),
+        ...(yield* threads.listAppOwnedChildThreadIds(lead)),
+      ]);
+      others.delete(lead);
+      if (yield* isBusy(lead, input.runId)) return;
+      for (const other of others) {
+        if (yield* isBusy(other)) return;
+      }
+      // What is recorded under the goal, not when: two writes can share a timestamp.
+      const recorded = yield* sql<{ readonly payload: string }>`
+        SELECT payload_json AS payload FROM tide_discovery_ideas
+        WHERE project_id = ${projectId} AND json_extract(payload_json, '$.goalId') = ${goal.id}
+        ORDER BY idea_id
+      `;
+      const mark = `${goal.plan?.at ?? ""}|${recorded.length}|${fingerprint(recorded.map((row) => row.payload).join("\n"))}`;
+      const stalls = goal.drive?.mark === mark ? goal.drive.stalls + 1 : 0;
+      const stalled = stalls >= DRIVE_STALLS_MAX;
+      // Once stalled, the note stays as first written until something is recorded.
+      if (stalled && goal.drive?.state === "stalled") return;
+      const { id: _id, name: _name, leadThreadId: _lead, ...brief } = goal;
+      yield* sql`
+        UPDATE tide_discovery_goals SET brief_json = ${encodeBrief({
+          ...brief,
+          drive: { state: stalled ? "stalled" : "woke", stalls, mark, at: yield* nowIso },
+        })}
+        WHERE project_id = ${projectId} AND goal_id = ${goal.id}
+      `;
+      yield* changed(projectId);
+      if (stalled) return;
+      yield* send({ projectId, threadId: lead, text: carryOn(goal, open) });
+    },
+    (effect, input) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("discovery.board.thread-stopped-failed", {
+            threadId: input.threadId,
+            cause,
+          }),
+        ),
+      ),
+  );
+
   return DiscoveryBoard.of({
+    threadStopped,
     boards,
     isEnabled,
     read,

@@ -5,7 +5,7 @@ import {
   discoveryCloudRows,
   discoveryIdeasByGoal,
   discoveryIdeasInPlay,
-  discoveryTileSteps,
+  discoveryPlannedIdeaIds,
   discoveryWaitingIdeas,
 } from "./discoveryBoard.logic";
 
@@ -97,6 +97,24 @@ describe("discoveryWaitingIdeas", () => {
   });
 });
 
+describe("discoveryPlannedIdeaIds", () => {
+  it("counts an idea only under the goal whose plan names it", () => {
+    const planned = discoveryPlannedIdeaIds({
+      goals: [
+        {
+          id: "g1",
+          plan: {
+            next: [{ text: "a", ideaId: "mine" }, { text: "b", ideaId: "theirs" }, { text: "c" }],
+          },
+        } as never,
+        { id: "g2" } as never,
+      ],
+      ideas: [{ id: "mine", goalId: "g1" } as never, { id: "theirs", goalId: "g2" } as never],
+    });
+    expect([...planned]).toEqual(["mine"]);
+  });
+});
+
 describe("discoveryIdeasInPlay", () => {
   const idea = (id: string, status = "slow") => ({ id, status }) as never;
   const ideas = [idea("parked"), idea("second"), idea("first"), idea("won", "win")];
@@ -120,20 +138,5 @@ describe("discoveryIdeasInPlay", () => {
     expect(discoveryIdeasInPlay({}, ideas).setAside).toEqual([]);
     const stale = { plan: { standing: "", at: "", next: [{ text: "a", ideaId: "gone" }] } };
     expect(discoveryIdeasInPlay(stale as never, ideas).pursued).toHaveLength(4);
-  });
-});
-
-describe("discoveryTileSteps", () => {
-  it("counts what is done and names only the next few steps", () => {
-    const step = (name: string, state: string) => ({ name, state }) as never;
-    const steps = [
-      step("a", "done"),
-      step("b", "done"),
-      step("c", "current"),
-      ...["d", "e", "f", "g"].map((name) => step(name, "upcoming")),
-    ];
-    const view = discoveryTileSteps({ steps, rewrite: ["no_steps_ahead"] }, steps[2]!);
-    expect(view).toMatchObject({ done: 2, more: 1, unlisted: true });
-    expect(view.ahead.map((entry) => entry.name)).toEqual(["d", "e", "f"]);
   });
 });

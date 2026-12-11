@@ -204,8 +204,17 @@ export type DiscoveryCloud = typeof DiscoveryCloud.Type;
 export const DiscoveryPath = Schema.Struct({
   name: Schema.String,
   steps: Schema.Array(Schema.String),
+  /**
+   * The stage after `steps` where the result has to be big enough for the goal's bar. Passing the
+   * stages before it shows a claim is true; this one is whether it matters.
+   */
+  bar: Schema.optionalKey(Schema.String),
 });
 export type DiscoveryPath = typeof DiscoveryPath.Type;
+
+/** A path's stages in order, the bar last. */
+export const discoveryPathStages = (path: DiscoveryPath): ReadonlyArray<string> =>
+  path.bar === undefined ? path.steps : [...path.steps, path.bar];
 
 /**
  * What a goal's lead would do next, which the owner reads before anything else on the board. The
@@ -216,11 +225,44 @@ export const DiscoveryPlan = Schema.Struct({
   standing: Schema.String,
   /** Most important first. */
   next: Schema.Array(
-    Schema.Struct({ text: Schema.String, ideaId: Schema.optionalKey(DiscoveryIdeaId) }),
+    Schema.Struct({
+      text: Schema.String,
+      ideaId: Schema.optionalKey(DiscoveryIdeaId),
+      /**
+       * What the owner last said about this move from the board. `text` is the choice they
+       * pressed on a question about the move's idea, or the start of what they typed. It stays
+       * while the lead keeps the move as written.
+       */
+      said: Schema.optionalKey(
+        Schema.Struct({
+          answer: Schema.Literals(["go", "not_now", "note"]),
+          text: Schema.optionalKey(Schema.String),
+          at: IsoDateTime,
+        }),
+      ),
+    }),
   ),
   at: IsoDateTime,
 });
 export type DiscoveryPlan = typeof DiscoveryPlan.Type;
+
+/**
+ * What the board last did to keep a goal moving while the owner is away. The board writes it; no
+ * agent can.
+ */
+export const DiscoveryDrive = Schema.Struct({
+  /**
+   * `woke`: the lead stopped with moves it could make, and was sent back to work. `stalled`: it
+   * was sent back and stopped again with nothing new recorded, so it is left alone.
+   */
+  state: Schema.Literals(["woke", "stalled"]),
+  /** Wake-ups in a row after which nothing new was recorded. */
+  stalls: NonNegativeInt,
+  /** The goal's records at that time; a different one later means work was recorded. */
+  mark: Schema.String,
+  at: IsoDateTime,
+});
+export type DiscoveryDrive = typeof DiscoveryDrive.Type;
 
 export const DiscoveryBrief = Schema.Struct({
   goal: Schema.String,
@@ -228,7 +270,12 @@ export const DiscoveryBrief = Schema.Struct({
   edge: Schema.optionalKey(Schema.String),
   rules: Schema.Array(Schema.String),
   paths: Schema.optionalKey(Schema.Array(DiscoveryPath)),
+  /** What reaching the end is called, such as `Problem solved`. Every idea's steps end at it. */
+  finish: Schema.optionalKey(Schema.String),
   plan: Schema.optionalKey(DiscoveryPlan),
+  /** The owner paused the goal: the board wakes none of its threads until it is resumed. */
+  paused: Schema.optionalKey(Schema.Boolean),
+  drive: Schema.optionalKey(DiscoveryDrive),
 });
 export type DiscoveryBrief = typeof DiscoveryBrief.Type;
 
@@ -344,6 +391,15 @@ export const DiscoveryTellLeadInput = Schema.Struct({
   ideaId: Schema.optionalKey(DiscoveryIdeaId),
   text: Schema.optionalKey(OwnerNote),
   tidy: Schema.optionalKey(Schema.Boolean),
+  /** One move of the goal's plan, by its place in `next`, answered or written about. */
+  move: Schema.optionalKey(
+    Schema.Struct({
+      index: NonNegativeInt,
+      answer: Schema.optionalKey(Schema.Literals(["go", "not_now"])),
+    }),
+  ),
+  /** Pauses the goal, or resumes it, and tells its lead. */
+  hold: Schema.optionalKey(Schema.Boolean),
 });
 export type DiscoveryTellLeadInput = typeof DiscoveryTellLeadInput.Type;
 

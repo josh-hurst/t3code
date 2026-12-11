@@ -12483,7 +12483,12 @@
   "8010001421cffc49": "Uma nota para a thread principal",
   "73951fbbb7dedf72": "Não foi possível enviar.",
   "4624aac2c57dcad2": "Sua resposta sobre esta ideia",
+  "1ba11c8425f71e31": ["Você disse “Pode seguir” · ", ["when"]],
+  "f7f4043c739904dd": ["Você disse “Agora não” · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Sua resposta sobre este passo",
   "243f6189837a7fd5": ["Plano escrito ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -12542,11 +12547,17 @@
   "d92f27e62281be64": "Abrir",
   "feafda6832413226": "Enviar",
   "2a33c2fcdded6f15": "Enviado.",
+  "9a34e253c7b51fd7": "Alterar",
+  "6adc2e64a56a9c10": "Agora não",
   "cd41d155b1b1f39e": "Sem meta",
   "2d2a7c41e95ea7a1": "Ideias que nenhuma thread de meta assumiu.",
   "7463c82562b8e2ee": "Ainda não há plano. Peça uma atualização à thread principal e ela escreve em que pé isto está e o que buscar em seguida.",
   "405bb3f1fbbfbed6": "A seguir",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Pedir uma atualização à thread principal",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Pedido enviado. O quadro muda conforme a thread principal escreve.",
   "caa46683aabb6112": "Nada está sendo feito para esta meta.",
   "c43e6ba87114e495": "Ocultar",
@@ -12690,6 +12701,8 @@
   "555be1399e28dc56": "Regras",
   "8b7f06a226bbe045": "Ideia",
   "0854c46d8bc6f4e2": "Adicione um projeto para usar o Discovery.",
+  "621d9d04a7e9852c": "Verificado por outro modelo",
+  "6a2f8f8ad6615591": "Meta alcançada",
   "9a24f290f2de7a73": "Passado a todo agente que lê o quadro",
   "41c54897cfacc4aa": "Ainda não há meta. Diga a um agente deste projeto o que você busca e o que vale o esforço. Ele escreve isso aqui.",
   "0df2b1734cefa14b": "escrita pela thread principal a partir do que você diz a ela",
@@ -12706,17 +12719,6 @@
   "4414fc0f51e6bf06": "Nada foi decidido por você no último dia.",
   "16fb3be87d0f45a6": "O Discovery está ativado neste projeto. Os agentes nas threads dele recebem as ferramentas do quadro. Desativá-lo as oculta e mantém tudo no quadro.",
   "2ed1fbd5e7012da1": "Desativar o Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " etapa concluída"],
-        "other": [["count"], " etapas concluídas"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["e mais ", ["count"]],
   "2e950da1837aac63": "Retorno ainda não avaliado",
   "1a8772aaa7ab9173": [
     "Retorno",
@@ -12768,6 +12770,8 @@
     }
   ],
   "0bdc6f923e241466": "Etapas seguintes não listadas",
+  "a491614ff533e166": "Verificado por outro modelo",
+  "3eb2bfa6d769de5e": "Meta alcançada",
   "26ea1bc60a71e117": "Esperando você",
   "7a80c0ce516e2dd9": "Vitória verificada",
   "e2409a74e480d0c1": "Bloqueada",

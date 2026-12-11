@@ -141,26 +141,6 @@ export function discoveryCloudRows(
   };
 }
 
-const TILE_STEPS_AHEAD = 3;
-
-/**
- * What a tile says about an idea's steps. Finished steps are a count and only the next few ahead
- * are named, so the step being worked on is what the eye lands on. `unlisted` is set when the
- * record stops at the present though the idea cannot be at its end.
- */
-export function discoveryTileSteps(
-  idea: Pick<DiscoveryIdea, "steps" | "rewrite">,
-  current: DiscoveryIdea["steps"][number] | null,
-) {
-  const ahead = idea.steps.filter((step) => step !== current && step.state !== "done");
-  return {
-    done: idea.steps.filter((step) => step !== current && step.state === "done").length,
-    ahead: ahead.slice(0, TILE_STEPS_AHEAD),
-    more: Math.max(0, ahead.length - TILE_STEPS_AHEAD),
-    unlisted: idea.rewrite?.includes("no_steps_ahead") === true,
-  };
-}
-
 /** The active ideas under the goal each works toward, goals in board order, unfiled ideas last. */
 export function discoveryIdeasByGoal(
   board: Pick<DiscoveryBoard, "goals" | "ideas">,
@@ -201,6 +181,24 @@ export function discoveryIdeasInPlay(
     ...ideas.filter((idea) => idea.status === "win" && !named.has(idea.id)),
   ];
   return { pursued, setAside: ideas.filter((idea) => !pursued.includes(idea)) };
+}
+
+/**
+ * The ideas a plan names under their own goal. What they need from the owner is answered on the
+ * plan, beside the move it belongs to, so the list of everything else that needs the owner
+ * leaves them out.
+ */
+export function discoveryPlannedIdeaIds(
+  board: Pick<DiscoveryBoard, "goals" | "ideas">,
+): ReadonlySet<string> {
+  const planned = new Set<string>();
+  for (const goal of board.goals) {
+    for (const move of goal.plan?.next ?? []) {
+      const idea = board.ideas.find((candidate) => candidate.id === move.ideaId);
+      if (idea !== undefined && idea.goalId === goal.id) planned.add(idea.id);
+    }
+  }
+  return planned;
 }
 
 /**

@@ -12449,7 +12449,12 @@
   "8010001421cffc49": "Una nota para el hilo principal",
   "73951fbbb7dedf72": "No se pudo enviar.",
   "4624aac2c57dcad2": "Tu respuesta sobre esta idea",
+  "1ba11c8425f71e31": ["Dijiste «Adelante» · ", ["when"]],
+  "f7f4043c739904dd": ["Dijiste «Ahora no» · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Tu respuesta sobre este paso",
   "243f6189837a7fd5": ["Plan escrito ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -12508,11 +12513,17 @@
   "d92f27e62281be64": "Abrir",
   "feafda6832413226": "Enviar",
   "2a33c2fcdded6f15": "Enviado.",
+  "9a34e253c7b51fd7": "Cambiar",
+  "6adc2e64a56a9c10": "Ahora no",
   "cd41d155b1b1f39e": "Sin objetivo",
   "2d2a7c41e95ea7a1": "Ideas que ningún hilo de un objetivo ha asumido.",
   "7463c82562b8e2ee": "Aún no hay plan. Pide una actualización al hilo principal y escribirá en qué punto está esto y qué seguir a continuación.",
   "405bb3f1fbbfbed6": "A continuación",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Pedir una actualización al hilo principal",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Solicitado. El tablero cambia a medida que escribe el hilo principal.",
   "caa46683aabb6112": "No se está trabajando en nada para este objetivo.",
   "c43e6ba87114e495": "Ocultar",
@@ -12656,6 +12667,8 @@
   "555be1399e28dc56": "Reglas",
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Añade un proyecto para usar Discovery.",
+  "621d9d04a7e9852c": "Revisado por otro modelo",
+  "6a2f8f8ad6615591": "Objetivo alcanzado",
   "9a24f290f2de7a73": "Se da a cada agente que lee el tablero",
   "41c54897cfacc4aa": "Aún no hay objetivo. Dile a un agente de este proyecto qué buscas y qué merece el esfuerzo. Él lo escribirá aquí.",
   "0df2b1734cefa14b": "escrito por su hilo principal a partir de lo que le dices",
@@ -12672,17 +12685,6 @@
   "4414fc0f51e6bf06": "No se decidió nada por ti en el último día.",
   "16fb3be87d0f45a6": "Discovery está activado en este proyecto. Los agentes de sus hilos reciben las herramientas del tablero. Al desactivarlo se ocultan y todo lo del tablero se conserva.",
   "2ed1fbd5e7012da1": "Desactivar Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " paso hecho"],
-        "other": [["count"], " pasos hechos"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["y ", ["count"], " más"],
   "2e950da1837aac63": "Recompensa aún sin calificar",
   "1a8772aaa7ab9173": [
     "Recompensa",
@@ -12734,6 +12736,8 @@
     }
   ],
   "0bdc6f923e241466": "Pasos posteriores sin indicar",
+  "a491614ff533e166": "Revisado por otro modelo",
+  "3eb2bfa6d769de5e": "Objetivo alcanzado",
   "26ea1bc60a71e117": "Esperándote",
   "7a80c0ce516e2dd9": "Éxito verificado",
   "e2409a74e480d0c1": "Bloqueada",

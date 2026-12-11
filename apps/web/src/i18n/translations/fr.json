@@ -12529,7 +12529,12 @@
   "8010001421cffc49": "Une note pour le fil principal",
   "73951fbbb7dedf72": "L’envoi a échoué.",
   "4624aac2c57dcad2": "Votre réponse à propos de cette idée",
+  "1ba11c8425f71e31": ["Vous avez dit « Allez-y » · ", ["when"]],
+  "f7f4043c739904dd": ["Vous avez dit « Pas maintenant » · ", ["when"]],
+  "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
+  "8ea6068cf22fb5c9": "Votre réponse sur cette étape",
   "243f6189837a7fd5": ["Plan rédigé ", ["when"]],
+  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -12588,11 +12593,17 @@
   "d92f27e62281be64": "Ouvrir",
   "feafda6832413226": "Envoyer",
   "2a33c2fcdded6f15": "Envoyé.",
+  "9a34e253c7b51fd7": "Modifier",
+  "6adc2e64a56a9c10": "Pas maintenant",
   "cd41d155b1b1f39e": "Sans objectif",
   "2d2a7c41e95ea7a1": "Idées qu’aucun fil d’un objectif n’a reprises.",
   "7463c82562b8e2ee": "Pas encore de plan. Demandez un point au fil principal : il écrira où en sont les choses et quoi poursuivre ensuite.",
   "405bb3f1fbbfbed6": "À suivre",
+  "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
+  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Demander un point au fil principal",
+  "8035647c4c7a4b1e": "Resume",
+  "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Demandé. Le tableau change à mesure que le fil principal écrit.",
   "caa46683aabb6112": "Rien n’est en cours pour cet objectif.",
   "c43e6ba87114e495": "Masquer",
@@ -12747,6 +12758,8 @@
   "555be1399e28dc56": "Règles",
   "8b7f06a226bbe045": "Idée",
   "0854c46d8bc6f4e2": "Ajoutez un projet pour utiliser Discovery.",
+  "621d9d04a7e9852c": "Vérifié par un autre modèle",
+  "6a2f8f8ad6615591": "Objectif atteint",
   "9a24f290f2de7a73": "Transmis à chaque agent qui lit le tableau",
   "41c54897cfacc4aa": "Pas encore d’objectif. Dites à un agent de ce projet ce que vous cherchez et ce qui vaut l’effort. Il l’écrit ici.",
   "0df2b1734cefa14b": "rédigé par son fil principal à partir de ce que vous lui dites",
@@ -12763,17 +12776,6 @@
   "4414fc0f51e6bf06": "Rien n’a été décidé pour vous au cours du dernier jour.",
   "16fb3be87d0f45a6": "Discovery est activé pour ce projet. Les agents de ses fils reçoivent les outils du tableau. Le désactiver les masque et conserve tout le contenu du tableau.",
   "2ed1fbd5e7012da1": "Désactiver Discovery",
-  "8c6dd5c89563377b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " étape terminée"],
-        "other": [["count"], " étapes terminées"]
-      }
-    ]
-  ],
-  "9bfb06fb47f757bb": ["et ", ["count"], " de plus"],
   "2e950da1837aac63": "Gain pas encore noté",
   "1a8772aaa7ab9173": [
     "Gain",
@@ -12825,6 +12827,8 @@
     }
   ],
   "0bdc6f923e241466": "Étapes suivantes non indiquées",
+  "a491614ff533e166": "Vérifié par un autre modèle",
+  "3eb2bfa6d769de5e": "Objectif atteint",
   "26ea1bc60a71e117": "Vous attend",
   "7a80c0ce516e2dd9": "Succès vérifié",
   "e2409a74e480d0c1": "Bloquée",
