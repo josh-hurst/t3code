@@ -160,3 +160,14 @@ export function discoveryIdeasByGoal(
     ...(unfiled.length === 0 ? [] : [{ goal: null, ideas: unfiled }]),
   ];
 }
+
+/**
+ * Ideas that wait on the owner with no question filed for them, as an import of old threads leaves
+ * them. They are listed with the questions so the owner can still answer from the board.
+ */
+export function discoveryWaitingIdeas(
+  board: Pick<DiscoveryBoard, "ideas" | "decisions">,
+): ReadonlyArray<DiscoveryIdea> {
+  const asked = new Set(board.decisions.map((decision) => decision.ideaId));
+  return board.ideas.filter((idea) => idea.status === "waiting_on_you" && !asked.has(idea.id));
+}

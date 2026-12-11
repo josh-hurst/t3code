@@ -251,6 +251,164 @@ describe("DiscoveryBoard", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("holds a tile to a glance and says when no work is listed ahead", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      const background =
+        "Claim: under classical physics no waveform yields net electricity in a 50 MJ copper coil for 1 ms pulses, while optimal shaping adds 7.28 MJ on 30 T Bitter coils. Both runs passed.";
+      const long = yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        name: "Hill climb: deep brain stimulation from the scalp (tishvlimit)",
+        headline:
+          "1 ms ceilings reproduce (0.4575 at 50 MJ, 0.5764 at 100 MJ); audit UNRESOLVED on the untested 200 ms and +7.28 MJ claims",
+        detail: background,
+        about: background,
+        steps: [
+          { name: "Test", state: "done", note: "PASS" },
+          { name: "Repair scorer (owner's call), recheck, then climb again", state: "current" },
+        ],
+      });
+      const limits = DiscoveryBoard.DISCOVERY_TILE_LIMITS;
+      assert.isAtMost(long.idea.name.length, limits.name);
+      assert.isAtMost(long.idea.headline!.length, limits.headline);
+      assert.isAtMost(long.idea.detail!.length, limits.detail);
+      assert.isAtMost(long.idea.steps[1]!.name.length, limits.stepName);
+      assert.isTrue(long.idea.detail!.endsWith("…"));
+      // The background has a home that is not the tile, and keeps its full text there.
+      assert.equal(long.idea.about, background);
+      // One note names every field that was cut; another says the path stops at the present.
+      assert.equal(long.notes.length, 2);
+      for (const field of ["`name`", "`headline`", "`detail`", "`steps[].name`"]) {
+        assert.include(long.notes[0], field);
+      }
+      assert.include(long.notes[1], "upcoming");
+
+      const short = yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        name: "Scalp deep brain stimulation",
+        headline: "Deep score -1.652 of 0.05",
+        detail: "Scorer ruled unsound; repair is the owner's call.",
+        steps: [
+          { name: "Test", state: "done", note: "PASS" },
+          { name: "Repair scorer", state: "current" },
+          { name: "Check by another model", state: "upcoming" },
+          { name: "Owner decides", state: "upcoming" },
+        ],
+      });
+      assert.deepEqual(short.notes, []);
+      // An attempt alone is not a list of steps, so it is not asked for one again.
+      const attempt = yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        attempt: { way: "Mesh refinement" },
+      });
+      assert.deepEqual(attempt.notes, []);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("takes the owner's words from the board to the thread behind the work", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      const old = DiscoveryIdeaId.make("old-anomaly");
+      yield* board.writeBrief({
+        projectId,
+        caller: climber,
+        goalId: "physics",
+        name: "Physics",
+        goal: "Explain the anomaly.",
+        lead: false,
+      });
+      // `second` was started by `checker`, so `checker` is the thread the owner would open.
+      const imported = yield* board.importIdea({
+        projectId,
+        caller: climber,
+        goalId: "physics",
+        ideaId: old,
+        name: "Old anomaly",
+        status: "waiting_on_you",
+        steps: [
+          { name: "Repair the scorer", state: "current" },
+          { name: "Check by another model", state: "upcoming" },
+          { name: "Owner decides", state: "upcoming" },
+        ],
+        ways: [{ name: "Mesh refinement", attempts: 2 }],
+        threads: [{ threadId: sameModel.threadId, attempts: 2 }],
+      });
+      // Waiting on the owner with nothing to answer is said to the importer.
+      assert.equal(imported.notes.length, 1);
+      assert.include(imported.notes[0], "t3_discovery_ask");
+      const lead = (yield* board.read(projectId)).goals.find((goal) => goal.id === "physics");
+      assert.equal(lead?.leadThreadId, checker.threadId);
+
+      // A typed reply reaches that thread, names the idea, and ends the wait.
+      yield* board.tellLead({ projectId, ideaId: old, text: "Repair it, then recheck." });
+      const reply = (yield* Ref.get(sent)).at(-1);
+      assert.equal(reply?.threadId, checker.threadId);
+      assert.include(reply?.text, "Old anomaly");
+      assert.include(reply?.text, "Repair it, then recheck.");
+      assert.equal((yield* board.read(projectId)).ideas[0]?.status, "slow");
+
+      // A question the importer files is answered to the thread that did the work, in the
+      // owner's own words when no option fits.
+      yield* board.writeIdea({
+        projectId,
+        caller: sameModel,
+        ideaId: old,
+        status: "waiting_on_you",
+      });
+      const { id } = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: climber,
+        ideaId: old,
+        question: "Repair the scorer or shelve?",
+        options: ["Repair", "Shelve"],
+      });
+      yield* board.answerDecision({
+        projectId,
+        decisionId: id,
+        note: "Repair, but cap it at a day.",
+      });
+      const answer = (yield* Ref.get(sent)).at(-1);
+      // An answered idea stops asking for the owner.
+      assert.equal((yield* board.read(projectId)).ideas[0]?.status, "slow");
+      assert.equal(answer?.threadId, checker.threadId);
+      assert.include(answer?.text, "cap it at a day");
+      assert.deepEqual((yield* board.read(projectId)).decisions, []);
+      assert.equal(
+        (yield* board.readForAgent(projectId)).answers[0]?.answer,
+        "Repair, but cap it at a day.",
+      );
+      // A question too long to read at a glance is refused, not cut: the owner answers it whole.
+      assert.isUndefined(
+        DiscoveryBoard.discoveryAskTooLong({ text: "Repair?", options: ["Repair", "Shelve"] }),
+      );
+      assert.include(DiscoveryBoard.discoveryAskTooLong({ text: "x".repeat(161) }), "160");
+      assert.include(
+        DiscoveryBoard.discoveryAskTooLong({
+          text: "Repair?",
+          options: ["Check the result against a source, then accept"],
+        }),
+        "buttons",
+      );
+      // Neither an option nor words is not an answer.
+      const again = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: climber,
+        question: "Anything else?",
+        options: ["Yes", "No"],
+      });
+      const empty = yield* Effect.flip(board.answerDecision({ projectId, decisionId: again.id }));
+      assert.equal(empty.reason, "not_found");
+    }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("keeps each goal's rules, lead and ideas apart", () =>
     Effect.gen(function* () {
       const board = yield* boardOn;

@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { DiscoverySectionHeading } from "./DiscoveryBoardView";
 import { DISCOVERY_ENDING_BADGE, DISCOVERY_ENDING_LABEL } from "./discoveryBoard.logic";
 import { DiscoveryDecisionRow } from "./DiscoveryDecisions";
+import { DiscoveryReplyBox, useDiscoveryTell } from "./DiscoveryReply";
 import {
   DiscoveryPayoffLine,
   DiscoveryStatusPill,
@@ -107,6 +108,7 @@ export function DiscoveryIdeaView({
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}:00Z`);
   const setIdea = useAtomCommand(discoveryEnvironment.setIdea);
+  const tell = useDiscoveryTell(environmentId, board.projectId);
   const ways = discoveryWayCounts(idea);
   const decisions = board.decisions.filter((decision) => decision.ideaId === idea.id);
   const ending = idea.ending;
@@ -139,6 +141,7 @@ export function DiscoveryIdeaView({
           {" · "}
           {gt`started ${{ when: formatRelativeTimeLabel(idea.createdAt, now, m) }} · last written ${{ updated: formatRelativeTimeLabel(idea.updatedAt, now, m) }}`}
         </p>
+        {idea.about === undefined ? null : <p className="m-0 px-4 pt-2">{idea.about}</p>}
         <div className="grid grid-cols-2 gap-2 px-4 pt-3 @xl/discovery:grid-cols-4">
           <Stamp
             value={`${ways.tried} / ${ways.total}`}
@@ -175,6 +178,19 @@ export function DiscoveryIdeaView({
           )}
         </p>
       </section>
+
+      {idea.ending !== undefined ? null : (
+        <section className="rounded-xl border bg-card px-4 py-3">
+          <DiscoveryReplyBox
+            send={(text) => tell({ ideaId: idea.id }, text)}
+            canOperate={canOperate}
+            placeholder={gt`Say what to do next, push back or add a hunch. It goes to the thread working on this.`}
+            label={gt`A note about this idea`}
+            sendLabel={<T context="verb, sends a typed reply">Send</T>}
+            sentLabel={<T context="a typed reply was sent">Sent.</T>}
+          />
+        </section>
+      )}
 
       {decisions.length === 0 ? null : (
         <section className="rounded-xl border border-warning/50 bg-card pb-1">

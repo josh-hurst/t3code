@@ -12478,10 +12478,10 @@
   "da8a86d407f89058": "Expandir todas as pastas",
   "7e23a7462deca63c": "Removido",
   "9aea542ec6a53fc9": "Adicionado",
-  "f273b206d76b596b": "Não foi possível enviar a nota.",
   "4b93707d28ad0d21": "A meta a que esta nota se refere",
   "069591a3f584f03a": "Deixe um pensamento, uma regra ou uma objeção. Vai para a thread principal.",
   "8010001421cffc49": "Uma nota para a thread principal",
+  "4624aac2c57dcad2": "Sua resposta sobre esta ideia",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12511,10 +12511,12 @@
   ],
   "d80942f51265d82c": "Nota para",
   "2de8625a902438df": "Ainda não há thread principal. O primeiro agente que escrever uma meta neste quadro a conduz, e as notas que você escrever aqui vão para ele.",
-  "7f3b941a8d236c43": "Esta meta ainda não tem thread principal. O primeiro agente que a assumir passa a conduzi-la, e as notas que você escrever aqui vão para ele.",
   "06d93bbde52f13aa": "Enviar para a thread principal",
-  "b42f39ab09980df6": "Abrir a thread principal",
   "2d3764b0e4f9ad1b": "Enviado para a thread principal.",
+  "b42f39ab09980df6": "Abrir a thread principal",
+  "feafda6832413226": "Enviar",
+  "2a33c2fcdded6f15": "Enviado.",
+  "d92f27e62281be64": "Abrir",
   "d90882c09bfa30cb": "Ainda não há meta. O agente principal a escreve na primeira vez que lê este quadro.",
   "af0e4d5c6756695a": [
     "Meta: ",
@@ -12584,6 +12586,8 @@
   "49ae501f4aba89f3": "Não verificado na AWS: a linha de comando dela não está instalada ou está desconectada neste computador.",
   "3e44d0451506a28e": "Paradas no último dia",
   "ba588fd7465678a5": "Ainda em execução",
+  "6537e5361e1a3b8b": "Ou responda com suas próprias palavras",
+  "0b7f12faa962d2ce": "Sua própria resposta a esta pergunta",
   "7be97e025e2b94d7": [
     "Se você não fizer nada: ",
     {
@@ -12591,7 +12595,6 @@
       "v": "v"
     }
   ],
-  "d92f27e62281be64": "Abrir",
   "50cf7f7cd7ec4782": "Como as ideias terminaram",
   "b5f41737aad9d802": ["Tudo ", ["total"]],
   "107f59b4237ab667": "Carregando a gaveta…",
@@ -12615,6 +12618,8 @@
   "381eb74b1e48599b": "encontrada por uma rodada de resgate · nunca tentada",
   "a728185fad9c6cb9": "nunca tentada",
   "09d9d36bb59915cb": ["iniciada ", ["when"], " · última escrita ", ["updated"]],
+  "2906ed8681bcb1b0": "Diga o que fazer a seguir, faça uma objeção ou adicione um palpite. Vai para a thread que está trabalhando nisso.",
+  "611ae80bf6691c84": "Uma nota sobre esta ideia",
   "6a7b73ecb0612434": "abordagens tentadas",
   "64420705b9ec4b8a": "tentativas registradas",
   "d6a69c640377c4ec": "threads / modelos que trabalharam nela",
@@ -12682,6 +12687,7 @@
   "555be1399e28dc56": "Regras",
   "8b7f06a226bbe045": "Ideia",
   "0854c46d8bc6f4e2": "Adicione um projeto para usar o Discovery.",
+  "73951fbbb7dedf72": "Não foi possível enviar.",
   "9a24f290f2de7a73": "Passado a todo agente que lê o quadro",
   "41c54897cfacc4aa": "Ainda não há meta. Diga a um agente deste projeto o que você busca e o que vale o esforço. Ele escreve isso aqui.",
   "0df2b1734cefa14b": "escrita pela thread principal a partir do que você diz a ela",

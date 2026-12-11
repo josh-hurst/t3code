@@ -67,6 +67,7 @@ const STOP_OPTIONS = ["Push harder", "Let it stop"] as const;
 
 const StoredIdea = Schema.Struct({
   name: Schema.String,
+  about: Schema.optionalKey(Schema.String),
   goalId: Schema.optionalKey(DiscoveryGoalId),
   status: DiscoveryStatus,
   headline: Schema.optionalKey(Schema.String),
@@ -98,7 +99,11 @@ const StoredDecision = Schema.Struct({
   /** A stop the rules held for the owner: the last option ends the idea this way. */
   stop: Schema.optionalKey(StoredEnding),
   answer: Schema.optionalKey(
-    Schema.Struct({ option: NonNegativeInt, note: Schema.optionalKey(Schema.String) }),
+    // No `option` when the owner typed a reply instead of picking one.
+    Schema.Struct({
+      option: Schema.optionalKey(NonNegativeInt),
+      note: Schema.optionalKey(Schema.String),
+    }),
   ),
 });
 type StoredDecision = typeof StoredDecision.Type;
@@ -156,6 +161,91 @@ const clipOptional = (value: string | undefined, max: number): string | undefine
   const clipped = clip(value, max);
   return clipped.length === 0 ? undefined : clipped;
 };
+
+/** What a tile holds at a glance. The agent tools state the same numbers. */
+export const DISCOVERY_TILE_LIMITS = {
+  name: 48,
+  headline: 80,
+  detail: 160,
+  stepName: 40,
+  stepNote: 60,
+} as const;
+const ABOUT_MAX = 800;
+
+/** A question is read at a glance and its options are buttons. The agent tool states the same. */
+export const DISCOVERY_ASK_LIMITS = { text: 160, option: 40 } as const;
+
+/**
+ * Why an item for the owner is refused, when it is too long to read at a glance. Refused and not
+ * cut, so the owner never answers a question that lost its end; nothing is stored until it fits.
+ */
+export function discoveryAskTooLong(input: {
+  readonly text: string;
+  readonly options?: ReadonlyArray<string> | undefined;
+}): string | undefined {
+  const length = Array.from(input.text.trim()).length;
+  if (length > DISCOVERY_ASK_LIMITS.text) {
+    return `\`text\` is ${length} characters. The owner reads it at a glance: say it in one sentence of at most ${DISCOVERY_ASK_LIMITS.text} characters and put the background in \`note\`.`;
+  }
+  const long = (input.options ?? []).filter(
+    (option) => Array.from(option.trim()).length > DISCOVERY_ASK_LIMITS.option,
+  );
+  return long.length === 0
+    ? undefined
+    : `Options are buttons: a few words each, at most ${DISCOVERY_ASK_LIMITS.option} characters. Too long: ${long.map((option) => `"${option}"`).join(", ")}.`;
+}
+
+/**
+ * Text for a tile, cut at a word when it is too long. A cut is recorded in `over` so the writer
+ * is told to send it shorter: a board of clipped paragraphs is the failure this prevents.
+ */
+const fit = (value: string, max: number, field: string, over: Map<string, number>): string => {
+  const text = value.trim().replace(/\s+/g, " ");
+  const characters = Array.from(text);
+  if (characters.length <= max) return text;
+  over.set(field, max);
+  const cut = characters.slice(0, max - 1).join("");
+  const word = cut.lastIndexOf(" ");
+  return `${(word > max / 2 ? cut.slice(0, word) : cut).replace(/[\s.,;:·(-]+$/, "")}…`;
+};
+const fitOptional = (
+  value: string | undefined,
+  max: number,
+  field: string,
+  over: Map<string, number>,
+): string | undefined => {
+  if (value === undefined) return undefined;
+  const fitted = fit(value, max, field, over);
+  return fitted.length === 0 ? undefined : fitted;
+};
+const overNote = (over: ReadonlyMap<string, number>): ReadonlyArray<string> =>
+  over.size === 0
+    ? []
+    : [
+        `Too long and cut: ${Array.from(over, ([field, max]) => `\`${field}\` (${max} characters)`).join(", ")}. Send them again within those lengths. A tile is read at a glance; the idea's background goes in \`about\`.`,
+      ];
+/**
+ * Said when a list of steps stops at or just past the present, since the owner reads the rest as
+ * the work left. Until another model has checked the result, that check and what follows it are
+ * known to be ahead, so one step ahead is not yet the whole path.
+ */
+const stepsAheadNote = (
+  steps: ReadonlyArray<DiscoveryStep>,
+  checkedByOther: boolean,
+): ReadonlyArray<string> => {
+  if (steps.length === 0) {
+    return [
+      "No `steps` are listed. Send the whole path: what is done, the one `current` step, and every step still ahead as `upcoming`.",
+    ];
+  }
+  const ahead = steps.filter((step) => step.state === "upcoming").length;
+  if (ahead >= (checkedByOther ? 1 : 2)) return [];
+  return [
+    checkedByOther
+      ? "`steps` lists nothing after the current step, so the owner sees no work left. Add each step still ahead as its own `upcoming` step. If the current step is the last, leave it."
+      : `\`steps\` lists ${ahead === 0 ? "nothing" : "one step"} after the current step. No other model has checked this result yet, so at least that check and what is done with the result are still ahead. Send \`steps\` again with every remaining stage as its own \`upcoming\` step. If the current step is that check, leave it.`,
+  ];
+};
 const sameName = (left: string, right: string) =>
   left.trim().toLowerCase() === right.trim().toLowerCase();
 
@@ -185,6 +275,8 @@ export interface DiscoveryIdeaWrite {
   /** Files the idea under this goal. Without it: where it is, or the caller's goal. */
   readonly goalId?: DiscoveryGoalId | undefined;
   readonly name?: string | undefined;
+  /** What the idea claims and how it got here. Shown when the idea is opened, not on its tile. */
+  readonly about?: string | undefined;
   readonly status?: DiscoveryStatus | undefined;
   readonly headline?: string | undefined;
   readonly detail?: string | undefined;
@@ -226,6 +318,7 @@ export interface DiscoveryIdeaImport {
   readonly ideaId: DiscoveryIdeaId;
   readonly goalId?: DiscoveryGoalId | undefined;
   readonly name: string;
+  readonly about?: string | undefined;
   readonly status?: DiscoveryStatus | undefined;
   readonly headline?: string | undefined;
   readonly detail?: string | undefined;
@@ -436,15 +529,18 @@ function discoveryEarlyStop(idea: { readonly ways: ReadonlyArray<DiscoveryWay> }
   return `A way counts as run dry after ${DISCOVERY_RUN_DRY_ATTEMPTS} attempts. ${parts.join(". ")}.`;
 }
 
-function normalizeSteps(steps: ReadonlyArray<DiscoveryStep>): ReadonlyArray<DiscoveryStep> {
+function normalizeSteps(
+  steps: ReadonlyArray<DiscoveryStep>,
+  over: Map<string, number>,
+): ReadonlyArray<DiscoveryStep> {
   let current = false;
   return steps.slice(0, STEPS_MAX).flatMap((step) => {
-    const name = clip(step.name, 80);
+    const name = fit(step.name, DISCOVERY_TILE_LIMITS.stepName, "steps[].name", over);
     if (name.length === 0) return [];
     // One step is current; a second claim reads as upcoming.
     const state = step.state === "current" && current ? "upcoming" : step.state;
     if (state === "current") current = true;
-    const note = clipOptional(step.note, 200);
+    const note = fitOptional(step.note, DISCOVERY_TILE_LIMITS.stepNote, "steps[].note", over);
     return [{ name, state, ...(note === undefined ? {} : { note }) }];
   });
 }
@@ -508,6 +604,20 @@ const make = Effect.gen(function* () {
         }),
       ),
     );
+
+  /**
+   * The top-level thread above this one. The owner's own words go there, to the thread they would
+   * otherwise open, and not to a worker it started.
+   */
+  const topOf = Effect.fnUntraced(function* (threadId: ThreadId) {
+    let top = threadId;
+    for (let depth = 0; depth < GOAL_ANCESTRY_MAX; depth += 1) {
+      const starter = yield* starterOf(top);
+      if (starter === undefined) break;
+      top = starter;
+    }
+    return top;
+  });
 
   /** A thread is on the goal it joined, or else the goal of the nearest thread that started it. */
   const goalOfThread = Effect.fnUntraced(function* (projectId: ProjectId, threadId: ThreadId) {
@@ -836,6 +946,19 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const hasOpenDecision = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    ideaId: DiscoveryIdeaId,
+  ) {
+    const open = yield* sql<{ readonly payload: string }>`
+      SELECT payload_json AS payload FROM tide_discovery_items
+      WHERE project_id = ${projectId} AND kind = 'decision' AND closed_at IS NULL
+    `;
+    return open.some((row) =>
+      Option.exists(decodeDecision(row.payload), (decision) => decision.ideaId === ideaId),
+    );
+  });
+
   /** The goal an agent named, when the board has it; a wrong name is said and not obeyed. */
   const knownGoal = Effect.fnUntraced(function* (
     projectId: ProjectId,
@@ -933,8 +1056,9 @@ const make = Effect.gen(function* () {
             (yield* knownGoal(input.projectId, input.goalId, notes)) ??
             existing?.goalId ??
             callerGoal;
+          const over = new Map<string, number>();
           const base: StoredIdea = existing ?? {
-            name: clip(input.name ?? input.ideaId, 80) || input.ideaId,
+            name: input.ideaId,
             status: "slow",
             steps: [],
             ways: [],
@@ -944,10 +1068,15 @@ const make = Effect.gen(function* () {
               `"${existing.name}" had ended (${existing.ending.how}); it is active again.`,
             );
           }
-          const name = clipOptional(input.name, 80) ?? base.name;
-          const headline = clipOptional(input.headline, 160) ?? base.headline;
-          const detail = clipOptional(input.detail, 400) ?? base.detail;
-          const steps = input.steps === undefined ? base.steps : normalizeSteps(input.steps);
+          const name =
+            fitOptional(input.name, DISCOVERY_TILE_LIMITS.name, "name", over) ?? base.name;
+          const about = fitOptional(input.about, ABOUT_MAX, "about", over) ?? base.about;
+          const headline =
+            fitOptional(input.headline, DISCOVERY_TILE_LIMITS.headline, "headline", over) ??
+            base.headline;
+          const detail =
+            fitOptional(input.detail, DISCOVERY_TILE_LIMITS.detail, "detail", over) ?? base.detail;
+          const steps = input.steps === undefined ? base.steps : normalizeSteps(input.steps, over);
           const payoff =
             input.payoff === undefined
               ? base.payoff
@@ -1093,8 +1222,19 @@ const make = Effect.gen(function* () {
           if (ending !== undefined) yield* closeStopDecisions(input.projectId, input.ideaId);
           const threadId = input.caller?.threadId ?? base.threadId;
           const shownHeadline = heldStop === undefined ? headline : "Agent wants to stop.";
+          notes.push(...overNote(over));
+          // Said about the list just sent, or a new idea opened without one: not on every write.
+          if (
+            ending === undefined &&
+            heldStop === undefined &&
+            status !== "win" &&
+            (input.steps !== undefined || existing === undefined)
+          ) {
+            notes.push(...stepsAheadNote(steps, effort.checkedByOther));
+          }
           yield* saveIdea(input.projectId, input.ideaId, {
             name,
+            ...(about === undefined ? {} : { about }),
             ...(goalId === undefined ? {} : { goalId }),
             status,
             ...(shownHeadline === undefined ? {} : { headline: shownHeadline }),
@@ -1146,6 +1286,11 @@ const make = Effect.gen(function* () {
       input.caller === undefined
         ? undefined
         : yield* goalOfThread(input.projectId, input.caller.threadId);
+    const mainSource = Array.from(sources, ([threadId, source]) => ({
+      threadId,
+      ...source,
+    })).toSorted((left, right) => right.attempts - left.attempts)[0]?.threadId;
+    const mainSourceTop = mainSource === undefined ? undefined : yield* topOf(mainSource);
     const written = yield* sql.withTransaction(
       Effect.gen(function* () {
         yield* requireOn(input.projectId);
@@ -1254,20 +1399,49 @@ const make = Effect.gen(function* () {
             `;
           }
         }
-        const headline = clipOptional(input.headline, 160);
-        const detail = clipOptional(input.detail, 400);
+        const over = new Map<string, number>();
+        const headline = fitOptional(
+          input.headline,
+          DISCOVERY_TILE_LIMITS.headline,
+          "headline",
+          over,
+        );
+        const detail = fitOptional(input.detail, DISCOVERY_TILE_LIMITS.detail, "detail", over);
+        const about = fitOptional(input.about, ABOUT_MAX, "about", over);
+        const steps = normalizeSteps(input.steps ?? [], over);
         const gradedBy = clipOptional(input.payoff?.gradedBy, 60);
         // The thread that did the most opens from the idea, not the one that read it.
-        const threadId =
-          rows.toSorted((left, right) => right.attempts - left.attempts)[0]?.threadId ??
-          input.caller?.threadId;
+        const threadId = mainSource ?? input.caller?.threadId;
+        // An imported goal is led by the thread that ran the old work, so the owner's notes have
+        // somewhere to go.
+        if (goalId !== undefined && mainSourceTop !== undefined) {
+          yield* sql`
+            UPDATE tide_discovery_goals SET lead_thread_id = ${mainSourceTop}
+            WHERE project_id = ${input.projectId} AND goal_id = ${goalId}
+              AND lead_thread_id IS NULL
+          `;
+        }
+        if (
+          status === "waiting_on_you" &&
+          !(yield* hasOpenDecision(input.projectId, input.ideaId))
+        ) {
+          notes.push(
+            "It shows as waiting on the owner, but the board holds no question for them. Ask it now with `t3_discovery_ask` (`decision`, this `ideaId`, 2 to 4 options) so they can answer with one click. The answer goes to the thread that worked on the idea.",
+          );
+        }
+        const name = fit(input.name, DISCOVERY_TILE_LIMITS.name, "name", over) || input.ideaId;
+        notes.push(...overNote(over));
+        if (ending === undefined && status !== "win") {
+          notes.push(...stepsAheadNote(steps, effort.checkedByOther));
+        }
         yield* saveIdea(input.projectId, input.ideaId, {
-          name: clip(input.name, 80) || input.ideaId,
+          name,
+          ...(about === undefined ? {} : { about }),
           ...(goalId === undefined ? {} : { goalId }),
           status,
           ...(headline === undefined ? {} : { headline }),
           ...(detail === undefined ? {} : { detail }),
-          steps: normalizeSteps(input.steps ?? []),
+          steps,
           ...(input.payoff === undefined
             ? {}
             : {
@@ -1290,10 +1464,19 @@ const make = Effect.gen(function* () {
   }, storage);
 
   const ask: DiscoveryBoard["Service"]["ask"] = Effect.fn("DiscoveryBoard.ask")(function* (input) {
+    // A question an import files about old work is answered to the thread that did the work.
+    const about =
+      input.kind !== "decision" || input.ideaId === undefined
+        ? undefined
+        : Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId));
+    const answerTo =
+      about?.imported === true && about.threadId !== undefined
+        ? yield* topOf(about.threadId)
+        : input.caller?.threadId;
     const id = yield* sql.withTransaction(
       Effect.gen(function* () {
         yield* requireOn(input.projectId);
-        const threadId = input.caller?.threadId;
+        const threadId = input.kind === "decision" ? answerTo : input.caller?.threadId;
         const idea = input.ideaId === undefined ? {} : { ideaId: input.ideaId };
         if (input.kind === "decision") {
           const question = clip(input.question, 160);
@@ -1366,15 +1549,19 @@ const make = Effect.gen(function* () {
         const stored =
           row === undefined ? Option.none<StoredDecision>() : decodeDecision(row.payload);
         const decision = Option.getOrUndefined(stored);
-        const option = decision?.options[input.option];
-        if (decision === undefined || option === undefined) {
+        const option = input.option === undefined ? undefined : decision?.options[input.option];
+        // An answer is one of the options, or the owner's own words in their place.
+        if (decision === undefined || (option === undefined && note === undefined)) {
           return yield* new DiscoveryError({ reason: "not_found" });
         }
         yield* sql`
           UPDATE tide_discovery_items SET closed_at = ${yield* nowIso},
             payload_json = ${encodeDecision({
               ...decision,
-              answer: { option: input.option, ...(note === undefined ? {} : { note }) },
+              answer: {
+                ...(option === undefined ? {} : { option: input.option }),
+                ...(note === undefined ? {} : { note }),
+              },
             })}
           WHERE project_id = ${input.projectId} AND item_id = ${input.decisionId}
         `;
@@ -1382,14 +1569,26 @@ const make = Effect.gen(function* () {
           const idea = Option.getOrUndefined(yield* loadIdea(input.projectId, decision.ideaId));
           if (idea !== undefined && idea.ending === undefined) {
             const { headline: _headline, ...kept } = idea;
-            // The last option is the stop; any other answer puts the idea back to work.
+            // The last option is the stop; any other answer, typed ones too, puts the idea back
+            // to work.
             yield* saveIdea(
               input.projectId,
               decision.ideaId,
-              input.option === decision.options.length - 1
+              option !== undefined && input.option === decision.options.length - 1
                 ? { ...idea, ending: { ...decision.stop, at: yield* nowIso } }
                 : { ...kept, status: "slow" },
             );
+          }
+        }
+        // An answered question is what a waiting idea was waiting for, unless another is open.
+        if (decision.stop === undefined && decision.ideaId !== undefined) {
+          const idea = Option.getOrUndefined(yield* loadIdea(input.projectId, decision.ideaId));
+          if (
+            idea?.status === "waiting_on_you" &&
+            idea.ending === undefined &&
+            !(yield* hasOpenDecision(input.projectId, decision.ideaId))
+          ) {
+            yield* saveIdea(input.projectId, decision.ideaId, { ...idea, status: "slow" });
           }
         }
         return { decision, option };
@@ -1400,7 +1599,10 @@ const make = Effect.gen(function* () {
       yield* sendQuietly({
         projectId: input.projectId,
         threadId: answered.decision.threadId,
-        text: `Discovery board: the owner answered "${answered.decision.question}" with "${answered.option}".${note === undefined ? "" : `\n\n${note}`}`,
+        text:
+          answered.option === undefined
+            ? `Discovery board: the owner replied to "${answered.decision.question}":\n\n${note}`
+            : `Discovery board: the owner answered "${answered.decision.question}" with "${answered.option}".${note === undefined ? "" : `\n\n${note}`}`,
       });
     }
   }, storage);
@@ -1562,19 +1764,54 @@ const make = Effect.gen(function* () {
     storage,
   );
 
+  /**
+   * The thread a goal's notes go to. A goal an import wrote has none until its first note: then it
+   * is the top-level thread behind the idea last worked on, kept as the lead from there on.
+   */
+  const leadOf = Effect.fnUntraced(function* (projectId: ProjectId, goal: DiscoveryGoal) {
+    if (goal.leadThreadId !== null) return goal.leadThreadId;
+    const rows = yield* sql<{ readonly payload: string }>`
+      SELECT payload_json AS payload FROM tide_discovery_ideas
+      WHERE project_id = ${projectId} ORDER BY updated_at DESC, idea_id
+    `;
+    const worked = rows
+      .flatMap((row) => Option.toArray(decodeIdea(row.payload)))
+      .find((idea) => idea.goalId === goal.id && idea.threadId !== undefined)?.threadId;
+    if (worked === undefined) return undefined;
+    const lead = yield* topOf(worked);
+    yield* sql`
+      UPDATE tide_discovery_goals SET lead_thread_id = ${lead}
+      WHERE project_id = ${projectId} AND goal_id = ${goal.id} AND lead_thread_id IS NULL
+    `;
+    return lead;
+  });
+
   const tellLead: DiscoveryBoard["Service"]["tellLead"] = Effect.fn("DiscoveryBoard.tellLead")(
     function* (input) {
       yield* requireOn(input.projectId).pipe(storage);
-      const goal = (yield* goalRows(input.projectId).pipe(storage)).find(
-        (known) => known.id === input.goalId,
-      );
-      if (goal === undefined) return yield* new DiscoveryError({ reason: "not_found" });
-      if (goal.leadThreadId === null)
-        return yield* new DiscoveryError({ reason: "no_lead_thread" });
+      const goals = yield* goalRows(input.projectId).pipe(storage);
+      const idea =
+        input.ideaId === undefined
+          ? undefined
+          : Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId).pipe(storage));
+      const goal = goals.find((known) => known.id === (idea?.goalId ?? input.goalId));
+      if (input.ideaId !== undefined ? idea === undefined : goal === undefined) {
+        return yield* new DiscoveryError({ reason: "not_found" });
+      }
+      const threadId =
+        idea?.threadId === undefined
+          ? goal === undefined
+            ? undefined
+            : yield* leadOf(input.projectId, goal).pipe(storage)
+          : yield* topOf(idea.threadId);
+      if (threadId === undefined) return yield* new DiscoveryError({ reason: "no_lead_thread" });
       yield* send({
         projectId: input.projectId,
-        threadId: goal.leadThreadId,
-        text: input.text,
+        threadId,
+        text:
+          idea === undefined
+            ? input.text
+            : `Discovery board: the owner wrote about "${idea.name}" (idea \`${input.ideaId}\`):\n\n${input.text}`,
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("discovery.board.tell-lead-failed", { cause }).pipe(
@@ -1582,6 +1819,17 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
+      // The owner's reply is what a waiting idea was waiting for; a held question still needs its
+      // own answer.
+      if (
+        input.ideaId !== undefined &&
+        idea?.status === "waiting_on_you" &&
+        idea.ending === undefined &&
+        !(yield* hasOpenDecision(input.projectId, input.ideaId).pipe(storage))
+      ) {
+        yield* saveIdea(input.projectId, input.ideaId, { ...idea, status: "slow" }).pipe(storage);
+      }
+      yield* changed(input.projectId);
     },
   );
 
@@ -1623,14 +1871,20 @@ const make = Effect.gen(function* () {
       }),
       answers: answerRows.flatMap((row) => {
         const decision = Option.getOrUndefined(decodeDecision(row.payload));
-        const answer =
-          decision?.answer === undefined ? undefined : decision.options[decision.answer.option];
+        const picked =
+          decision?.answer?.option === undefined
+            ? undefined
+            : decision.options[decision.answer.option];
+        // A typed reply is the answer itself.
+        const answer = picked ?? decision?.answer?.note;
         if (decision?.answer === undefined || answer === undefined) return [];
         return [
           {
             question: decision.question,
             answer,
-            ...(decision.answer.note === undefined ? {} : { note: decision.answer.note }),
+            ...(picked === undefined || decision.answer.note === undefined
+              ? {}
+              : { note: decision.answer.note }),
             ...(decision.ideaId === undefined ? {} : { ideaId: decision.ideaId }),
           },
         ];

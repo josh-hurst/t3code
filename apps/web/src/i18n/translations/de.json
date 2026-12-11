@@ -12571,10 +12571,10 @@
   "da8a86d407f89058": "Alle Ordner ausklappen",
   "7e23a7462deca63c": "Entfernt",
   "9aea542ec6a53fc9": "Hinzugefügt",
-  "f273b206d76b596b": "Die Notiz konnte nicht gesendet werden.",
   "4b93707d28ad0d21": "Das Ziel, um das es in dieser Notiz geht",
   "069591a3f584f03a": "Schreib einen Gedanken, eine Regel oder einen Einwand. Die Notiz geht an den Haupt-Thread.",
   "8010001421cffc49": "Eine Notiz an den Haupt-Thread",
+  "4624aac2c57dcad2": "Deine Antwort zu dieser Idee",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12604,10 +12604,12 @@
   ],
   "d80942f51265d82c": "Notiz für",
   "2de8625a902438df": "Noch kein Haupt-Thread. Der erste Agent, der ein Ziel auf dieses Board schreibt, leitet es, und Notizen, die du hier schreibst, gehen an ihn.",
-  "7f3b941a8d236c43": "Dieses Ziel hat noch keinen Haupt-Thread. Der erste Agent, der es aufgreift, leitet es, und Notizen, die du hier schreibst, gehen an ihn.",
   "06d93bbde52f13aa": "An den Haupt-Thread senden",
-  "b42f39ab09980df6": "Haupt-Thread öffnen",
   "2d3764b0e4f9ad1b": "An den Haupt-Thread gesendet.",
+  "b42f39ab09980df6": "Haupt-Thread öffnen",
+  "feafda6832413226": "Senden",
+  "2a33c2fcdded6f15": "Gesendet.",
+  "d92f27e62281be64": "Öffnen",
   "d90882c09bfa30cb": "Noch kein Ziel. Der Haupt-Agent schreibt es, wenn er dieses Board zum ersten Mal liest.",
   "af0e4d5c6756695a": [
     "Ziel: ",
@@ -12677,6 +12679,8 @@
   "49ae501f4aba89f3": "Nicht mit AWS abgeglichen: Die Kommandozeile fehlt auf diesem Computer oder ist abgemeldet.",
   "3e44d0451506a28e": "Am letzten Tag gestoppt",
   "ba588fd7465678a5": "Läuft noch",
+  "6537e5361e1a3b8b": "Oder antworte in eigenen Worten",
+  "0b7f12faa962d2ce": "Deine eigene Antwort auf diese Frage",
   "7be97e025e2b94d7": [
     "Wenn du nichts tust: ",
     {
@@ -12684,7 +12688,6 @@
       "v": "v"
     }
   ],
-  "d92f27e62281be64": "Öffnen",
   "50cf7f7cd7ec4782": "Wie die Ideen endeten",
   "b5f41737aad9d802": ["Alle ", ["total"]],
   "107f59b4237ab667": "Ablage wird geladen…",
@@ -12708,6 +12711,8 @@
   "381eb74b1e48599b": "in einer Rettungsrunde gefunden · nie ausprobiert",
   "a728185fad9c6cb9": "nie ausprobiert",
   "09d9d36bb59915cb": ["begonnen ", ["when"], " · zuletzt geschrieben ", ["updated"]],
+  "2906ed8681bcb1b0": "Sag, was als Nächstes passieren soll, erheb einen Einwand oder teil eine Vermutung. Die Notiz geht an den Thread, der daran arbeitet.",
+  "611ae80bf6691c84": "Eine Notiz zu dieser Idee",
   "6a7b73ecb0612434": "versuchte Ansätze",
   "64420705b9ec4b8a": "erfasste Versuche",
   "d6a69c640377c4ec": "Threads / Modelle, die daran gearbeitet haben",
@@ -12775,6 +12780,7 @@
   "555be1399e28dc56": "Regeln",
   "8b7f06a226bbe045": "Idee",
   "0854c46d8bc6f4e2": "Füge ein Projekt hinzu, um Discovery zu nutzen.",
+  "73951fbbb7dedf72": "Senden fehlgeschlagen.",
   "9a24f290f2de7a73": "Wird jedem Agenten mitgegeben, der das Board liest",
   "41c54897cfacc4aa": "Noch kein Ziel. Sag einem Agenten in diesem Projekt, worauf du hinauswillst und was die Mühe wert ist. Er schreibt es hier auf.",
   "0df2b1734cefa14b": "von seinem Haupt-Thread nach deinen Angaben geschrieben",

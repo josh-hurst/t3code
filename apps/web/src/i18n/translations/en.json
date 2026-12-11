@@ -12252,10 +12252,10 @@
   "da8a86d407f89058": "Expand all folders",
   "7e23a7462deca63c": "Removed",
   "9aea542ec6a53fc9": "Added",
-  "f273b206d76b596b": "The note could not be sent.",
   "4b93707d28ad0d21": "The goal this note is about",
   "069591a3f584f03a": "Drop a thought, a rule or a push-back. It goes to the lead thread.",
   "8010001421cffc49": "A note to the lead thread",
+  "4624aac2c57dcad2": "Your answer about this idea",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12285,10 +12285,12 @@
   ],
   "d80942f51265d82c": "Note for",
   "2de8625a902438df": "No lead thread yet. The first agent that writes a goal on this board leads it, and notes you write here go to it.",
-  "7f3b941a8d236c43": "This goal has no lead thread yet. The first agent that takes it up leads it, and notes you write here go to it.",
   "06d93bbde52f13aa": "Send to the lead",
-  "b42f39ab09980df6": "Open the lead thread",
   "2d3764b0e4f9ad1b": "Sent to the lead thread.",
+  "b42f39ab09980df6": "Open the lead thread",
+  "feafda6832413226": "Send",
+  "2a33c2fcdded6f15": "Sent.",
+  "d92f27e62281be64": "Open",
   "d90882c09bfa30cb": "No goal yet. The lead agent writes it the first time it reads this board.",
   "af0e4d5c6756695a": [
     "Goal: ",
@@ -12354,6 +12356,8 @@
   "49ae501f4aba89f3": "Not checked against AWS: its command line is missing or signed out on this computer.",
   "3e44d0451506a28e": "Stopped in the last day",
   "ba588fd7465678a5": "Still running",
+  "6537e5361e1a3b8b": "Or answer in your own words",
+  "0b7f12faa962d2ce": "Your own answer to this question",
   "7be97e025e2b94d7": [
     "If you do nothing: ",
     {
@@ -12361,7 +12365,6 @@
       "v": "v"
     }
   ],
-  "d92f27e62281be64": "Open",
   "50cf7f7cd7ec4782": "How the ideas ended",
   "b5f41737aad9d802": ["Everything ", ["total"]],
   "107f59b4237ab667": "Loading the shelf…",
@@ -12385,6 +12388,8 @@
   "381eb74b1e48599b": "found by a rescue round · never run",
   "a728185fad9c6cb9": "never run",
   "09d9d36bb59915cb": ["started ", ["when"], " · last written ", ["updated"]],
+  "2906ed8681bcb1b0": "Say what to do next, push back or add a hunch. It goes to the thread working on this.",
+  "611ae80bf6691c84": "A note about this idea",
   "6a7b73ecb0612434": "ways tried",
   "64420705b9ec4b8a": "attempts recorded",
   "d6a69c640377c4ec": "threads / models that worked on it",
@@ -12452,6 +12457,7 @@
   "555be1399e28dc56": "Rules",
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Add a project to use Discovery.",
+  "73951fbbb7dedf72": "It could not be sent.",
   "9a24f290f2de7a73": "Given to every agent that reads the board",
   "41c54897cfacc4aa": "No goal yet. Tell an agent in this project what you are after and what counts as worth the effort. It writes them here.",
   "0df2b1734cefa14b": "written by its lead thread from what you tell it",

@@ -12444,10 +12444,10 @@
   "da8a86d407f89058": "Expandir todas las carpetas",
   "7e23a7462deca63c": "Eliminado",
   "9aea542ec6a53fc9": "Añadido",
-  "f273b206d76b596b": "No se pudo enviar la nota.",
   "4b93707d28ad0d21": "El objetivo al que se refiere esta nota",
   "069591a3f584f03a": "Deja un pensamiento, una regla o una objeción. Se envía al hilo principal.",
   "8010001421cffc49": "Una nota para el hilo principal",
+  "4624aac2c57dcad2": "Tu respuesta sobre esta idea",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12477,10 +12477,12 @@
   ],
   "d80942f51265d82c": "Nota para",
   "2de8625a902438df": "Aún no hay hilo principal. El primer agente que escriba un objetivo en este tablero lo dirige, y las notas que escribas aquí le llegan a él.",
-  "7f3b941a8d236c43": "Este objetivo aún no tiene hilo principal. El primer agente que lo asuma lo dirige, y las notas que escribas aquí le llegan a él.",
   "06d93bbde52f13aa": "Enviar al hilo principal",
-  "b42f39ab09980df6": "Abrir el hilo principal",
   "2d3764b0e4f9ad1b": "Enviado al hilo principal.",
+  "b42f39ab09980df6": "Abrir el hilo principal",
+  "feafda6832413226": "Enviar",
+  "2a33c2fcdded6f15": "Enviado.",
+  "d92f27e62281be64": "Abrir",
   "d90882c09bfa30cb": "Aún no hay objetivo. El agente principal lo escribe la primera vez que lee este tablero.",
   "af0e4d5c6756695a": [
     "Objetivo: ",
@@ -12550,6 +12552,8 @@
   "49ae501f4aba89f3": "Sin comprobar con AWS: su línea de comandos no está instalada o no tiene sesión iniciada en este equipo.",
   "3e44d0451506a28e": "Detenidas en el último día",
   "ba588fd7465678a5": "Sigue en ejecución",
+  "6537e5361e1a3b8b": "O responde con tus propias palabras",
+  "0b7f12faa962d2ce": "Tu propia respuesta a esta pregunta",
   "7be97e025e2b94d7": [
     "Si no haces nada: ",
     {
@@ -12557,7 +12561,6 @@
       "v": "v"
     }
   ],
-  "d92f27e62281be64": "Abrir",
   "50cf7f7cd7ec4782": "Cómo terminaron las ideas",
   "b5f41737aad9d802": ["Todo ", ["total"]],
   "107f59b4237ab667": "Cargando la reserva…",
@@ -12581,6 +12584,8 @@
   "381eb74b1e48599b": "encontrado en una ronda de rescate · nunca probado",
   "a728185fad9c6cb9": "nunca probado",
   "09d9d36bb59915cb": ["iniciada ", ["when"], " · última escritura ", ["updated"]],
+  "2906ed8681bcb1b0": "Di qué hacer a continuación, plantea una objeción o añade una corazonada. Se envía al hilo que trabaja en esto.",
+  "611ae80bf6691c84": "Una nota sobre esta idea",
   "6a7b73ecb0612434": "enfoques probados",
   "64420705b9ec4b8a": "intentos registrados",
   "d6a69c640377c4ec": "hilos / modelos que trabajaron en ella",
@@ -12648,6 +12653,7 @@
   "555be1399e28dc56": "Reglas",
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Añade un proyecto para usar Discovery.",
+  "73951fbbb7dedf72": "No se pudo enviar.",
   "9a24f290f2de7a73": "Se da a cada agente que lee el tablero",
   "41c54897cfacc4aa": "Aún no hay objetivo. Dile a un agente de este proyecto qué buscas y qué merece el esfuerzo. Él lo escribirá aquí.",
   "0df2b1734cefa14b": "escrito por su hilo principal a partir de lo que le dices",

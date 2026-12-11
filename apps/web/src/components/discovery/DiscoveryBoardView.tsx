@@ -1,17 +1,14 @@
-import { discoveryEndedTotal } from "@t3tools/client-runtime/state/discovery";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { DiscoveryBoard, EnvironmentId } from "@t3tools/contracts";
+import { discoveryCurrentStep, discoveryEndedTotal } from "@t3tools/client-runtime/state/discovery";
+import type { DiscoveryBoard, DiscoveryIdea, EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
 
-import { discoveryEnvironment } from "../../state/discovery";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { Textarea } from "../ui/textarea";
-import { discoveryIdeasByGoal } from "./discoveryBoard.logic";
+import { discoveryIdeasByGoal, discoveryWaitingIdeas } from "./discoveryBoard.logic";
 import { DiscoveryDecisionRow, DiscoveryErrandRow } from "./DiscoveryDecisions";
+import { DiscoveryReplyBox, useDiscoveryTell } from "./DiscoveryReply";
 import { DiscoveryTile } from "./DiscoveryTile";
 
 export function DiscoverySectionHeading({
@@ -54,36 +51,9 @@ function TellLead({
   readonly canOperate: boolean;
 }) {
   const gt = useGT();
-  const tell = useAtomCommand(discoveryEnvironment.tellLead, { reportFailure: false });
-  const [text, setText] = useState("");
-  const [state, setState] = useState<
-    { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "failed"; message: string }
-  >({ kind: "idle" });
+  const tell = useDiscoveryTell(environmentId, board.projectId);
   const [picked, setPicked] = useState<string | null>(null);
-  const goal =
-    board.goals.find((candidate) => candidate.id === picked) ??
-    board.goals.find((candidate) => candidate.leadThreadId !== null) ??
-    board.goals[0];
-  const lead = goal?.leadThreadId ?? null;
-  const send = async () => {
-    const note = text.trim();
-    if (note === "" || goal === undefined) return;
-    setState({ kind: "sending" });
-    const result = await tell({
-      environmentId,
-      input: { projectId: board.projectId, goalId: goal.id, text: note },
-    });
-    if (result._tag === "Success") {
-      setText("");
-      setState({ kind: "sent" });
-      return;
-    }
-    const failure = squashAtomCommandFailure(result);
-    setState({
-      kind: "failed",
-      message: failure instanceof Error ? failure.message : gt`The note could not be sent.`,
-    });
-  };
+  const goal = board.goals.find((candidate) => candidate.id === picked) ?? board.goals[0];
   return (
     <section className="rounded-xl border bg-card px-4 py-3">
       {goal === undefined || board.goals.length < 2 ? null : (
@@ -98,9 +68,7 @@ function TellLead({
                 board.goals.map((candidate) => [candidate.id, candidate.name]),
               )}
               onValueChange={(value) => {
-                if (typeof value !== "string") return;
-                setPicked(value);
-                setState({ kind: "idle" });
+                if (typeof value === "string") setPicked(value);
               }}
             >
               <SelectTrigger size="xs" aria-label={gt`The goal this note is about`}>
@@ -124,60 +92,76 @@ function TellLead({
             you write here go to it.
           </T>
         </p>
-      ) : lead === null ? (
-        <p className="m-0 text-xs text-muted-foreground">
-          <T>
-            This goal has no lead thread yet. The first agent that takes it up leads it, and notes
-            you write here go to it.
-          </T>
-        </p>
       ) : (
-        <>
-          <Textarea
-            size="sm"
-            rows={2}
-            value={text}
-            disabled={!canOperate || state.kind === "sending"}
-            placeholder={gt`Drop a thought, a rule or a push-back. It goes to the lead thread.`}
-            aria-label={gt`A note to the lead thread`}
-            onChange={(event) => {
-              setText(event.target.value);
-              if (state.kind !== "idle") setState({ kind: "idle" });
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void send();
-            }}
-          />
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Button
-              size="xs"
-              disabled={!canOperate || state.kind === "sending" || text.trim() === ""}
-              onClick={() => void send()}
-            >
-              <T>Send to the lead</T>
-            </Button>
+        <DiscoveryReplyBox
+          key={goal.id}
+          send={(text) => tell({ goalId: goal.id }, text)}
+          canOperate={canOperate}
+          placeholder={gt`Drop a thought, a rule or a push-back. It goes to the lead thread.`}
+          label={gt`A note to the lead thread`}
+          sendLabel={<T>Send to the lead</T>}
+          sentLabel={<T>Sent to the lead thread.</T>}
+        >
+          {goal.leadThreadId === null ? null : (
             <Button
               size="xs"
               variant="ghost"
               render={
-                <Link to="/$environmentId/$threadId" params={{ environmentId, threadId: lead }} />
+                <Link
+                  to="/$environmentId/$threadId"
+                  params={{ environmentId, threadId: goal.leadThreadId }}
+                />
               }
             >
               <T>Open the lead thread</T>
             </Button>
-            <span className="text-xs text-muted-foreground" role="status">
-              {state.kind === "sent" ? (
-                <span className="text-success-foreground">
-                  <T>Sent to the lead thread.</T>
-                </span>
-              ) : state.kind === "failed" ? (
-                <span className="text-destructive-foreground">{state.message}</span>
-              ) : null}
-            </span>
-          </div>
-        </>
+          )}
+        </DiscoveryReplyBox>
       )}
     </section>
+  );
+}
+
+/** An idea that waits on the owner with no question filed: they answer it in their own words. */
+function WaitingIdeaRow({
+  environmentId,
+  board,
+  idea,
+  canOperate,
+  onOpenIdea,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly board: DiscoveryBoard;
+  readonly idea: DiscoveryIdea;
+  readonly canOperate: boolean;
+  readonly onOpenIdea: (ideaId: string) => void;
+}) {
+  const gt = useGT();
+  const tell = useDiscoveryTell(environmentId, board.projectId);
+  const step = discoveryCurrentStep(idea);
+  const waitingFor = [step?.name, idea.headline ?? step?.note].filter((part) => part !== undefined);
+  return (
+    <div className="px-4 py-2.5">
+      <div className="font-semibold">{idea.name}</div>
+      {waitingFor.length === 0 ? null : (
+        <p className="m-0 mt-0.5 mb-2 line-clamp-2 text-xs text-muted-foreground">
+          {waitingFor.join(" · ")}
+        </p>
+      )}
+      <DiscoveryReplyBox
+        send={(text) => tell({ ideaId: idea.id }, text)}
+        canOperate={canOperate}
+        inline
+        placeholder={gt`Type your answer`}
+        label={gt`Your answer about this idea`}
+        sendLabel={<T context="verb, sends a typed reply">Send</T>}
+        sentLabel={<T context="a typed reply was sent">Sent.</T>}
+      >
+        <Button size="xs" variant="ghost" onClick={() => onOpenIdea(idea.id)}>
+          <T context="verb, opens the idea a question is about">Open</T>
+        </Button>
+      </DiscoveryReplyBox>
+    </div>
   );
 }
 
@@ -197,7 +181,8 @@ export function DiscoveryBoardView({
   const gt = useGT();
   const ended = discoveryEndedTotal(board.ended);
   const errandsLeft = board.errands.filter((errand) => !errand.done).length;
-  const decisions = board.decisions.length;
+  const waiting = discoveryWaitingIdeas(board);
+  const decisions = board.decisions.length + waiting.length;
   const active = board.ideas.length;
   const onlyGoal = board.goals.length === 1 ? board.goals[0] : undefined;
   const tiles = (ideas: DiscoveryBoard["ideas"]) => (
@@ -258,6 +243,16 @@ export function DiscoveryBoardView({
                     environmentId={environmentId}
                     board={board}
                     decision={decision}
+                    canOperate={canOperate}
+                    onOpenIdea={onOpenIdea}
+                  />
+                ))}
+                {waiting.map((idea) => (
+                  <WaitingIdeaRow
+                    key={idea.id}
+                    environmentId={environmentId}
+                    board={board}
+                    idea={idea}
                     canOperate={canOperate}
                     onOpenIdea={onOpenIdea}
                   />

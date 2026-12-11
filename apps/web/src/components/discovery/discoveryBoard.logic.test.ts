@@ -1,7 +1,11 @@
 import type { DiscoveryCloud, DiscoveryCompute } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { discoveryCloudRows, discoveryIdeasByGoal } from "./discoveryBoard.logic";
+import {
+  discoveryCloudRows,
+  discoveryIdeasByGoal,
+  discoveryWaitingIdeas,
+} from "./discoveryBoard.logic";
 
 const record = (
   id: string,
@@ -73,5 +77,20 @@ describe("discoveryIdeasByGoal", () => {
       ["patents", ["a"]],
       [undefined, ["b", "c"]],
     ]);
+  });
+});
+
+describe("discoveryWaitingIdeas", () => {
+  it("lists ideas that wait on the owner with no question to answer", () => {
+    const idea = (id: string, status: string) => ({ id, status }) as never;
+    const waiting = discoveryWaitingIdeas({
+      ideas: [
+        idea("asked", "waiting_on_you"),
+        idea("silent", "waiting_on_you"),
+        idea("busy", "slow"),
+      ],
+      decisions: [{ ideaId: "asked" } as never],
+    });
+    expect(waiting.map((entry) => entry.id)).toEqual(["silent"]);
   });
 });

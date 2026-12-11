@@ -27,6 +27,38 @@ const Text = Schema.String.check(Schema.isMaxLength(2_000));
 // every number as a string, which then failed.
 const Amount = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 
+// One wording for both tools that write an idea, so an import is held to the same tile as live work.
+const limits = DiscoveryBoard.DISCOVERY_TILE_LIMITS;
+const IdeaName = Text.annotate({
+  description: `The subject in a few words, ${limits.name} characters at most.`,
+});
+const IdeaAbout = Text.annotate({
+  description:
+    "What the idea claims and how it got here, in a few sentences, 800 characters at most. Shown when the owner opens the idea, not on its tile.",
+});
+const IdeaHeadline = Text.annotate({
+  description: `The current step's measure, ${limits.headline} characters at most, e.g. \`0.912 of 0.95\`.`,
+});
+const IdeaDetail = Text.annotate({
+  description: `One sentence on what is happening now, ${limits.detail} characters at most. Background goes in \`about\`.`,
+});
+const IdeaSteps = Schema.Array(
+  Schema.Struct({
+    name: Text.annotate({
+      description: `One action in 2 to 5 words, ${limits.stepName} characters at most.`,
+    }),
+    state: DiscoveryStepState,
+    note: Schema.optionalKey(
+      Text.annotate({
+        description: `The step's result in a few words, ${limits.stepNote} characters at most, e.g. \`PASS\`.`,
+      }),
+    ),
+  }),
+).annotate({
+  description:
+    "The whole path from the first step to done, replacing the list: what is finished, one `current` step, and every step still ahead as `upcoming`, through the check by a different model and what is done with the result. The owner reads the upcoming steps as the work left.",
+});
+
 const shared = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
@@ -100,23 +132,12 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
         description: "Only to file the idea under a goal other than this thread's own.",
       }),
     ),
-    name: Schema.optionalKey(Text),
+    name: Schema.optionalKey(IdeaName),
+    about: Schema.optionalKey(IdeaAbout),
     status: Schema.optionalKey(DiscoveryStatus),
-    headline: Schema.optionalKey(
-      Text.annotate({
-        description: "The current step's measure in a few words, e.g. `0.912 of 0.95`.",
-      }),
-    ),
-    detail: Schema.optionalKey(Text),
-    steps: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({
-          name: Text,
-          state: DiscoveryStepState,
-          note: Schema.optionalKey(Text),
-        }),
-      ).annotate({ description: "The whole path, done and upcoming. Replaces the list." }),
-    ),
+    headline: Schema.optionalKey(IdeaHeadline),
+    detail: Schema.optionalKey(IdeaDetail),
+    steps: Schema.optionalKey(IdeaSteps),
     payoff: Schema.optionalKey(
       Schema.Struct({
         grade: Text,
@@ -160,12 +181,18 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
 const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
   ...shared,
   description:
-    "Put something in front of the owner on the Discovery board, or record a choice made for them. `decision`: a question only the owner can settle, such as a change of goal, anything sent in their name, or a big jump in spend; `text` is the question, with 2 to 4 short `options`, the one you recommend first, and `ifNothing`, what you do meanwhile. Keep working: the answer arrives as a message. `errand`: something only the owner can do, such as fetch a paywalled file. `decided`: a choice you made in their place, with the reason in `note`. Decide everything else yourself.",
+    "Put something in front of the owner on the Discovery board, or record a choice made for them. `decision`: a question only the owner can settle, such as a change of goal, anything sent in their name, or a big jump in spend; `text` is the question in one sentence, with 2 to 4 `options` that become buttons (a few words each), the one you recommend first, and `ifNothing`, what you do meanwhile. The owner answers from the board without opening your thread, so the question must stand on its own; background goes in `note`. Keep working: the answer arrives as a message. `errand`: something only the owner can do, such as fetch a paywalled file. `decided`: a choice you made in their place, with the reason in `note`. Decide everything else yourself.",
   parameters: Schema.Struct({
     kind: Schema.Literals(["decision", "errand", "decided"]),
-    text: Text,
+    text: Text.annotate({
+      description: `One sentence, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.text} characters at most. Longer is refused.`,
+    }),
     note: Schema.optionalKey(Text),
-    options: Schema.optionalKey(Schema.Array(Text)),
+    options: Schema.optionalKey(
+      Schema.Array(Text).annotate({
+        description: `Button labels, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.option} characters at most each. Longer is refused.`,
+      }),
+    ),
     ifNothing: Schema.optionalKey(Text),
     ideaId: Schema.optionalKey(DiscoveryIdeaId),
   }),
@@ -206,15 +233,12 @@ const DiscoveryImportTool = Tool.make("t3_discovery_import", {
     goalId: Schema.optionalKey(
       DiscoveryGoalId.annotate({ description: "The listed goal this idea worked toward." }),
     ),
-    name: Text,
+    name: IdeaName,
+    about: Schema.optionalKey(IdeaAbout),
     status: Schema.optionalKey(DiscoveryStatus),
-    headline: Schema.optionalKey(Text),
-    detail: Schema.optionalKey(Text),
-    steps: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({ name: Text, state: DiscoveryStepState, note: Schema.optionalKey(Text) }),
-      ),
-    ),
+    headline: Schema.optionalKey(IdeaHeadline),
+    detail: Schema.optionalKey(IdeaDetail),
+    steps: Schema.optionalKey(IdeaSteps),
     payoff: Schema.optionalKey(
       Schema.Struct({
         grade: Text,

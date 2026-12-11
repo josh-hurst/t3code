@@ -52,22 +52,31 @@ export function DiscoveryPayoffLine({ payoff }: { readonly payoff: DiscoveryPayo
   );
 }
 
-/** The steps of an idea top to bottom, with the one being worked on opened up. */
+/**
+ * The steps of an idea top to bottom, with the one being worked on opened up. `glance` is the
+ * tile: each line is held to a fixed height so a long write cannot crowd out the steps ahead.
+ */
 export function DiscoverySteps({
   idea,
   status,
+  glance = false,
 }: {
   readonly idea: DiscoveryIdea;
   readonly status: DiscoveryStatus;
+  readonly glance?: boolean;
 }) {
   const style = DISCOVERY_STATUS_STYLE[status];
   const current = idea.ending === undefined ? discoveryCurrentStep(idea) : null;
   if (idea.steps.length === 0) {
     return idea.headline === undefined && idea.detail === undefined ? null : (
       <div className={cn("-mx-2 rounded-md px-2 py-1.5 text-xs", style.tint)}>
-        {idea.headline === undefined ? null : <div>{idea.headline}</div>}
+        {idea.headline === undefined ? null : (
+          <div className={cn(glance && "line-clamp-2")}>{idea.headline}</div>
+        )}
         {idea.detail === undefined ? null : (
-          <div className="mt-0.5 text-muted-foreground">{idea.detail}</div>
+          <div className={cn("mt-0.5 text-muted-foreground", glance && "line-clamp-3")}>
+            {idea.detail}
+          </div>
         )}
       </div>
     );
@@ -89,12 +98,20 @@ export function DiscoverySteps({
               <span aria-hidden="true" className={cn("size-2 rounded-full", style.mark)} />
             </span>
             <span className="min-w-0">
-              <span className="block font-semibold">{step.name}</span>
+              <span className={cn("block font-semibold", glance && "line-clamp-2")}>
+                {step.name}
+              </span>
               {(idea.headline ?? step.note) === undefined ? null : (
-                <span className="mt-px block">{idea.headline ?? step.note}</span>
+                <span className={cn("mt-px block", glance && "line-clamp-2")}>
+                  {idea.headline ?? step.note}
+                </span>
               )}
               {idea.detail === undefined ? null : (
-                <span className="mt-0.5 block text-muted-foreground">{idea.detail}</span>
+                <span
+                  className={cn("mt-0.5 block text-muted-foreground", glance && "line-clamp-3")}
+                >
+                  {idea.detail}
+                </span>
               )}
             </span>
           </li>
@@ -117,7 +134,7 @@ export function DiscoverySteps({
                 />
               )}
             </span>
-            <span className="min-w-0">
+            <span className={cn("min-w-0", glance && "line-clamp-2")}>
               {step.note === undefined || step.state !== "done"
                 ? step.name
                 : `${step.name} · ${step.note}`}
@@ -173,7 +190,7 @@ export function DiscoveryTile({
         DISCOVERY_STATUS_STYLE[idea.status].edge,
       )}
     >
-      <h3 className="m-0 text-base leading-tight font-semibold text-foreground">
+      <h3 className="m-0 line-clamp-2 text-base leading-tight font-semibold text-foreground">
         {/* The name is the control; its hit area is stretched over the whole tile. */}
         <button
           type="button"
@@ -189,7 +206,7 @@ export function DiscoveryTile({
       <div className="mt-2.5 mb-1.5 empty:hidden">
         <DiscoveryStepBar idea={idea} status={idea.status} />
       </div>
-      <DiscoverySteps idea={idea} status={idea.status} />
+      <DiscoverySteps idea={idea} status={idea.status} glance />
       <div className="mt-auto pt-2.5 text-xs text-muted-foreground">
         <DiscoveryPayoffLine payoff={idea.payoff} />
       </div>

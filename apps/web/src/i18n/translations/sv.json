@@ -12390,10 +12390,10 @@
   "da8a86d407f89058": "Fäll ut alla mappar",
   "7e23a7462deca63c": "Borttagen",
   "9aea542ec6a53fc9": "Tillagd",
-  "f273b206d76b596b": "Anteckningen kunde inte skickas.",
   "4b93707d28ad0d21": "Målet som anteckningen gäller",
   "069591a3f584f03a": "Skriv en tanke, en regel eller en invändning. Den går till huvudtråden.",
   "8010001421cffc49": "En anteckning till huvudtråden",
+  "4624aac2c57dcad2": "Ditt svar om den här idén",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12423,10 +12423,12 @@
   ],
   "d80942f51265d82c": "Anteckning till",
   "2de8625a902438df": "Ingen huvudtråd än. Den första agenten som skriver ett mål på tavlan leder det, och anteckningar du skriver här går till den.",
-  "7f3b941a8d236c43": "Det här målet har ingen huvudtråd än. Den första agenten som tar sig an det leder det, och anteckningar du skriver här går till den.",
   "06d93bbde52f13aa": "Skicka till huvudtråden",
-  "b42f39ab09980df6": "Öppna huvudtråden",
   "2d3764b0e4f9ad1b": "Skickat till huvudtråden.",
+  "b42f39ab09980df6": "Öppna huvudtråden",
+  "feafda6832413226": "Skicka",
+  "2a33c2fcdded6f15": "Skickat.",
+  "d92f27e62281be64": "Öppna",
   "d90882c09bfa30cb": "Inget mål än. Huvudagenten skriver det första gången den läser tavlan.",
   "af0e4d5c6756695a": [
     "Mål: ",
@@ -12492,6 +12494,8 @@
   "49ae501f4aba89f3": "Inte kontrollerad mot AWS: dess kommandorad saknas eller är utloggad på den här datorn.",
   "3e44d0451506a28e": "Stoppade det senaste dygnet",
   "ba588fd7465678a5": "Körs fortfarande",
+  "6537e5361e1a3b8b": "Eller svara med egna ord",
+  "0b7f12faa962d2ce": "Ditt eget svar på den här frågan",
   "7be97e025e2b94d7": [
     "Om du inte gör något: ",
     {
@@ -12499,7 +12503,6 @@
       "v": "v"
     }
   ],
-  "d92f27e62281be64": "Öppna",
   "50cf7f7cd7ec4782": "Hur idéerna slutade",
   "b5f41737aad9d802": ["Alla ", ["total"]],
   "107f59b4237ab667": "Läser in hyllan…",
@@ -12523,6 +12526,8 @@
   "381eb74b1e48599b": "hittad av en räddningsrunda · aldrig prövad",
   "a728185fad9c6cb9": "aldrig prövad",
   "09d9d36bb59915cb": ["startad ", ["when"], " · senast skriven ", ["updated"]],
+  "2906ed8681bcb1b0": "Säg vad som ska göras härnäst, invänd eller lägg till en aning. Den går till tråden som arbetar med detta.",
+  "611ae80bf6691c84": "En anteckning om den här idén",
   "6a7b73ecb0612434": "prövade angreppssätt",
   "64420705b9ec4b8a": "registrerade försök",
   "d6a69c640377c4ec": "trådar / modeller som arbetat med den",
@@ -12590,6 +12595,7 @@
   "555be1399e28dc56": "Regler",
   "8b7f06a226bbe045": "Idé",
   "0854c46d8bc6f4e2": "Lägg till ett projekt för att använda Discovery.",
+  "73951fbbb7dedf72": "Det gick inte att skicka.",
   "9a24f290f2de7a73": "Ges till varje agent som läser tavlan",
   "41c54897cfacc4aa": "Inget mål än. Berätta för en agent i projektet vad du är ute efter och vad som är värt mödan. Den skriver det här.",
   "0df2b1734cefa14b": "skrivet av dess huvudtråd utifrån det du berättar",

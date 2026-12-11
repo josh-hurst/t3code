@@ -4,13 +4,14 @@ import type {
   DiscoveryErrand,
   EnvironmentId,
 } from "@t3tools/contracts";
-import { T, Var } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
 import { discoveryEnvironment } from "../../state/discovery";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { DiscoveryReplyBox } from "./DiscoveryReply";
 
 export function DiscoveryDecisionRow({
   environmentId,
@@ -26,6 +27,7 @@ export function DiscoveryDecisionRow({
   /** Absent where the idea is already open. */
   readonly onOpenIdea?: (ideaId: string) => void;
 }) {
+  const gt = useGT();
   const answer = useAtomCommand(discoveryEnvironment.answerDecision);
   const [sending, setSending] = useState(false);
   const idea =
@@ -71,6 +73,23 @@ export function DiscoveryDecisionRow({
             <T context="verb, opens the idea a question is about">Open</T>
           </Button>
         )}
+      </div>
+      <div className="mt-2">
+        <DiscoveryReplyBox
+          send={async (note) => {
+            const result = await answer({
+              environmentId,
+              input: { projectId: board.projectId, decisionId: decision.id, note },
+            });
+            return result._tag === "Success" ? null : "";
+          }}
+          canOperate={canOperate && !sending}
+          inline
+          placeholder={gt`Or answer in your own words`}
+          label={gt`Your own answer to this question`}
+          sendLabel={<T context="verb, sends a typed reply">Send</T>}
+          sentLabel={<T context="a typed reply was sent">Sent.</T>}
+        />
       </div>
     </div>
   );

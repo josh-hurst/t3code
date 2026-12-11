@@ -91,6 +91,8 @@ export type DiscoveryEffort = typeof DiscoveryEffort.Type;
 export const DiscoveryIdea = Schema.Struct({
   id: DiscoveryIdeaId,
   name: Schema.String,
+  /** What the idea claims and how it got here. Shown when it is opened, not on its tile. */
+  about: Schema.optionalKey(Schema.String),
   /** The goal it is filed under. Absent when the thread that opened it was on no goal. */
   goalId: Schema.optionalKey(DiscoveryGoalId),
   status: DiscoveryStatus,
@@ -256,8 +258,8 @@ const OwnerNote = Schema.String.check(Schema.isMaxLength(8_000));
 export const DiscoveryAnswerDecisionInput = Schema.Struct({
   projectId: ProjectId,
   decisionId: Schema.String,
-  /** Index into the decision's `options`. */
-  option: NonNegativeInt,
+  /** Index into the decision's `options`. Absent when the owner typed a reply instead. */
+  option: Schema.optionalKey(NonNegativeInt),
   note: Schema.optionalKey(OwnerNote),
 });
 export type DiscoveryAnswerDecisionInput = typeof DiscoveryAnswerDecisionInput.Type;
@@ -297,9 +299,11 @@ export const DiscoveryListEndedResult = Schema.Struct({
 });
 export type DiscoveryListEndedResult = typeof DiscoveryListEndedResult.Type;
 
+/** The owner's words about one idea, or about a goal as a whole. One of the two is named. */
 export const DiscoveryTellLeadInput = Schema.Struct({
   projectId: ProjectId,
-  goalId: DiscoveryGoalId,
+  goalId: Schema.optionalKey(DiscoveryGoalId),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
   text: OwnerNote,
 });
 export type DiscoveryTellLeadInput = typeof DiscoveryTellLeadInput.Type;
@@ -323,7 +327,7 @@ export class DiscoveryError extends Schema.TaggedError<DiscoveryError>()("Discov
       project_not_found: "The project was not found.",
       board_off: "Discovery is off for this project.",
       not_found: "That item is no longer on the board.",
-      no_lead_thread: "This goal has no lead thread yet.",
+      no_lead_thread: "No thread has worked on this yet, so there is nowhere to send it.",
       goal_required: "A new goal needs its goal text.",
       send_failed: "The message could not be sent to the thread.",
       storage: "The Discovery board could not be read or saved.",

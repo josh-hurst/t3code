@@ -31,9 +31,17 @@ Each tile is one idea. Its name comes first, then a coloured status:
 
 Below that are the idea's steps, with the current one opened up, and what the result would be worth. The tiles that most need attention come first.
 
-**Needs you** lists the questions agents are waiting on. Your answer is sent to the thread that asked. **For you to do** lists things only you can do, such as sending a message to someone.
+Tiles are kept short on purpose: a name, one measure, one sentence on what is happening now, and the steps still ahead. Open a tile for the idea's background and everything that was tried.
 
-Write in the box at the bottom to send a thought or a rule to the lead thread. With several goals, pick which goal the note is for.
+## Answer without opening a thread
+
+You should rarely need to open a thread. Everything that needs you can be answered from the board:
+
+- **Needs you** lists the questions agents are waiting on, each with buttons for its options. Press one, or type your own answer in the box under them. An idea that is waiting on you with no question filed is listed there too, with a box for your answer. The answer goes to the thread behind the work, and the idea goes back to work.
+- Open any idea and write in its box to say what to do next, push back or add a hunch. It goes to the top-level thread that works on that idea.
+- The box at the bottom of the board sends a thought or a rule to a goal's lead thread. With several goals, pick which goal the note is for.
+
+**For you to do** lists things only you can do, such as sending a message to someone.
 
 ## How hard was it tried
 
@@ -55,7 +63,8 @@ Drag a thread from the sidebar onto the board, or select several and drag them t
 
 The agent reads each thread and its sub-threads and records what it finds, one idea at a time, so the board fills while it works. Imported ideas are marked as such when you open them. Their ways and attempts are the reading agent's account of the old threads; which threads and models worked on an idea is still checked by T3 Code, and the thread that did the reading is not counted.
 
-- Each idea is filed under the goal it worked toward. If the board has no such goal, the agent adds it from what you wrote in the old threads, without becoming its lead.
+- Each idea is filed under the goal it worked toward. If the board has no such goal, the agent adds it from what you wrote in the old threads. The goal's lead is the top-level thread that ran the old work, not the thread that did the import.
+- Where old work stopped on a call only you can make, the agent files that question so you can answer it from the board.
 - Old stops are not turned into questions for you. They go to the shelf, as killed only where the thread ran a test or cited a source.
 - An idea that is already on the board from live work is never overwritten by an import.
 - Only threads on the same computer as the board can be dropped.

@@ -12,12 +12,13 @@ const DISCOVERY_GUIDE = [
   "Goals: the board holds one goal per line of research, each with its own bar, rules and lead thread. `yours: true` marks the goal this thread is on, and a thread started by another thread is on that thread's goal. If none is yours, join the listed goal the owner's request belongs to with `brief: { goalId }`, or start a new one with `brief: { name, goal }`. Follow your own goal's rules, not another's. Your ideas are filed under your goal. If your goal has no lead and you are the main thread working on it, take it with `brief: { lead: true }`.",
   "Before work: read the board, then open your idea with `t3_discovery_idea` (its name and steps) before the first attempt. Do not start an idea that is listed as ended unless its `reopenWhen` is now true, and do not repeat a closed way.",
   "During work: call `t3_discovery_idea` when a step finishes, a score moves or an attempt ends. Keep `headline` to the measure of the hard step: the best score against its target, or how much has been searched.",
+  "A tile is read at a glance, so its text is short and the board cuts what is not: a name of a few words, one measure, one sentence on what is happening now, steps of a few words each. The idea's claim and history go in `about`, which the owner sees on opening it. `steps` is the whole path, not a log: keep every step still ahead on it, because the owner reads those as the work left.",
   'Every try is an `attempt` on a named `way`. Name the ways you can think of up front in `ways`, including the owner\'s own hunches with `source: "user"`, so untried ones stay visible.',
   `A way is run dry after ${DiscoveryBoard.DISCOVERY_RUN_DRY_ATTEMPTS} attempts, not one. Only a test you ran or a source you can cite closes a way or kills an idea. An argument does not.`,
   "A result is a win only after a thread on a different model checked it and recorded `check: true`.",
   "Statuses: `closer` (the measure moved lately), `slow` (working, no recent gain), `blocked` (stopped by something inside the work, such as a scorer that will not build), `waiting_on_other` (an outside person or service), `waiting_on_you` and `win` are set by the board.",
   "Decide small things yourself and record them with `t3_discovery_ask` `decided`. Ask the owner only what your goal says is theirs.",
-  "Importing old threads: when the owner asks, use `t3_discovery_import`, not `t3_discovery_idea`. Go thread by thread and record each idea as soon as you have read it, so the board fills as you go. An import files each idea under the goal it worked toward, with `goalId`. If the board lacks that goal, add it first with `brief: { goalId, name, goal, lead: false }` in the owner's words from those threads; `lead: false` keeps this thread from joining or leading it. Say at the end which threads you could not read in full.",
+  'Importing old threads: when the owner asks, use `t3_discovery_import`, not `t3_discovery_idea`. Go thread by thread and record each idea as soon as you have read it, so the board fills as you go. An import files each idea under the goal it worked toward, with `goalId`. If the board lacks that goal, add it first with `brief: { goalId, name, goal, lead: false }` in the owner\'s words from those threads; `lead: false` keeps this thread from joining or leading it. Where old work stopped on something only the owner can settle, import it with `status: "waiting_on_you"` and ask that question with `t3_discovery_ask`, naming the `ideaId`, so they answer it from the board. Say at the end which threads you could not read in full.',
   "Cloud machines: record them with `t3_discovery_compute` when you launch them and mark them stopped when you terminate them. `compute` lists what is recorded as running; the owner sees it beside what the cloud account itself reports.",
 ].join("\n");
 
@@ -84,6 +85,10 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
       const { projectId, caller } = yield* callerOf(yield* readCaller());
       const boards = yield* DiscoveryBoard.DiscoveryBoard;
       const idea = input.ideaId === undefined ? {} : { ideaId: input.ideaId };
+      const tooLong = DiscoveryBoard.discoveryAskTooLong(input);
+      if (tooLong !== undefined) {
+        return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: tooLong });
+      }
       return yield* boards
         .ask(
           input.kind === "decision"

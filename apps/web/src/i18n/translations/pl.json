@@ -13498,10 +13498,10 @@
   "da8a86d407f89058": "Rozwiń wszystkie foldery",
   "7e23a7462deca63c": "Usunięte",
   "9aea542ec6a53fc9": "Dodane",
-  "f273b206d76b596b": "Nie udało się wysłać notatki.",
   "4b93707d28ad0d21": "Cel, którego dotyczy ta notatka",
   "069591a3f584f03a": "Zostaw myśl, regułę lub sprzeciw. Trafi do wątku głównego.",
   "8010001421cffc49": "Notatka do wątku głównego",
+  "4624aac2c57dcad2": "Twoja odpowiedź dotycząca tego pomysłu",
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -13532,10 +13532,12 @@
   ],
   "d80942f51265d82c": "Notatka do",
   "2de8625a902438df": "Nie ma jeszcze wątku głównego. Pierwszy agent, który zapisze cel na tej tablicy, będzie go prowadzić, a notatki, które tu napiszesz, trafią do niego.",
-  "7f3b941a8d236c43": "Ten cel nie ma jeszcze wątku głównego. Pierwszy agent, który się nim zajmie, będzie go prowadzić, a notatki, które tu napiszesz, trafią do niego.",
   "06d93bbde52f13aa": "Wyślij do wątku głównego",
-  "b42f39ab09980df6": "Otwórz wątek główny",
   "2d3764b0e4f9ad1b": "Wysłano do wątku głównego.",
+  "b42f39ab09980df6": "Otwórz wątek główny",
+  "feafda6832413226": "Wyślij",
+  "2a33c2fcdded6f15": "Wysłano.",
+  "d92f27e62281be64": "Otwórz",
   "d90882c09bfa30cb": "Nie ma jeszcze celu. Główny agent zapisze go, gdy pierwszy raz przeczyta tę tablicę.",
   "af0e4d5c6756695a": [
     "Cel: ",
@@ -13612,6 +13614,8 @@
   "49ae501f4aba89f3": "Nie sprawdzono w AWS: na tym komputerze brakuje jego wiersza poleceń lub nie jest zalogowany.",
   "3e44d0451506a28e": "Zatrzymane w ciągu ostatniej doby",
   "ba588fd7465678a5": "Nadal działa",
+  "6537e5361e1a3b8b": "Albo odpowiedz własnymi słowami",
+  "0b7f12faa962d2ce": "Twoja własna odpowiedź na to pytanie",
   "7be97e025e2b94d7": [
     "Jeśli nic nie zrobisz: ",
     {
@@ -13619,7 +13623,6 @@
       "v": "v"
     }
   ],
-  "d92f27e62281be64": "Otwórz",
   "50cf7f7cd7ec4782": "Jak zakończyły się pomysły",
   "b5f41737aad9d802": ["Wszystkie ", ["total"]],
   "107f59b4237ab667": "Wczytywanie półki…",
@@ -13645,6 +13648,8 @@
   "381eb74b1e48599b": "znalezione w rundzie ratunkowej · nigdy niepróbowane",
   "a728185fad9c6cb9": "nigdy niepróbowane",
   "09d9d36bb59915cb": ["rozpoczęto ", ["when"], " · ostatni zapis ", ["updated"]],
+  "2906ed8681bcb1b0": "Napisz, co robić dalej, zgłoś sprzeciw lub dodaj przeczucie. Trafi do wątku, który nad tym pracuje.",
+  "611ae80bf6691c84": "Notatka o tym pomyśle",
   "6a7b73ecb0612434": "wypróbowane podejścia",
   "64420705b9ec4b8a": "zapisane próby",
   "d6a69c640377c4ec": "wątki / modele, które nad tym pracowały",
@@ -13714,6 +13719,7 @@
   "555be1399e28dc56": "Reguły",
   "8b7f06a226bbe045": "Pomysł",
   "0854c46d8bc6f4e2": "Dodaj projekt, aby korzystać z Discovery.",
+  "73951fbbb7dedf72": "Nie udało się wysłać.",
   "9a24f290f2de7a73": "Przekazywane każdemu agentowi, który czyta tablicę",
   "41c54897cfacc4aa": "Nie ma jeszcze celu. Powiedz agentowi w tym projekcie, do czego dążysz i co jest warte wysiłku. Agent zapisze to tutaj.",
   "0df2b1734cefa14b": "spisany przez jego wątek główny na podstawie tego, co mu przekażesz",
