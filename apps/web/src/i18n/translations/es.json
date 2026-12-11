@@ -12445,6 +12445,7 @@
   "7e23a7462deca63c": "Eliminado",
   "9aea542ec6a53fc9": "Añadido",
   "f273b206d76b596b": "No se pudo enviar la nota.",
+  "4b93707d28ad0d21": "El objetivo al que se refiere esta nota",
   "069591a3f584f03a": "Deja un pensamiento, una regla o una objeción. Se envía al hilo principal.",
   "8010001421cffc49": "Una nota para el hilo principal",
   "eb61a3b5f74c6a29": [
@@ -12474,7 +12475,9 @@
     ["closed"],
     " cerradas por una prueba o una fuente"
   ],
-  "677f3fd2dd419965": "Aún no hay hilo principal. El primer agente que escriba el objetivo de este tablero pasa a ser el principal, y las notas que escribas aquí le llegarán.",
+  "d80942f51265d82c": "Nota para",
+  "2de8625a902438df": "Aún no hay hilo principal. El primer agente que escriba un objetivo en este tablero lo dirige, y las notas que escribas aquí le llegan a él.",
+  "7f3b941a8d236c43": "Este objetivo aún no tiene hilo principal. El primer agente que lo asuma lo dirige, y las notas que escribas aquí le llegan a él.",
   "06d93bbde52f13aa": "Enviar al hilo principal",
   "b42f39ab09980df6": "Abrir el hilo principal",
   "2d3764b0e4f9ad1b": "Enviado al hilo principal.",
@@ -12509,7 +12512,11 @@
     " · primero las que más atención necesitan"
   ],
   "ac37cc4f251ab746": "Todavía no se está trabajando en nada. Inicia un hilo en este proyecto y dale un problema al agente. Abrirá la idea aquí y la mantendrá al día.",
+  "cd41d155b1b1f39e": "Sin objetivo",
+  "2d2a7c41e95ea7a1": "Ideas que ningún hilo de un objetivo ha asumido.",
+  "caa46683aabb6112": "No se está trabajando en nada para este objetivo.",
   "40e84f02d138fa17": "Mostrar",
+  "324a4eae32a1dc1a": "Importar hilos antiguos · arrástralos aquí desde la barra lateral y un agente pasará al tablero lo que se intentó en ellos.",
   "96ed83edaa5b2875": ["Nada en ejecución. ", ["account"], " no muestra ninguna máquina."],
   "58ac59c6b35816a5": "No hay máquinas en la nube registradas como en ejecución.",
   "eca8d225720e5829": ["En ejecución desde hace ", ["time"]],
@@ -12580,6 +12587,7 @@
   "b84258902521793d": "Sí",
   "b3c242011ba0c279": "No",
   "f12fc2ad2dd5cb19": "verificado por otro modelo",
+  "b3f482884fd3b866": "Importado de hilos antiguos. Los enfoques y los intentos son lo que un agente leyó allí. T3 Code comprobó a qué hilos y modelos correspondían.",
   "f3d263c3132b464d": "T3 Code los cuenta a partir de los hilos que escribieron en la idea. Un agente no puede establecerlos.",
   "d32be9f5f3ec2a1f": "Cómo terminó",
   "f78eee14cd42609c": [
@@ -12604,6 +12612,22 @@
   "805719dc22e1325b": "Apartar",
   "171a4a1d8cf4365a": "Reabrir",
   "e2c4122d8e36fbb6": "Abrir el hilo que trabajó en ella por última vez",
+  "6fb0b14efd0229a2": "Importa estos hilos al tablero de Discovery de este proyecto. Lee primero el tablero: su guía explica cómo importar.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Importar ", ["count"], " hilo"],
+        "other": ["Importar ", ["count"], " hilos"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": ["Quitar ", ["title"]],
+  "101ae26c312694bb": "Vaciar",
+  "1529732fb0b2d1e2": "Iniciar importación",
+  "27cad91238de9c9e": "Al iniciar se abre aquí un hilo nuevo con la solicitud redactada. Elige el modelo y envía. El agente lee cada hilo y sus subhilos, y las ideas aparecen en el tablero a medida que avanza. Si quieres más hilos en la misma ejecución, arrástralos antes.",
+  "dda17acc4bca5ab1": "Solo se pueden importar hilos del ordenador de este tablero",
   "659fed0e1186e275": "Equipo y máquinas en la nube",
   "b2d3c6454bbbf52a": "Ruta de navegación de Discovery",
   "e9dfc47f734d5b4c": "Cargando la idea…",
@@ -12625,12 +12649,14 @@
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Añade un proyecto para usar Discovery.",
   "9a24f290f2de7a73": "Se da a cada agente que lee el tablero",
-  "b1afc71542a10588": "lo escribe el hilo principal a partir de lo que le dices",
   "41c54897cfacc4aa": "Aún no hay objetivo. Dile a un agente de este proyecto qué buscas y qué merece el esfuerzo. Él lo escribirá aquí.",
+  "0df2b1734cefa14b": "escrito por su hilo principal a partir de lo que le dices",
   "a9e3180a0084ad82": "Objetivo",
   "61bbfd32f772e900": "Listón",
   "b961b0762e1851d2": "Ventaja",
   "d64383213158e37e": "Reglas permanentes",
+  "1d6bdd37501e83c4": "Aún no hay hilo principal. El primer agente que asuma este objetivo lo dirige.",
+  "777e0ead396a332a": "Las notas que escribas sobre este objetivo van a su hilo principal.",
   "e75d58400f5eb101": "Decidido por ti",
   "7171da20a8a229cc": "pequeñas decisiones que los agentes tomaron sin preguntar en el último día",
   "4414fc0f51e6bf06": "No se decidió nada por ti en el último día.",

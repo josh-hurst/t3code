@@ -12525,6 +12525,7 @@
   "7e23a7462deca63c": "Supprimé",
   "9aea542ec6a53fc9": "Ajouté",
   "f273b206d76b596b": "Impossible d’envoyer la note.",
+  "4b93707d28ad0d21": "L’objectif concerné par cette note",
   "069591a3f584f03a": "Notez une réflexion, une règle ou une objection. Elle part au fil principal.",
   "8010001421cffc49": "Une note pour le fil principal",
   "eb61a3b5f74c6a29": [
@@ -12554,7 +12555,9 @@
     ["closed"],
     " closes par un test ou une source"
   ],
-  "677f3fd2dd419965": "Pas encore de fil principal. Le premier agent qui écrit l’objectif de ce tableau devient le fil principal, et les notes que vous écrivez ici lui sont envoyées.",
+  "d80942f51265d82c": "Note pour",
+  "2de8625a902438df": "Pas encore de fil principal. Le premier agent qui écrit un objectif sur ce tableau le dirige, et les notes que vous écrivez ici lui sont envoyées.",
+  "7f3b941a8d236c43": "Cet objectif n’a pas encore de fil principal. Le premier agent qui s’en charge le dirige, et les notes que vous écrivez ici lui sont envoyées.",
   "06d93bbde52f13aa": "Envoyer au fil principal",
   "b42f39ab09980df6": "Ouvrir le fil principal",
   "2d3764b0e4f9ad1b": "Envoyé au fil principal.",
@@ -12589,7 +12592,11 @@
     " · celles qui demandent le plus d’attention d’abord"
   ],
   "ac37cc4f251ab746": "Rien n’est encore en cours. Lancez un fil dans ce projet et confiez un problème à l’agent. Il ouvre l’idée ici et la tient à jour.",
+  "cd41d155b1b1f39e": "Sans objectif",
+  "2d2a7c41e95ea7a1": "Idées qu’aucun fil d’un objectif n’a reprises.",
+  "caa46683aabb6112": "Rien n’est en cours pour cet objectif.",
   "40e84f02d138fa17": "Afficher",
+  "324a4eae32a1dc1a": "Importer d’anciens fils · faites-les glisser ici depuis la barre latérale, et un agent reporte sur le tableau ce qui y a été tenté.",
   "96ed83edaa5b2875": ["Rien en cours. ", ["account"], " n’indique aucune machine."],
   "58ac59c6b35816a5": "Aucune machine cloud enregistrée comme en cours d’exécution.",
   "eca8d225720e5829": ["En cours depuis ", ["time"]],
@@ -12671,6 +12678,7 @@
   "b84258902521793d": "Oui",
   "b3c242011ba0c279": "Non",
   "f12fc2ad2dd5cb19": "vérifié par un autre modèle",
+  "b3f482884fd3b866": "Importé d’anciens fils. Les approches et les tentatives sont ce qu’un agent y a lu. T3 Code a vérifié de quels fils et modèles il s’agissait.",
   "f3d263c3132b464d": "T3 Code les compte à partir des fils qui ont écrit dans l’idée. Un agent ne peut pas les définir.",
   "d32be9f5f3ec2a1f": "Comment cela s’est terminé",
   "f78eee14cd42609c": [
@@ -12695,6 +12703,22 @@
   "805719dc22e1325b": "Mettre de côté",
   "171a4a1d8cf4365a": "Rouvrir",
   "e2c4122d8e36fbb6": "Ouvrir le fil qui y a travaillé en dernier",
+  "6fb0b14efd0229a2": "Importez ces fils dans le tableau Discovery de ce projet. Lisez d’abord le tableau : son guide explique comment importer.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Importer ", ["count"], " fil"],
+        "other": ["Importer ", ["count"], " fils"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": ["Retirer ", ["title"]],
+  "101ae26c312694bb": "Vider",
+  "1529732fb0b2d1e2": "Lancer l’import",
+  "27cad91238de9c9e": "Le lancement ouvre ici un nouveau fil avec la demande rédigée. Choisissez le modèle et envoyez. L’agent lit chaque fil et ses sous-fils, et les idées apparaissent sur le tableau au fur et à mesure. Faites d’abord glisser d’autres fils si vous voulez les inclure dans la même exécution.",
+  "dda17acc4bca5ab1": "Seuls les fils présents sur l’ordinateur de ce tableau peuvent être importés",
   "659fed0e1186e275": "Ordinateur et machines cloud",
   "b2d3c6454bbbf52a": "Fil d’Ariane de Discovery",
   "e9dfc47f734d5b4c": "Chargement de l’idée…",
@@ -12716,12 +12740,14 @@
   "8b7f06a226bbe045": "Idée",
   "0854c46d8bc6f4e2": "Ajoutez un projet pour utiliser Discovery.",
   "9a24f290f2de7a73": "Transmis à chaque agent qui lit le tableau",
-  "b1afc71542a10588": "rédigé par le fil principal d’après ce que vous lui dites",
   "41c54897cfacc4aa": "Pas encore d’objectif. Dites à un agent de ce projet ce que vous cherchez et ce qui vaut l’effort. Il l’écrit ici.",
+  "0df2b1734cefa14b": "rédigé par son fil principal à partir de ce que vous lui dites",
   "a9e3180a0084ad82": "Objectif",
   "61bbfd32f772e900": "Exigence",
   "b961b0762e1851d2": "Avantage",
   "d64383213158e37e": "Règles permanentes",
+  "1d6bdd37501e83c4": "Pas encore de fil principal. Le premier agent qui se charge de cet objectif le dirige.",
+  "777e0ead396a332a": "Les notes que vous écrivez sur cet objectif vont à son fil principal.",
   "e75d58400f5eb101": "Décidé pour vous",
   "7171da20a8a229cc": "petits choix faits par les agents sans demander, au cours du dernier jour",
   "4414fc0f51e6bf06": "Rien n’a été décidé pour vous au cours du dernier jour.",

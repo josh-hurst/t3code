@@ -6,6 +6,10 @@ import { IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.
 export const DiscoveryIdeaId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/));
 export type DiscoveryIdeaId = typeof DiscoveryIdeaId.Type;
 
+/** An agent-chosen slug for one effort on a board, such as `math` or `patents`. */
+export const DiscoveryGoalId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/));
+export type DiscoveryGoalId = typeof DiscoveryGoalId.Type;
+
 /** Listed in the order a board sorts by: what most needs the owner comes first. */
 export const DISCOVERY_STATUSES = [
   "waiting_on_you",
@@ -87,6 +91,8 @@ export type DiscoveryEffort = typeof DiscoveryEffort.Type;
 export const DiscoveryIdea = Schema.Struct({
   id: DiscoveryIdeaId,
   name: Schema.String,
+  /** The goal it is filed under. Absent when the thread that opened it was on no goal. */
+  goalId: Schema.optionalKey(DiscoveryGoalId),
   status: DiscoveryStatus,
   /** The current step's measure in a few words, such as a score against its target. */
   headline: Schema.optionalKey(Schema.String),
@@ -98,6 +104,11 @@ export const DiscoveryIdea = Schema.Struct({
   effort: DiscoveryEffort,
   /** The thread that last wrote to it. */
   threadId: Schema.optionalKey(ThreadId),
+  /**
+   * Read out of old threads by an agent. Its ways and attempts are that agent's account of them;
+   * the threads and models in `effort` are still checked by the server.
+   */
+  imported: Schema.optionalKey(Schema.Boolean),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -185,6 +196,19 @@ export const DiscoveryBrief = Schema.Struct({
 });
 export type DiscoveryBrief = typeof DiscoveryBrief.Type;
 
+/**
+ * One effort on a board, with its own aim, rules and lead. A project can hold unrelated efforts,
+ * so a thread is on the goal it joined or the goal of the thread that started it.
+ */
+export const DiscoveryGoal = Schema.Struct({
+  id: DiscoveryGoalId,
+  name: Schema.String,
+  ...DiscoveryBrief.fields,
+  /** The thread the owner's notes about this goal go to. */
+  leadThreadId: Schema.NullOr(ThreadId),
+});
+export type DiscoveryGoal = typeof DiscoveryGoal.Type;
+
 export const DiscoveryEndedCounts = Schema.Struct({
   won: NonNegativeInt,
   killedByTest: NonNegativeInt,
@@ -197,9 +221,8 @@ export type DiscoveryEndedCounts = typeof DiscoveryEndedCounts.Type;
 export const DiscoveryBoard = Schema.Struct({
   projectId: ProjectId,
   enabled: Schema.Boolean,
-  brief: Schema.NullOr(DiscoveryBrief),
-  /** The thread the owner's notes from the board go to. */
-  leadThreadId: Schema.NullOr(ThreadId),
+  /** Oldest first. */
+  goals: Schema.Array(DiscoveryGoal),
   /** Ideas being worked on, sorted by `DISCOVERY_STATUSES`. */
   ideas: Schema.Array(DiscoveryIdea),
   decisions: Schema.Array(DiscoveryDecision),
@@ -276,6 +299,7 @@ export type DiscoveryListEndedResult = typeof DiscoveryListEndedResult.Type;
 
 export const DiscoveryTellLeadInput = Schema.Struct({
   projectId: ProjectId,
+  goalId: DiscoveryGoalId,
   text: OwnerNote,
 });
 export type DiscoveryTellLeadInput = typeof DiscoveryTellLeadInput.Type;
@@ -285,6 +309,7 @@ export const DiscoveryFailureReason = Schema.Literals([
   "board_off",
   "not_found",
   "no_lead_thread",
+  "goal_required",
   "send_failed",
   "storage",
 ]);
@@ -298,7 +323,8 @@ export class DiscoveryError extends Schema.TaggedError<DiscoveryError>()("Discov
       project_not_found: "The project was not found.",
       board_off: "Discovery is off for this project.",
       not_found: "That item is no longer on the board.",
-      no_lead_thread: "This board has no lead thread yet.",
+      no_lead_thread: "This goal has no lead thread yet.",
+      goal_required: "A new goal needs its goal text.",
       send_failed: "The message could not be sent to the thread.",
       storage: "The Discovery board could not be read or saved.",
     }[this.reason];

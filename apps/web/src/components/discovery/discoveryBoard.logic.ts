@@ -1,7 +1,10 @@
 import type {
+  DiscoveryBoard,
   DiscoveryCloud,
   DiscoveryCompute,
   DiscoveryEndingHow,
+  DiscoveryGoal,
+  DiscoveryIdea,
   DiscoveryStatus,
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
@@ -136,4 +139,24 @@ export function discoveryCloudRows(
         : [],
     ratePerHour: running.reduce((total, row) => total + (row.record.costPerHour ?? 0), 0),
   };
+}
+
+/** The active ideas under the goal each works toward, goals in board order, unfiled ideas last. */
+export function discoveryIdeasByGoal(
+  board: Pick<DiscoveryBoard, "goals" | "ideas">,
+): ReadonlyArray<{
+  readonly goal: DiscoveryGoal | null;
+  readonly ideas: ReadonlyArray<DiscoveryIdea>;
+}> {
+  const filed = new Set(board.goals.map((goal) => goal.id));
+  const unfiled = board.ideas.filter(
+    (idea) => idea.goalId === undefined || !filed.has(idea.goalId),
+  );
+  return [
+    ...board.goals.map((goal) => ({
+      goal,
+      ideas: board.ideas.filter((idea) => idea.goalId === goal.id),
+    })),
+    ...(unfiled.length === 0 ? [] : [{ goal: null, ideas: unfiled }]),
+  ];
 }

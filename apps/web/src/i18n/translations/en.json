@@ -12253,6 +12253,7 @@
   "7e23a7462deca63c": "Removed",
   "9aea542ec6a53fc9": "Added",
   "f273b206d76b596b": "The note could not be sent.",
+  "4b93707d28ad0d21": "The goal this note is about",
   "069591a3f584f03a": "Drop a thought, a rule or a push-back. It goes to the lead thread.",
   "8010001421cffc49": "A note to the lead thread",
   "eb61a3b5f74c6a29": [
@@ -12282,7 +12283,9 @@
     ["closed"],
     " closed by a test or a source"
   ],
-  "677f3fd2dd419965": "No lead thread yet. The first agent that writes this board's goal becomes the lead, and notes you write here go to it.",
+  "d80942f51265d82c": "Note for",
+  "2de8625a902438df": "No lead thread yet. The first agent that writes a goal on this board leads it, and notes you write here go to it.",
+  "7f3b941a8d236c43": "This goal has no lead thread yet. The first agent that takes it up leads it, and notes you write here go to it.",
   "06d93bbde52f13aa": "Send to the lead",
   "b42f39ab09980df6": "Open the lead thread",
   "2d3764b0e4f9ad1b": "Sent to the lead thread.",
@@ -12317,7 +12320,11 @@
     " · the ones that most need attention come first"
   ],
   "ac37cc4f251ab746": "Nothing is being worked on yet. Start a thread in this project and give the agent a problem. It opens the idea here and keeps it up to date.",
+  "cd41d155b1b1f39e": "No goal",
+  "2d2a7c41e95ea7a1": "Ideas that no goal's threads have taken up.",
+  "caa46683aabb6112": "Nothing is being worked on toward this goal.",
   "40e84f02d138fa17": "Show",
+  "324a4eae32a1dc1a": "Import old threads · drag them here from the sidebar, and an agent reads what they tried onto the board.",
   "96ed83edaa5b2875": ["Nothing running. ", ["account"], " lists no machines."],
   "58ac59c6b35816a5": "No cloud machines recorded as running.",
   "eca8d225720e5829": ["Running ", ["time"]],
@@ -12384,6 +12391,7 @@
   "b84258902521793d": "Yes",
   "b3c242011ba0c279": "No",
   "f12fc2ad2dd5cb19": "checked by another model",
+  "b3f482884fd3b866": "Imported from old threads. The ways and attempts are what an agent read there. T3 Code checked which threads and models they were.",
   "f3d263c3132b464d": "T3 Code counts these from the threads that wrote to the idea. An agent cannot set them.",
   "d32be9f5f3ec2a1f": "How it ended",
   "f78eee14cd42609c": [
@@ -12408,6 +12416,22 @@
   "805719dc22e1325b": "Shelve",
   "171a4a1d8cf4365a": "Reopen",
   "e2c4122d8e36fbb6": "Open the thread that last worked on it",
+  "6fb0b14efd0229a2": "Import these threads into this project's Discovery board. Read the board first: its guide says how to import.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Import ", ["count"], " thread"],
+        "other": ["Import ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": ["Remove ", ["title"]],
+  "101ae26c312694bb": "Clear",
+  "1529732fb0b2d1e2": "Start import",
+  "27cad91238de9c9e": "Starting opens a new thread here with the request written out. Pick the model and send. It reads each thread and its sub-threads, and ideas appear on the board as it goes. Drag in more threads first if you want them in the same run.",
+  "dda17acc4bca5ab1": "Only threads on this board's computer can be imported",
   "659fed0e1186e275": "Computer and cloud machines",
   "b2d3c6454bbbf52a": "Discovery breadcrumb",
   "e9dfc47f734d5b4c": "Loading the idea…",
@@ -12429,12 +12453,14 @@
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Add a project to use Discovery.",
   "9a24f290f2de7a73": "Given to every agent that reads the board",
-  "b1afc71542a10588": "written by the lead thread from what you tell it",
   "41c54897cfacc4aa": "No goal yet. Tell an agent in this project what you are after and what counts as worth the effort. It writes them here.",
+  "0df2b1734cefa14b": "written by its lead thread from what you tell it",
   "a9e3180a0084ad82": "Goal",
   "61bbfd32f772e900": "Bar",
   "b961b0762e1851d2": "Edge",
   "d64383213158e37e": "Standing rules",
+  "1d6bdd37501e83c4": "No lead thread yet. The first agent that takes this goal up leads it.",
+  "777e0ead396a332a": "Notes you write about this goal go to its lead thread.",
   "e75d58400f5eb101": "Decided for you",
   "7171da20a8a229cc": "small choices agents made without asking, in the last day",
   "4414fc0f51e6bf06": "Nothing was decided for you in the last day.",

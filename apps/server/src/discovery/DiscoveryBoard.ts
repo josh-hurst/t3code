@@ -5,6 +5,7 @@ import {
   DiscoveryEnding,
   DiscoveryEndingHow,
   DiscoveryError,
+  DiscoveryGoalId,
   DiscoveryIdeaId,
   DiscoveryPayoff,
   DiscoveryStatus,
@@ -22,6 +23,7 @@ import {
   type DiscoveryEffort,
   type DiscoveryEndedCounts,
   type DiscoveryErrand,
+  type DiscoveryGoal,
   type DiscoveryIdea,
   type DiscoveryListEndedInput,
   type DiscoveryListEndedResult,
@@ -57,10 +59,15 @@ const STEPS_MAX = 12;
 const WAYS_MAX = 40;
 const RULES_MAX = 24;
 const MACHINE_IDS_MAX = 64;
+const IMPORT_THREADS_MAX = 200;
+const IMPORT_ATTEMPTS_MAX = 9_999;
+/** How far up the threads that started a thread its goal is looked for. */
+const GOAL_ANCESTRY_MAX = 8;
 const STOP_OPTIONS = ["Push harder", "Let it stop"] as const;
 
 const StoredIdea = Schema.Struct({
   name: Schema.String,
+  goalId: Schema.optionalKey(DiscoveryGoalId),
   status: DiscoveryStatus,
   headline: Schema.optionalKey(Schema.String),
   detail: Schema.optionalKey(Schema.String),
@@ -69,6 +76,7 @@ const StoredIdea = Schema.Struct({
   ways: Schema.Array(DiscoveryWay),
   ending: Schema.optionalKey(DiscoveryEnding),
   threadId: Schema.optionalKey(ThreadId),
+  imported: Schema.optionalKey(Schema.Boolean),
 });
 type StoredIdea = typeof StoredIdea.Type;
 
@@ -159,11 +167,14 @@ export interface DiscoveryCaller {
 export interface DiscoveryBriefWrite {
   readonly projectId: ProjectId;
   readonly caller?: DiscoveryCaller | undefined;
+  /** The goal to write or join. Without it: the caller's goal, or a new one. */
+  readonly goalId?: DiscoveryGoalId | undefined;
+  readonly name?: string | undefined;
   readonly goal?: string | undefined;
   readonly bar?: string | undefined;
   readonly edge?: string | undefined;
   readonly rules?: ReadonlyArray<string> | undefined;
-  /** Make the calling thread the one the owner's notes from the board go to. */
+  /** `true` takes the goal's lead; `false` writes the goal without joining or leading it. */
   readonly lead?: boolean | undefined;
 }
 
@@ -171,6 +182,8 @@ export interface DiscoveryIdeaWrite {
   readonly projectId: ProjectId;
   readonly caller?: DiscoveryCaller | undefined;
   readonly ideaId: DiscoveryIdeaId;
+  /** Files the idea under this goal. Without it: where it is, or the caller's goal. */
+  readonly goalId?: DiscoveryGoalId | undefined;
   readonly name?: string | undefined;
   readonly status?: DiscoveryStatus | undefined;
   readonly headline?: string | undefined;
@@ -204,6 +217,34 @@ export interface DiscoveryIdeaWrite {
         readonly leftBehind?: string | undefined;
       }
     | undefined;
+}
+
+/** One idea as an agent read it out of old threads, written in one call. */
+export interface DiscoveryIdeaImport {
+  readonly projectId: ProjectId;
+  readonly caller?: DiscoveryCaller | undefined;
+  readonly ideaId: DiscoveryIdeaId;
+  readonly goalId?: DiscoveryGoalId | undefined;
+  readonly name: string;
+  readonly status?: DiscoveryStatus | undefined;
+  readonly headline?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly steps?: ReadonlyArray<DiscoveryStep> | undefined;
+  readonly payoff?: DiscoveryPayoff | undefined;
+  readonly ways: ReadonlyArray<{
+    readonly name: string;
+    readonly attempts: number;
+    readonly closedBy?: "test" | "source" | undefined;
+    readonly note?: string | undefined;
+    readonly source?: DiscoveryWaySource | undefined;
+  }>;
+  /** The old threads that worked on it. The server looks each one up and takes its model. */
+  readonly threads: ReadonlyArray<{
+    readonly threadId: ThreadId;
+    readonly attempts?: number | undefined;
+    readonly checked?: boolean | undefined;
+  }>;
+  readonly end?: DiscoveryIdeaWrite["end"];
 }
 
 export interface DiscoveryIdeaWriteResult {
@@ -249,6 +290,8 @@ export interface DiscoveryComputeWrite {
 
 export interface DiscoveryAgentView {
   readonly board: Board;
+  /** The goal the reading thread is on, through itself or the thread that started it. */
+  readonly yourGoalId: DiscoveryGoalId | null;
   /** Ended ideas by name, so an agent does not start one that already ended. */
   readonly ended: ReadonlyArray<{
     readonly id: DiscoveryIdeaId;
@@ -289,12 +332,16 @@ export class DiscoveryBoard extends Context.Service<
     readonly tellLead: (input: DiscoveryTellLeadInput) => Effect.Effect<void, DiscoveryError>;
     readonly readForAgent: (
       projectId: ProjectId,
+      caller?: DiscoveryCaller,
     ) => Effect.Effect<DiscoveryAgentView, DiscoveryError>;
     readonly writeBrief: (input: DiscoveryBriefWrite) => Effect.Effect<Board, DiscoveryError>;
     readonly writeIdea: (
       input: DiscoveryIdeaWrite,
     ) => Effect.Effect<DiscoveryIdeaWriteResult, DiscoveryError>;
     readonly ask: (input: DiscoveryAsk) => Effect.Effect<{ readonly id: string }, DiscoveryError>;
+    readonly importIdea: (
+      input: DiscoveryIdeaImport,
+    ) => Effect.Effect<DiscoveryIdeaWriteResult, DiscoveryError>;
     readonly writeCompute: (
       input: DiscoveryComputeWrite,
     ) => Effect.Effect<DiscoveryCompute, DiscoveryError>;
@@ -351,6 +398,23 @@ export const discoveryEnabled = (sql: SqlClient.SqlClient, projectId: ProjectId)
 
 const statusRank = (status: DiscoveryStatus) => DISCOVERY_STATUSES.indexOf(status);
 
+/** An id for a new goal from its name, kept apart from the goals the board already has. */
+function freshGoalId(goals: ReadonlyArray<{ readonly id: string }>, from: string): string {
+  const slug =
+    from
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .split("-")
+      .slice(0, 4)
+      .join("-")
+      .slice(0, 40) || "goal";
+  for (let suffix = 1; ; suffix += 1) {
+    const id = suffix === 1 ? slug : `${slug}-${suffix}`;
+    if (!goals.some((goal) => goal.id === id)) return id;
+  }
+}
+
 /** Why the rules will not let an agent shelve the idea itself, or null when it may. */
 function discoveryEarlyStop(idea: { readonly ways: ReadonlyArray<DiscoveryWay> }): string | null {
   const attempts = idea.ways.reduce((total, way) => total + way.attempts, 0);
@@ -402,17 +466,66 @@ const make = Effect.gen(function* () {
       ),
     );
   const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
+  /** The thread that started this one, as a sub-thread or a delegated task. */
+  const starterOf = (threadId: ThreadId): Effect.Effect<ThreadId | undefined> =>
+    threads.getThreadShell(threadId).pipe(
+      Effect.map(
+        (shell) => shell?.lineage.parentThreadId ?? shell?.delegatedFrom?.threadId ?? undefined,
+      ),
+      Effect.orElseSucceed(() => undefined),
+    );
   const changed = (projectId: ProjectId) => PubSub.publish(hub, projectId).pipe(Effect.asVoid);
 
   const boardRow = (projectId: ProjectId) =>
+    sql<{ readonly enabled: number }>`
+      SELECT enabled FROM tide_discovery_boards WHERE project_id = ${projectId}
+    `.pipe(Effect.map((rows) => rows[0]));
+
+  const goalRows = (projectId: ProjectId) =>
     sql<{
-      readonly enabled: number;
-      readonly brief: string | null;
+      readonly id: string;
+      readonly name: string;
+      readonly brief: string;
       readonly leadThreadId: string | null;
     }>`
-      SELECT enabled, brief_json AS "brief", lead_thread_id AS "leadThreadId"
-      FROM tide_discovery_boards WHERE project_id = ${projectId}
-    `.pipe(Effect.map((rows) => rows[0]));
+      SELECT goal_id AS id, name, brief_json AS brief, lead_thread_id AS "leadThreadId"
+      FROM tide_discovery_goals WHERE project_id = ${projectId}
+      ORDER BY created_at, goal_id
+    `.pipe(
+      Effect.map((rows) =>
+        rows.flatMap((row): Array<DiscoveryGoal> => {
+          const brief = decodeBrief(row.brief);
+          return Option.isNone(brief)
+            ? []
+            : [
+                {
+                  id: row.id,
+                  name: row.name,
+                  ...brief.value,
+                  leadThreadId: row.leadThreadId === null ? null : ThreadId.make(row.leadThreadId),
+                },
+              ];
+        }),
+      ),
+    );
+
+  /** A thread is on the goal it joined, or else the goal of the nearest thread that started it. */
+  const goalOfThread = Effect.fnUntraced(function* (projectId: ProjectId, threadId: ThreadId) {
+    const joined = new Map(
+      (yield* sql<{ readonly threadId: string; readonly goalId: string }>`
+        SELECT thread_id AS "threadId", goal_id AS "goalId"
+        FROM tide_discovery_goal_threads WHERE project_id = ${projectId}
+      `).map((row) => [row.threadId, row.goalId]),
+    );
+    let current: ThreadId | undefined = threadId;
+    for (let depth = 0; joined.size > 0 && depth < GOAL_ANCESTRY_MAX; depth += 1) {
+      if (current === undefined) break;
+      const goalId = joined.get(current);
+      if (goalId !== undefined) return goalId;
+      current = yield* starterOf(current);
+    }
+    return undefined;
+  });
 
   const requireOn = Effect.fnUntraced(function* (projectId: ProjectId) {
     const row = yield* boardRow(projectId);
@@ -529,12 +642,10 @@ const make = Effect.gen(function* () {
         });
       }
     }
-    const brief = row?.brief == null ? Option.none() : decodeBrief(row.brief);
     return {
       projectId,
       enabled: row?.enabled === 1,
-      brief: Option.getOrNull(brief),
-      leadThreadId: row?.leadThreadId == null ? null : ThreadId.make(row.leadThreadId),
+      goals: yield* goalRows(projectId),
       ideas: ideaRows
         .flatMap((ideaRow) => toIdea(ideaRow, efforts))
         .toSorted(
@@ -725,15 +836,41 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  /** The goal an agent named, when the board has it; a wrong name is said and not obeyed. */
+  const knownGoal = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    goalId: DiscoveryGoalId | undefined,
+    notes: Array<string>,
+  ) {
+    if (goalId === undefined) return undefined;
+    const [row] = yield* sql<{ readonly id: string }>`
+      SELECT goal_id AS id FROM tide_discovery_goals
+      WHERE project_id = ${projectId} AND goal_id = ${goalId}
+    `;
+    if (row !== undefined) return goalId;
+    notes.push(
+      `The board has no goal \`${goalId}\`, so the idea was not filed under it. Read the board for the goals it has.`,
+    );
+    return undefined;
+  });
+
   const writeBrief: DiscoveryBoard["Service"]["writeBrief"] = Effect.fn(
     "DiscoveryBoard.writeBrief",
   )(function* (input) {
+    const callerGoal =
+      input.caller === undefined
+        ? undefined
+        : yield* goalOfThread(input.projectId, input.caller.threadId);
     yield* sql.withTransaction(
       Effect.gen(function* () {
-        const row = yield* requireOn(input.projectId);
-        const current = row.brief === null ? Option.none() : decodeBrief(row.brief);
-        const before = Option.getOrUndefined(current);
-        const goal = clipOptional(input.goal, 600) ?? before?.goal;
+        yield* requireOn(input.projectId);
+        const goals = yield* goalRows(input.projectId);
+        const name = clipOptional(input.name, 60);
+        const text = clipOptional(input.goal, 600);
+        const goalId = input.goalId ?? callerGoal ?? freshGoalId(goals, name ?? text ?? "");
+        const before = goals.find((known) => known.id === goalId);
+        const goal = text ?? before?.goal;
+        if (goal === undefined) return yield* new DiscoveryError({ reason: "goal_required" });
         const bar = clipOptional(input.bar, 400) ?? before?.bar;
         const edge = clipOptional(input.edge, 400) ?? before?.edge;
         const rules =
@@ -743,25 +880,38 @@ const make = Effect.gen(function* () {
                 .slice(0, RULES_MAX)
                 .map((rule) => clip(rule, 240))
                 .filter((rule) => rule.length > 0);
-        const brief =
-          goal === undefined
-            ? null
-            : encodeBrief({
-                goal,
-                ...(bar === undefined ? {} : { bar }),
-                ...(edge === undefined ? {} : { edge }),
-                rules,
-              });
-        // The first thread to write the brief leads until another takes it.
+        // `lead: false` writes a goal for other threads, as an import does. Otherwise the writer
+        // joins it, and the first to write a goal leads it until another takes it.
+        const joining = input.lead === false ? undefined : input.caller;
         const lead =
-          input.caller !== undefined && (input.lead === true || row.leadThreadId === null)
-            ? input.caller.threadId
-            : row.leadThreadId;
+          joining !== undefined && (input.lead === true || before?.leadThreadId == null)
+            ? joining.threadId
+            : (before?.leadThreadId ?? null);
+        const now = yield* nowIso;
         yield* sql`
-          UPDATE tide_discovery_boards SET brief_json = ${brief ?? row.brief},
-            lead_thread_id = ${lead}, updated_at = ${yield* nowIso}
-          WHERE project_id = ${input.projectId}
+          INSERT INTO tide_discovery_goals (
+            project_id, goal_id, name, brief_json, lead_thread_id, created_at, updated_at
+          ) VALUES (
+            ${input.projectId}, ${goalId}, ${name ?? before?.name ?? clip(goal, 40)},
+            ${encodeBrief({
+              goal,
+              ...(bar === undefined ? {} : { bar }),
+              ...(edge === undefined ? {} : { edge }),
+              rules,
+            })},
+            ${lead}, ${now}, ${now}
+          )
+          ON CONFLICT (project_id, goal_id) DO UPDATE SET name = excluded.name,
+            brief_json = excluded.brief_json, lead_thread_id = excluded.lead_thread_id,
+            updated_at = excluded.updated_at
         `;
+        if (joining !== undefined) {
+          yield* sql`
+            INSERT INTO tide_discovery_goal_threads (project_id, thread_id, goal_id)
+            VALUES (${input.projectId}, ${joining.threadId}, ${goalId})
+            ON CONFLICT (project_id, thread_id) DO UPDATE SET goal_id = excluded.goal_id
+          `;
+        }
       }),
     );
     yield* changed(input.projectId);
@@ -771,10 +921,18 @@ const make = Effect.gen(function* () {
   const writeIdea: DiscoveryBoard["Service"]["writeIdea"] = Effect.fn("DiscoveryBoard.writeIdea")(
     function* (input) {
       const notes: Array<string> = [];
+      const callerGoal =
+        input.caller === undefined
+          ? undefined
+          : yield* goalOfThread(input.projectId, input.caller.threadId);
       yield* sql.withTransaction(
         Effect.gen(function* () {
           yield* requireOn(input.projectId);
           const existing = Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId));
+          const goalId =
+            (yield* knownGoal(input.projectId, input.goalId, notes)) ??
+            existing?.goalId ??
+            callerGoal;
           const base: StoredIdea = existing ?? {
             name: clip(input.name ?? input.ideaId, 80) || input.ideaId,
             status: "slow",
@@ -937,6 +1095,7 @@ const make = Effect.gen(function* () {
           const shownHeadline = heldStop === undefined ? headline : "Agent wants to stop.";
           yield* saveIdea(input.projectId, input.ideaId, {
             name,
+            ...(goalId === undefined ? {} : { goalId }),
             status,
             ...(shownHeadline === undefined ? {} : { headline: shownHeadline }),
             ...(detail === undefined ? {} : { detail }),
@@ -945,6 +1104,7 @@ const make = Effect.gen(function* () {
             ways,
             ...(ending === undefined ? {} : { ending }),
             ...(threadId === undefined ? {} : { threadId }),
+            ...(base.imported === true ? { imported: true } : {}),
           });
         }),
       );
@@ -953,6 +1113,181 @@ const make = Effect.gen(function* () {
     },
     storage,
   );
+
+  const importIdea: DiscoveryBoard["Service"]["importIdea"] = Effect.fn(
+    "DiscoveryBoard.importIdea",
+  )(function* (input) {
+    const notes: Array<string> = [];
+    const count = (value: number | undefined) =>
+      value === undefined || !Number.isFinite(value)
+        ? 0
+        : Math.min(IMPORT_ATTEMPTS_MAX, Math.max(0, Math.trunc(value)));
+    // Looked up outside the transaction: the threads live in another store.
+    const sources = new Map<
+      ThreadId,
+      { readonly model: string; readonly attempts: number; readonly checks: number }
+    >();
+    for (const source of input.threads.slice(0, IMPORT_THREADS_MAX)) {
+      const shell = yield* threads
+        .getThreadShell(source.threadId)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (shell === null) {
+        notes.push(`Thread ${source.threadId} was not found, so it is not counted.`);
+        continue;
+      }
+      const before = sources.get(source.threadId);
+      sources.set(source.threadId, {
+        model: shell.modelSelection.model,
+        attempts: (before?.attempts ?? 0) + count(source.attempts),
+        checks: (before?.checks ?? 0) + (source.checked === true ? 1 : 0),
+      });
+    }
+    const callerGoal =
+      input.caller === undefined
+        ? undefined
+        : yield* goalOfThread(input.projectId, input.caller.threadId);
+    const written = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* requireOn(input.projectId);
+        const existing = Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId));
+        const goalId =
+          (yield* knownGoal(input.projectId, input.goalId, notes)) ??
+          existing?.goalId ??
+          callerGoal;
+        if (existing !== undefined && existing.imported !== true) {
+          notes.push(
+            `Not imported: "${existing.name}" is already on the board from live work. Add to it with \`t3_discovery_idea\`, or import under another \`ideaId\`.`,
+          );
+          return false;
+        }
+        const ways: Array<DiscoveryWay> = [];
+        for (const way of input.ways.slice(0, WAYS_MAX)) {
+          const wayName = clip(way.name, 120);
+          if (wayName.length === 0 || ways.some((known) => sameName(known.name, wayName))) continue;
+          const attempts = count(way.attempts);
+          const note = clipOptional(way.note, 200);
+          ways.push({
+            name: wayName,
+            // Only a test or a source closes a way, in an old thread as in a new one.
+            state: way.closedBy !== undefined ? "closed" : attempts > 0 ? "open" : "untried",
+            attempts,
+            source: way.source ?? "agent",
+            ...(note === undefined ? {} : { note }),
+          });
+        }
+        const rows = Array.from(sources, ([threadId, source]) => ({ threadId, ...source }));
+        const effort = effortOf(
+          rows.map((row) => ({
+            ideaId: input.ideaId,
+            model: row.model,
+            attempts: row.attempts,
+            checks: row.checks,
+          })),
+        );
+        const tried = ways.reduce((total, way) => total + way.attempts, 0);
+        if (tried !== effort.attempts) {
+          notes.push(
+            `The ways add up to ${tried} attempts and the threads to ${effort.attempts}. Import it again with numbers that agree.`,
+          );
+        }
+        let status = input.status ?? "slow";
+        if (status === "win" && !effort.checkedByOther) {
+          status = "closer";
+          notes.push(
+            "Not shown as a win: none of its threads on a different model than the attempts is marked `checked`.",
+          );
+        }
+        let ending: StoredIdea["ending"];
+        if (input.end !== undefined) {
+          const reopenWhen = clipOptional(input.end.reopenWhen, 200);
+          const leftBehind = clipOptional(input.end.leftBehind, 200);
+          const rest = {
+            reason: clip(input.end.reason, 400) || "No reason given.",
+            ...(reopenWhen === undefined ? {} : { reopenWhen }),
+            ...(leftBehind === undefined ? {} : { leftBehind }),
+            at: yield* nowIso,
+          };
+          const wanted = input.end.how;
+          if (wanted === "won") {
+            if (effort.checkedByOther) ending = { how: "won", ...rest };
+            else {
+              notes.push(
+                "Not ended as won: none of its threads on a different model than the attempts is marked `checked`. It is on the board as active.",
+              );
+            }
+          } else if (wanted === "killed" && input.end.evidence === "test") {
+            ending = { how: "killed_by_test", ...rest };
+          } else if (
+            (wanted === "ruled_out" || wanted === "killed") &&
+            input.end.evidence === "source"
+          ) {
+            ending = { how: "ruled_out_by_source", ...rest };
+          } else {
+            if (wanted !== "shelved") {
+              notes.push(
+                "Not recorded as killed: an idea is killed only by a test or a source. It is on the shelf as stopped.",
+              );
+            }
+            // It stopped long ago, so there is no stop to hold: the shelf shows how little was tried.
+            ending = { how: tried === 0 ? "untested" : "shelved", ...rest };
+          }
+        }
+        yield* sql`
+          DELETE FROM tide_discovery_idea_threads
+          WHERE project_id = ${input.projectId} AND idea_id = ${input.ideaId}
+        `;
+        for (const row of rows) {
+          yield* sql`
+            INSERT INTO tide_discovery_idea_threads (
+              project_id, idea_id, thread_id, model, attempts, checks
+            ) VALUES (
+              ${input.projectId}, ${input.ideaId}, ${row.threadId}, ${row.model},
+              ${row.attempts}, ${row.checks}
+            )
+          `;
+          // Work picked up again in an old thread is then on the goal it worked toward.
+          if (goalId !== undefined) {
+            yield* sql`
+              INSERT INTO tide_discovery_goal_threads (project_id, thread_id, goal_id)
+              VALUES (${input.projectId}, ${row.threadId}, ${goalId})
+              ON CONFLICT (project_id, thread_id) DO NOTHING
+            `;
+          }
+        }
+        const headline = clipOptional(input.headline, 160);
+        const detail = clipOptional(input.detail, 400);
+        const gradedBy = clipOptional(input.payoff?.gradedBy, 60);
+        // The thread that did the most opens from the idea, not the one that read it.
+        const threadId =
+          rows.toSorted((left, right) => right.attempts - left.attempts)[0]?.threadId ??
+          input.caller?.threadId;
+        yield* saveIdea(input.projectId, input.ideaId, {
+          name: clip(input.name, 80) || input.ideaId,
+          ...(goalId === undefined ? {} : { goalId }),
+          status,
+          ...(headline === undefined ? {} : { headline }),
+          ...(detail === undefined ? {} : { detail }),
+          steps: normalizeSteps(input.steps ?? []),
+          ...(input.payoff === undefined
+            ? {}
+            : {
+                payoff: {
+                  grade: clip(input.payoff.grade, 40),
+                  ...(gradedBy === undefined ? {} : { gradedBy }),
+                  ...(input.payoff.disputed === true ? { disputed: true } : {}),
+                },
+              }),
+          ways,
+          ...(ending === undefined ? {} : { ending }),
+          ...(threadId === undefined ? {} : { threadId }),
+          imported: true,
+        });
+        return true;
+      }),
+    );
+    if (written) yield* changed(input.projectId);
+    return { idea: yield* readIdea(input.projectId, input.ideaId), notes };
+  }, storage);
 
   const ask: DiscoveryBoard["Service"]["ask"] = Effect.fn("DiscoveryBoard.ask")(function* (input) {
     const id = yield* sql.withTransaction(
@@ -1183,10 +1518,12 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const idea = Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId));
           if (idea === undefined) return yield* new DiscoveryError({ reason: "not_found" });
-          const board = yield* boardRow(input.projectId);
+          // An idea no thread holds is the business of the thread leading its goal.
           const threadId =
             idea.threadId ??
-            (board?.leadThreadId == null ? undefined : ThreadId.make(board.leadThreadId));
+            (yield* goalRows(input.projectId)).find((goal) => goal.id === idea.goalId)
+              ?.leadThreadId ??
+            undefined;
           if (input.action === "shelve") {
             if (idea.ending !== undefined) return undefined;
             const attempts = idea.ways.reduce((total, way) => total + way.attempts, 0);
@@ -1227,11 +1564,16 @@ const make = Effect.gen(function* () {
 
   const tellLead: DiscoveryBoard["Service"]["tellLead"] = Effect.fn("DiscoveryBoard.tellLead")(
     function* (input) {
-      const row = yield* requireOn(input.projectId).pipe(storage);
-      if (row.leadThreadId === null) return yield* new DiscoveryError({ reason: "no_lead_thread" });
+      yield* requireOn(input.projectId).pipe(storage);
+      const goal = (yield* goalRows(input.projectId).pipe(storage)).find(
+        (known) => known.id === input.goalId,
+      );
+      if (goal === undefined) return yield* new DiscoveryError({ reason: "not_found" });
+      if (goal.leadThreadId === null)
+        return yield* new DiscoveryError({ reason: "no_lead_thread" });
       yield* send({
         projectId: input.projectId,
-        threadId: ThreadId.make(row.leadThreadId),
+        threadId: goal.leadThreadId,
         text: input.text,
       }).pipe(
         Effect.catchCause((cause) =>
@@ -1245,9 +1587,11 @@ const make = Effect.gen(function* () {
 
   const readForAgent: DiscoveryBoard["Service"]["readForAgent"] = Effect.fn(
     "DiscoveryBoard.readForAgent",
-  )(function* (projectId) {
+  )(function* (projectId, caller) {
     yield* requireOn(projectId);
     const board = yield* read(projectId);
+    const yourGoalId =
+      caller === undefined ? undefined : yield* goalOfThread(projectId, caller.threadId);
     const dayAgo = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 1 }));
     const endedRows = yield* sql<{ readonly id: string; readonly payload: string }>`
       SELECT idea_id AS id, payload_json AS payload FROM tide_discovery_ideas
@@ -1261,6 +1605,7 @@ const make = Effect.gen(function* () {
     `;
     return {
       board,
+      yourGoalId: yourGoalId ?? null,
       ended: endedRows.flatMap((row) => {
         const ending = Option.getOrUndefined(decodeIdea(row.payload));
         if (ending?.ending === undefined) return [];
@@ -1310,6 +1655,7 @@ const make = Effect.gen(function* () {
     writeIdea,
     ask,
     writeCompute,
+    importIdea,
   });
 });
 

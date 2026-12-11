@@ -450,6 +450,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Record", "Recording", "Recorded", "Discovery cloud machines"],
     "discovery-board",
   ),
+  t3_discovery_import: tool(
+    ["Import", "Importing", "Imported", "a Discovery idea"],
+    "discovery-board",
+  ),
   t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
   t3_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],

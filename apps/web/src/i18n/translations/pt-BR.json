@@ -12479,6 +12479,7 @@
   "7e23a7462deca63c": "Removido",
   "9aea542ec6a53fc9": "Adicionado",
   "f273b206d76b596b": "Não foi possível enviar a nota.",
+  "4b93707d28ad0d21": "A meta a que esta nota se refere",
   "069591a3f584f03a": "Deixe um pensamento, uma regra ou uma objeção. Vai para a thread principal.",
   "8010001421cffc49": "Uma nota para a thread principal",
   "eb61a3b5f74c6a29": [
@@ -12508,7 +12509,9 @@
     ["closed"],
     " fechadas por um teste ou uma fonte"
   ],
-  "677f3fd2dd419965": "Ainda não há thread principal. O primeiro agente que escrever a meta deste quadro vira o principal, e as notas que você escrever aqui vão para ele.",
+  "d80942f51265d82c": "Nota para",
+  "2de8625a902438df": "Ainda não há thread principal. O primeiro agente que escrever uma meta neste quadro a conduz, e as notas que você escrever aqui vão para ele.",
+  "7f3b941a8d236c43": "Esta meta ainda não tem thread principal. O primeiro agente que a assumir passa a conduzi-la, e as notas que você escrever aqui vão para ele.",
   "06d93bbde52f13aa": "Enviar para a thread principal",
   "b42f39ab09980df6": "Abrir a thread principal",
   "2d3764b0e4f9ad1b": "Enviado para a thread principal.",
@@ -12543,7 +12546,11 @@
     " · as que mais precisam de atenção vêm primeiro"
   ],
   "ac37cc4f251ab746": "Nada está em andamento ainda. Inicie uma thread neste projeto e dê um problema ao agente. Ele abre a ideia aqui e a mantém atualizada.",
+  "cd41d155b1b1f39e": "Sem meta",
+  "2d2a7c41e95ea7a1": "Ideias que nenhuma thread de meta assumiu.",
+  "caa46683aabb6112": "Nada está sendo feito para esta meta.",
   "40e84f02d138fa17": "Mostrar",
+  "324a4eae32a1dc1a": "Importar threads antigas · arraste-as da barra lateral para cá, e um agente leva para o quadro o que foi tentado nelas.",
   "96ed83edaa5b2875": ["Nada em execução. ", ["account"], " não lista nenhuma máquina."],
   "58ac59c6b35816a5": "Nenhuma máquina na nuvem registrada como em execução.",
   "eca8d225720e5829": ["Em execução há ", ["time"]],
@@ -12614,6 +12621,7 @@
   "b84258902521793d": "Sim",
   "b3c242011ba0c279": "Não",
   "f12fc2ad2dd5cb19": "verificado por outro modelo",
+  "b3f482884fd3b866": "Importado de threads antigas. As abordagens e as tentativas são o que um agente leu nelas. O T3 Code verificou quais threads e modelos eram.",
   "f3d263c3132b464d": "O T3 Code conta isso a partir das threads que escreveram na ideia. Um agente não pode definir esses valores.",
   "d32be9f5f3ec2a1f": "Como terminou",
   "f78eee14cd42609c": [
@@ -12638,6 +12646,22 @@
   "805719dc22e1325b": "Engavetar",
   "171a4a1d8cf4365a": "Reabrir",
   "e2c4122d8e36fbb6": "Abrir a thread que trabalhou nela por último",
+  "6fb0b14efd0229a2": "Importe estas threads para o quadro do Discovery deste projeto. Leia o quadro primeiro: o guia dele explica como importar.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Importar ", ["count"], " thread"],
+        "other": ["Importar ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": ["Remover ", ["title"]],
+  "101ae26c312694bb": "Limpar",
+  "1529732fb0b2d1e2": "Iniciar importação",
+  "27cad91238de9c9e": "Ao iniciar, uma nova thread abre aqui com o pedido já escrito. Escolha o modelo e envie. O agente lê cada thread e suas subthreads, e as ideias aparecem no quadro conforme ele avança. Arraste mais threads antes se quiser incluí-las na mesma execução.",
+  "dda17acc4bca5ab1": "Só é possível importar threads do computador deste quadro",
   "659fed0e1186e275": "Computador e máquinas na nuvem",
   "b2d3c6454bbbf52a": "Trilha do Discovery",
   "e9dfc47f734d5b4c": "Carregando a ideia…",
@@ -12659,12 +12683,14 @@
   "8b7f06a226bbe045": "Ideia",
   "0854c46d8bc6f4e2": "Adicione um projeto para usar o Discovery.",
   "9a24f290f2de7a73": "Passado a todo agente que lê o quadro",
-  "b1afc71542a10588": "escrito pela thread principal com base no que você diz a ela",
   "41c54897cfacc4aa": "Ainda não há meta. Diga a um agente deste projeto o que você busca e o que vale o esforço. Ele escreve isso aqui.",
+  "0df2b1734cefa14b": "escrita pela thread principal a partir do que você diz a ela",
   "a9e3180a0084ad82": "Meta",
   "61bbfd32f772e900": "Patamar",
   "b961b0762e1851d2": "Vantagem",
   "d64383213158e37e": "Regras permanentes",
+  "1d6bdd37501e83c4": "Ainda não há thread principal. O primeiro agente que assumir esta meta a conduz.",
+  "777e0ead396a332a": "As notas que você escrever sobre esta meta vão para a thread principal dela.",
   "e75d58400f5eb101": "Decidido por você",
   "7171da20a8a229cc": "pequenas escolhas que os agentes fizeram sem perguntar, no último dia",
   "4414fc0f51e6bf06": "Nada foi decidido por você no último dia.",

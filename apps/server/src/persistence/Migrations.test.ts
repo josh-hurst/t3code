@@ -115,6 +115,8 @@ describe("runMigrations", () => {
           "t3_fork_migrations",
           "tide_change_digests",
           "tide_discovery_boards",
+          "tide_discovery_goal_threads",
+          "tide_discovery_goals",
           "tide_discovery_idea_threads",
           "tide_discovery_ideas",
           "tide_discovery_ideas_ended_idx",

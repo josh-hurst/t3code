@@ -13499,6 +13499,7 @@
   "7e23a7462deca63c": "Usunięte",
   "9aea542ec6a53fc9": "Dodane",
   "f273b206d76b596b": "Nie udało się wysłać notatki.",
+  "4b93707d28ad0d21": "Cel, którego dotyczy ta notatka",
   "069591a3f584f03a": "Zostaw myśl, regułę lub sprzeciw. Trafi do wątku głównego.",
   "8010001421cffc49": "Notatka do wątku głównego",
   "eb61a3b5f74c6a29": [
@@ -13529,7 +13530,9 @@
     " · zamknięte testem lub źródłem: ",
     ["closed"]
   ],
-  "677f3fd2dd419965": "Nie ma jeszcze wątku głównego. Pierwszy agent, który zapisze cel tej tablicy, zostanie głównym, a notatki, które tu napiszesz, trafią do niego.",
+  "d80942f51265d82c": "Notatka do",
+  "2de8625a902438df": "Nie ma jeszcze wątku głównego. Pierwszy agent, który zapisze cel na tej tablicy, będzie go prowadzić, a notatki, które tu napiszesz, trafią do niego.",
+  "7f3b941a8d236c43": "Ten cel nie ma jeszcze wątku głównego. Pierwszy agent, który się nim zajmie, będzie go prowadzić, a notatki, które tu napiszesz, trafią do niego.",
   "06d93bbde52f13aa": "Wyślij do wątku głównego",
   "b42f39ab09980df6": "Otwórz wątek główny",
   "2d3764b0e4f9ad1b": "Wysłano do wątku głównego.",
@@ -13564,7 +13567,11 @@
     " · najpierw te, które najbardziej wymagają uwagi"
   ],
   "ac37cc4f251ab746": "Nic nie jest jeszcze w toku. Rozpocznij wątek w tym projekcie i daj agentowi problem. Agent otworzy tu pomysł i będzie go aktualizować.",
+  "cd41d155b1b1f39e": "Bez celu",
+  "2d2a7c41e95ea7a1": "Pomysły, którymi nie zajął się żaden wątek celu.",
+  "caa46683aabb6112": "Nic nie jest teraz realizowane w ramach tego celu.",
   "40e84f02d138fa17": "Pokaż",
+  "324a4eae32a1dc1a": "Importuj stare wątki · przeciągnij je tutaj z paska bocznego, a agent przeniesie na tablicę to, czego w nich próbowano.",
   "96ed83edaa5b2875": ["Nic nie działa. ", ["account"], " nie wykazuje żadnych maszyn."],
   "58ac59c6b35816a5": "Brak maszyn w chmurze zapisanych jako działające.",
   "eca8d225720e5829": ["Działa od ", ["time"]],
@@ -13644,6 +13651,7 @@
   "b84258902521793d": "Tak",
   "b3c242011ba0c279": "Nie",
   "f12fc2ad2dd5cb19": "sprawdzone przez inny model",
+  "b3f482884fd3b866": "Zaimportowano ze starych wątków. Podejścia i próby to to, co agent tam odczytał. T3 Code sprawdził, o które wątki i modele chodziło.",
   "f3d263c3132b464d": "T3 Code liczy je na podstawie wątków, które zapisywały w tym pomyśle. Agent nie może ich ustawić.",
   "d32be9f5f3ec2a1f": "Jak się zakończyło",
   "f78eee14cd42609c": [
@@ -13668,6 +13676,24 @@
   "805719dc22e1325b": "Odłóż na półkę",
   "171a4a1d8cf4365a": "Otwórz ponownie",
   "e2c4122d8e36fbb6": "Otwórz wątek, który ostatnio nad tym pracował",
+  "6fb0b14efd0229a2": "Zaimportuj te wątki na tablicę Discovery tego projektu. Najpierw przeczytaj tablicę: jej przewodnik opisuje, jak importować.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Importuj ", ["count"], " wątki"],
+        "many": ["Importuj ", ["count"], " wątków"],
+        "one": ["Importuj ", ["count"], " wątek"],
+        "other": ["Importuj ", ["count"], " wątków"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": ["Usuń ", ["title"]],
+  "101ae26c312694bb": "Wyczyść",
+  "1529732fb0b2d1e2": "Rozpocznij import",
+  "27cad91238de9c9e": "Rozpoczęcie otwiera tutaj nowy wątek z rozpisaną prośbą. Wybierz model i wyślij. Agent czyta każdy wątek i jego wątki podrzędne, a pomysły pojawiają się na tablicy na bieżąco. Jeśli chcesz, by więcej wątków trafiło do tego samego przebiegu, najpierw je przeciągnij.",
+  "dda17acc4bca5ab1": "Można importować tylko wątki z komputera, na którym jest ta tablica",
   "659fed0e1186e275": "Komputer i maszyny w chmurze",
   "b2d3c6454bbbf52a": "Ścieżka Discovery",
   "e9dfc47f734d5b4c": "Wczytywanie pomysłu…",
@@ -13689,12 +13715,14 @@
   "8b7f06a226bbe045": "Pomysł",
   "0854c46d8bc6f4e2": "Dodaj projekt, aby korzystać z Discovery.",
   "9a24f290f2de7a73": "Przekazywane każdemu agentowi, który czyta tablicę",
-  "b1afc71542a10588": "zapisane przez wątek główny na podstawie tego, co mu powiesz",
   "41c54897cfacc4aa": "Nie ma jeszcze celu. Powiedz agentowi w tym projekcie, do czego dążysz i co jest warte wysiłku. Agent zapisze to tutaj.",
+  "0df2b1734cefa14b": "spisany przez jego wątek główny na podstawie tego, co mu przekażesz",
   "a9e3180a0084ad82": "Cel",
   "61bbfd32f772e900": "Poprzeczka",
   "b961b0762e1851d2": "Przewaga",
   "d64383213158e37e": "Stałe reguły",
+  "1d6bdd37501e83c4": "Nie ma jeszcze wątku głównego. Pierwszy agent, który zajmie się tym celem, będzie go prowadzić.",
+  "777e0ead396a332a": "Notatki, które napiszesz o tym celu, trafiają do jego wątku głównego.",
   "e75d58400f5eb101": "Zdecydowano za Ciebie",
   "7171da20a8a229cc": "drobne wybory, których agenci dokonali bez pytania w ciągu ostatniego dnia",
   "4414fc0f51e6bf06": "W ciągu ostatniego dnia nic nie zdecydowano za Ciebie.",

@@ -12572,6 +12572,7 @@
   "7e23a7462deca63c": "Entfernt",
   "9aea542ec6a53fc9": "Hinzugefügt",
   "f273b206d76b596b": "Die Notiz konnte nicht gesendet werden.",
+  "4b93707d28ad0d21": "Das Ziel, um das es in dieser Notiz geht",
   "069591a3f584f03a": "Schreib einen Gedanken, eine Regel oder einen Einwand. Die Notiz geht an den Haupt-Thread.",
   "8010001421cffc49": "Eine Notiz an den Haupt-Thread",
   "eb61a3b5f74c6a29": [
@@ -12601,7 +12602,9 @@
     ["closed"],
     " durch Test oder Quelle geschlossen"
   ],
-  "677f3fd2dd419965": "Noch kein Haupt-Thread. Der erste Agent, der das Ziel dieses Boards schreibt, wird zum Haupt-Thread, und deine Notizen hier gehen an ihn.",
+  "d80942f51265d82c": "Notiz für",
+  "2de8625a902438df": "Noch kein Haupt-Thread. Der erste Agent, der ein Ziel auf dieses Board schreibt, leitet es, und Notizen, die du hier schreibst, gehen an ihn.",
+  "7f3b941a8d236c43": "Dieses Ziel hat noch keinen Haupt-Thread. Der erste Agent, der es aufgreift, leitet es, und Notizen, die du hier schreibst, gehen an ihn.",
   "06d93bbde52f13aa": "An den Haupt-Thread senden",
   "b42f39ab09980df6": "Haupt-Thread öffnen",
   "2d3764b0e4f9ad1b": "An den Haupt-Thread gesendet.",
@@ -12636,7 +12639,11 @@
     " · was am meisten Aufmerksamkeit braucht, steht oben"
   ],
   "ac37cc4f251ab746": "Noch wird an nichts gearbeitet. Starte einen Thread in diesem Projekt und gib dem Agenten ein Problem. Er legt die Idee hier an und hält sie aktuell.",
+  "cd41d155b1b1f39e": "Kein Ziel",
+  "2d2a7c41e95ea7a1": "Ideen, die noch kein Thread eines Ziels aufgegriffen hat.",
+  "caa46683aabb6112": "An diesem Ziel wird gerade nicht gearbeitet.",
   "40e84f02d138fa17": "Anzeigen",
+  "324a4eae32a1dc1a": "Alte Threads importieren · zieh sie aus der Seitenleiste hierher, und ein Agent überträgt, was darin versucht wurde, auf das Board.",
   "96ed83edaa5b2875": ["Nichts läuft. ", ["account"], " listet keine Maschinen."],
   "58ac59c6b35816a5": "Keine laufenden Cloud-Maschinen erfasst.",
   "eca8d225720e5829": ["Läuft seit ", ["time"]],
@@ -12707,6 +12714,7 @@
   "b84258902521793d": "Ja",
   "b3c242011ba0c279": "Nein",
   "f12fc2ad2dd5cb19": "von einem anderen Modell geprüft",
+  "b3f482884fd3b866": "Aus alten Threads importiert. Die Ansätze und Versuche hat ein Agent dort herausgelesen. T3 Code hat geprüft, um welche Threads und Modelle es sich handelte.",
   "f3d263c3132b464d": "T3 Code zählt diese anhand der Threads, die in die Idee geschrieben haben. Ein Agent kann sie nicht festlegen.",
   "d32be9f5f3ec2a1f": "Wie es endete",
   "f78eee14cd42609c": [
@@ -12731,6 +12739,22 @@
   "805719dc22e1325b": "Ablegen",
   "171a4a1d8cf4365a": "Wieder öffnen",
   "e2c4122d8e36fbb6": "Thread öffnen, der zuletzt daran gearbeitet hat",
+  "6fb0b14efd0229a2": "Importiere diese Threads in das Discovery-Board dieses Projekts. Lies zuerst das Board: Seine Anleitung beschreibt, wie importiert wird.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Thread importieren"],
+        "other": [["count"], " Threads importieren"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": [["title"], " entfernen"],
+  "101ae26c312694bb": "Leeren",
+  "1529732fb0b2d1e2": "Import starten",
+  "27cad91238de9c9e": "Beim Start öffnet sich hier ein neuer Thread mit der ausformulierten Anfrage. Wähle das Modell und sende ab. Der Agent liest jeden Thread und seine Unter-Threads, und die Ideen erscheinen nach und nach auf dem Board. Zieh vorher weitere Threads hinein, wenn sie im selben Durchlauf dabei sein sollen.",
+  "dda17acc4bca5ab1": "Nur Threads auf dem Computer dieses Boards können importiert werden",
   "659fed0e1186e275": "Computer und Cloud-Maschinen",
   "b2d3c6454bbbf52a": "Discovery-Pfad",
   "e9dfc47f734d5b4c": "Idee wird geladen…",
@@ -12752,12 +12776,14 @@
   "8b7f06a226bbe045": "Idee",
   "0854c46d8bc6f4e2": "Füge ein Projekt hinzu, um Discovery zu nutzen.",
   "9a24f290f2de7a73": "Wird jedem Agenten mitgegeben, der das Board liest",
-  "b1afc71542a10588": "vom Haupt-Thread geschrieben, nach dem, was du ihm sagst",
   "41c54897cfacc4aa": "Noch kein Ziel. Sag einem Agenten in diesem Projekt, worauf du hinauswillst und was die Mühe wert ist. Er schreibt es hier auf.",
+  "0df2b1734cefa14b": "von seinem Haupt-Thread nach deinen Angaben geschrieben",
   "a9e3180a0084ad82": "Ziel",
   "61bbfd32f772e900": "Messlatte",
   "b961b0762e1851d2": "Vorsprung",
   "d64383213158e37e": "Dauerhafte Regeln",
+  "1d6bdd37501e83c4": "Noch kein Haupt-Thread. Der erste Agent, der dieses Ziel aufgreift, leitet es.",
+  "777e0ead396a332a": "Notizen, die du zu diesem Ziel schreibst, gehen an seinen Haupt-Thread.",
   "e75d58400f5eb101": "Für dich entschieden",
   "7171da20a8a229cc": "kleine Entscheidungen, die Agenten am letzten Tag ohne Rückfrage getroffen haben",
   "4414fc0f51e6bf06": "Am letzten Tag wurde nichts für dich entschieden.",

@@ -1,7 +1,7 @@
 import type { DiscoveryCloud, DiscoveryCompute } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { discoveryCloudRows } from "./discoveryBoard.logic";
+import { discoveryCloudRows, discoveryIdeasByGoal } from "./discoveryBoard.logic";
 
 const record = (
   id: string,
@@ -56,5 +56,22 @@ describe("discoveryCloudRows", () => {
     );
     expect(view.running[0]?.listed).toBeNull();
     expect(view.unrecorded).toEqual([]);
+  });
+});
+
+describe("discoveryIdeasByGoal", () => {
+  it("keeps every goal, and puts ideas with no goal or a goal that is gone last", () => {
+    const goal = (id: string) => ({ id, name: id, goal: id, rules: [], leadThreadId: null });
+    const idea = (id: string, goalId?: string) =>
+      ({ id, ...(goalId === undefined ? {} : { goalId }) }) as never;
+    const groups = discoveryIdeasByGoal({
+      goals: [goal("math"), goal("patents")],
+      ideas: [idea("a", "patents"), idea("b"), idea("c", "gone")],
+    });
+    expect(groups.map((group) => [group.goal?.id, group.ideas.map((entry) => entry.id)])).toEqual([
+      ["math", []],
+      ["patents", ["a"]],
+      [undefined, ["b", "c"]],
+    ]);
   });
 });

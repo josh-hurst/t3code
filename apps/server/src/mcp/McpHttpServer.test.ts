@@ -2307,6 +2307,7 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
         "t3_discovery_idea",
         "t3_discovery_ask",
         "t3_discovery_compute",
+        "t3_discovery_import",
       ]);
       // A coding project's agents are offered nothing new.
       expect(yield* listed("appToken")).toEqual([]);

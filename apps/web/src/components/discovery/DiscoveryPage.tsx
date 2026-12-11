@@ -4,14 +4,15 @@ import type { DiscoveryBoard, DiscoveryIdea } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { TelescopeIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { isElectron } from "~/env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { discoveryEnvironment, useDiscoveryBoardRefs } from "../../state/discovery";
-import { useProjects } from "../../state/entities";
+import { readThreadShell, useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { threadContextDropTargetProps, useThreadContextDrop } from "../chat/threadContextDrag";
 import { ThreadDetailsMachineLoad } from "../chat/ThreadDetailsMachineLoad";
 import { Button } from "../ui/button";
 import {
@@ -24,6 +25,7 @@ import {
 } from "../ui/empty";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SidebarInset } from "../ui/sidebar";
+import { toastManager } from "../ui/toast";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -35,6 +37,7 @@ import { DiscoveryBoardView } from "./DiscoveryBoardView";
 import { DiscoveryCloudSection } from "./DiscoveryCloud";
 import { DiscoveryEndedList } from "./DiscoveryEndedList";
 import { DiscoveryIdeaView } from "./DiscoveryIdeaView";
+import { DiscoveryImportTray, type DiscoveryImportThread } from "./DiscoveryImport";
 import { DiscoveryRules } from "./DiscoveryRules";
 
 export interface DiscoverySearch {
@@ -128,7 +131,6 @@ function DiscoveryProjectBoard({
   readonly search: DiscoverySearch;
   readonly go: (next: Pick<DiscoverySearch, "idea" | "view">) => void;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const { environmentId } = project;
   const board = useEnvironmentQuery(
@@ -175,11 +177,77 @@ function DiscoveryProjectBoard({
       </div>
     );
   }
-  const data = board.data;
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both">
+    <DiscoveryBoardBody
+      project={project}
+      data={board.data}
+      search={search}
+      go={go}
+      canOperate={canOperate}
+      onTurnOff={() => void turn(false)}
+    />
+  );
+}
+
+/** The board once it is on: the scroller is also where threads dragged from the sidebar land. */
+function DiscoveryBoardBody({
+  project,
+  data,
+  search,
+  go,
+  canOperate,
+  onTurnOff,
+}: {
+  readonly project: EnvironmentProject;
+  readonly data: DiscoveryBoard;
+  readonly search: DiscoverySearch;
+  readonly go: (next: Pick<DiscoverySearch, "idea" | "view">) => void;
+  readonly canOperate: boolean;
+  readonly onTurnOff: () => void;
+}) {
+  const gt = useGT();
+  const { environmentId } = project;
+  const dropRef = useRef<HTMLDivElement>(null);
+  const [importing, setImporting] = useState<ReadonlyArray<DiscoveryImportThread>>([]);
+  useThreadContextDrop(dropRef, environmentId, project.id, (refs) => {
+    const here = refs.filter((ref) => ref.environmentId === environmentId);
+    if (here.length < refs.length) {
+      toastManager.add({
+        type: "error",
+        title: gt`Only threads on this board's computer can be imported`,
+      });
+    }
+    setImporting((current) => [
+      ...current,
+      ...here.flatMap((ref) =>
+        current.some((thread) => thread.threadId === ref.threadId)
+          ? []
+          : [
+              {
+                threadId: ref.threadId,
+                title: ref.title ?? readThreadShell(ref)?.title ?? ref.threadId,
+              },
+            ],
+      ),
+    ]);
+  });
+  return (
+    <div
+      ref={dropRef}
+      {...threadContextDropTargetProps()}
+      className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both data-[thread-context-over]:ring-2 data-[thread-context-over]:ring-primary/70 data-[thread-context-over]:ring-inset"
+    >
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:items-start">
-        <div className="@container/discovery min-w-0 flex-1 text-row-title">
+        <div className="@container/discovery flex min-w-0 flex-1 flex-col gap-4 text-row-title">
+          {importing.length === 0 ? null : (
+            <DiscoveryImportTray
+              environmentId={environmentId}
+              projectId={project.id}
+              threads={importing}
+              canOperate={canOperate}
+              onChange={setImporting}
+            />
+          )}
           {search.idea !== undefined ? (
             <OpenedIdea
               key={search.idea}
@@ -199,7 +267,7 @@ function DiscoveryProjectBoard({
               environmentId={environmentId}
               board={data}
               canOperate={canOperate}
-              onTurnOff={() => void turn(false)}
+              onTurnOff={onTurnOff}
             />
           ) : (
             <DiscoveryBoardView

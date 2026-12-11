@@ -12391,6 +12391,7 @@
   "7e23a7462deca63c": "Borttagen",
   "9aea542ec6a53fc9": "Tillagd",
   "f273b206d76b596b": "Anteckningen kunde inte skickas.",
+  "4b93707d28ad0d21": "Målet som anteckningen gäller",
   "069591a3f584f03a": "Skriv en tanke, en regel eller en invändning. Den går till huvudtråden.",
   "8010001421cffc49": "En anteckning till huvudtråden",
   "eb61a3b5f74c6a29": [
@@ -12420,7 +12421,9 @@
     ["closed"],
     " stängda av ett test eller en källa"
   ],
-  "677f3fd2dd419965": "Ingen huvudtråd än. Den första agenten som skriver tavlans mål blir huvudtråd, och anteckningar du skriver här går till den.",
+  "d80942f51265d82c": "Anteckning till",
+  "2de8625a902438df": "Ingen huvudtråd än. Den första agenten som skriver ett mål på tavlan leder det, och anteckningar du skriver här går till den.",
+  "7f3b941a8d236c43": "Det här målet har ingen huvudtråd än. Den första agenten som tar sig an det leder det, och anteckningar du skriver här går till den.",
   "06d93bbde52f13aa": "Skicka till huvudtråden",
   "b42f39ab09980df6": "Öppna huvudtråden",
   "2d3764b0e4f9ad1b": "Skickat till huvudtråden.",
@@ -12455,7 +12458,11 @@
     " · de som mest behöver uppmärksamhet kommer först"
   ],
   "ac37cc4f251ab746": "Inget pågår än. Starta en tråd i det här projektet och ge agenten ett problem. Den lägger upp idén här och håller den uppdaterad.",
+  "cd41d155b1b1f39e": "Inget mål",
+  "2d2a7c41e95ea7a1": "Idéer som ingen av målens trådar har tagit sig an.",
+  "caa46683aabb6112": "Inget arbete pågår mot det här målet.",
   "40e84f02d138fa17": "Visa",
+  "324a4eae32a1dc1a": "Importera gamla trådar · dra hit dem från sidofältet, så för en agent över det som prövades där till tavlan.",
   "96ed83edaa5b2875": ["Inget körs. ", ["account"], " listar inga maskiner."],
   "58ac59c6b35816a5": "Inga molnmaskiner registrerade som igång.",
   "eca8d225720e5829": ["Igång i ", ["time"]],
@@ -12522,6 +12529,7 @@
   "b84258902521793d": "Ja",
   "b3c242011ba0c279": "Nej",
   "f12fc2ad2dd5cb19": "kontrollerad av en annan modell",
+  "b3f482884fd3b866": "Importerat från gamla trådar. Angreppssätten och försöken är vad en agent läste där. T3 Code kontrollerade vilka trådar och modeller det var.",
   "f3d263c3132b464d": "T3 Code räknar dessa utifrån trådarna som skrev till idén. En agent kan inte ange dem.",
   "d32be9f5f3ec2a1f": "Hur det slutade",
   "f78eee14cd42609c": [
@@ -12546,6 +12554,22 @@
   "805719dc22e1325b": "Lägg på hyllan",
   "171a4a1d8cf4365a": "Öppna igen",
   "e2c4122d8e36fbb6": "Öppna tråden som senast arbetade med den",
+  "6fb0b14efd0229a2": "Importera de här trådarna till det här projektets Discovery-tavla. Läs tavlan först: dess guide beskriver hur man importerar.",
+  "e549e36f68bb634a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Importera ", ["count"], " tråd"],
+        "other": ["Importera ", ["count"], " trådar"]
+      }
+    ]
+  ],
+  "23010467b6ed0fb1": ["Ta bort ", ["title"]],
+  "101ae26c312694bb": "Rensa",
+  "1529732fb0b2d1e2": "Starta import",
+  "27cad91238de9c9e": "När du startar öppnas en ny tråd här med begäran utskriven. Välj modell och skicka. Agenten läser varje tråd och dess undertrådar, och idéerna dyker upp på tavlan allt eftersom. Dra in fler trådar först om du vill ha med dem i samma körning.",
+  "dda17acc4bca5ab1": "Bara trådar på den här tavlans dator kan importeras",
   "659fed0e1186e275": "Dator och molnmaskiner",
   "b2d3c6454bbbf52a": "Sökväg i Discovery",
   "e9dfc47f734d5b4c": "Läser in idén…",
@@ -12567,12 +12591,14 @@
   "8b7f06a226bbe045": "Idé",
   "0854c46d8bc6f4e2": "Lägg till ett projekt för att använda Discovery.",
   "9a24f290f2de7a73": "Ges till varje agent som läser tavlan",
-  "b1afc71542a10588": "skrivet av huvudtråden utifrån det du säger till den",
   "41c54897cfacc4aa": "Inget mål än. Berätta för en agent i projektet vad du är ute efter och vad som är värt mödan. Den skriver det här.",
+  "0df2b1734cefa14b": "skrivet av dess huvudtråd utifrån det du berättar",
   "a9e3180a0084ad82": "Mål",
   "61bbfd32f772e900": "Ribba",
   "b961b0762e1851d2": "Försprång",
   "d64383213158e37e": "Stående regler",
+  "1d6bdd37501e83c4": "Ingen huvudtråd än. Den första agenten som tar sig an målet leder det.",
+  "777e0ead396a332a": "Anteckningar du skriver om det här målet går till dess huvudtråd.",
   "e75d58400f5eb101": "Beslutat åt dig",
   "7171da20a8a229cc": "små val som agenter gjort utan att fråga, det senaste dygnet",
   "4414fc0f51e6bf06": "Inget har beslutats åt dig det senaste dygnet.",

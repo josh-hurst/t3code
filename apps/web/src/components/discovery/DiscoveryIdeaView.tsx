@@ -110,6 +110,11 @@ export function DiscoveryIdeaView({
   const ways = discoveryWayCounts(idea);
   const decisions = board.decisions.filter((decision) => decision.ideaId === idea.id);
   const ending = idea.ending;
+  // Named only where the board has more than one goal to tell apart.
+  const goal =
+    board.goals.length < 2
+      ? undefined
+      : board.goals.find((candidate) => candidate.id === idea.goalId);
   const act = (action: "shelve" | "reopen") =>
     void setIdea({
       environmentId,
@@ -129,6 +134,7 @@ export function DiscoveryIdeaView({
           )}
         </div>
         <p className="m-0 px-4 pt-1 text-xs text-muted-foreground">
+          {goal === undefined ? null : `${goal.name} · `}
           <DiscoveryPayoffLine payoff={idea.payoff} />
           {" · "}
           {gt`started ${{ when: formatRelativeTimeLabel(idea.createdAt, now, m) }} · last written ${{ updated: formatRelativeTimeLabel(idea.updatedAt, now, m) }}`}
@@ -156,9 +162,17 @@ export function DiscoveryIdeaView({
           />
         </div>
         <p className="m-0 px-4 pt-2 pb-3 text-xs text-muted-foreground">
-          <T>
-            T3 Code counts these from the threads that wrote to the idea. An agent cannot set them.
-          </T>
+          {idea.imported === true ? (
+            <T>
+              Imported from old threads. The ways and attempts are what an agent read there. T3 Code
+              checked which threads and models they were.
+            </T>
+          ) : (
+            <T>
+              T3 Code counts these from the threads that wrote to the idea. An agent cannot set
+              them.
+            </T>
+          )}
         </p>
       </section>
 

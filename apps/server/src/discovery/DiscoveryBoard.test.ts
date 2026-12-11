@@ -22,6 +22,20 @@ const sent = Ref.makeUnsafe<ReadonlyArray<{ readonly threadId: string; readonly 
 const layer = DiscoveryBoard.layer.pipe(
   Layer.provide(
     Layer.mock(ThreadManagement.ThreadManagementService)({
+      // Old threads by id: the board takes each one's model from here, never from the importer.
+      getThreadShell: (threadId) => {
+        const shell = (model: string, parentThreadId: string | null) =>
+          ({ modelSelection: { model }, lineage: { parentThreadId } }) as never;
+        return Effect.succeed(
+          threadId === "old-climb"
+            ? shell("model-a", null)
+            : threadId === "old-check"
+              ? shell("model-b", null)
+              : threadId === "second"
+                ? shell("model-a", "checker")
+                : null,
+        );
+      },
       sendToThread: (input) =>
         Ref.update(sent, (all) => [...all, { threadId: input.threadId, text: input.text }]).pipe(
           Effect.as({ threadId: input.threadId } as never),
@@ -182,6 +196,143 @@ describe("DiscoveryBoard", () => {
 
       yield* board.setCompute({ projectId, computeId: launched.id, running: true });
       assert.isUndefined((yield* board.read(projectId)).compute[0]?.stoppedAt);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("imports an old idea with the threads that worked on it, under the same rules", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      const imported = yield* board.importIdea({
+        projectId,
+        caller: checker,
+        ideaId: DiscoveryIdeaId.make("old-bound"),
+        name: "Old bound",
+        ways: [
+          { name: "Greedy", attempts: 4, closedBy: "test" },
+          { name: "Flip graph", attempts: 1 },
+          { name: "Lean proof", attempts: 0 },
+        ],
+        threads: [
+          { threadId: ThreadId.make("old-climb"), attempts: 5 },
+          { threadId: ThreadId.make("old-check"), checked: true },
+          { threadId: ThreadId.make("deleted") },
+        ],
+        end: { how: "killed", evidence: "argument", reason: "Looked hopeless." },
+      });
+      // It stopped long ago, so nothing is held for the owner; it was still never killed.
+      assert.equal(imported.idea.ending?.how, "shelved");
+      assert.deepEqual((yield* board.read(projectId)).decisions, []);
+      assert.deepEqual(
+        imported.idea.ways.map((way) => way.state),
+        ["closed", "open", "untried"],
+      );
+      // The importer's own thread and model are not in the count; the unknown thread is dropped.
+      assert.deepEqual(imported.idea.effort, {
+        threads: 2,
+        models: 2,
+        attempts: 5,
+        checkedByOther: true,
+      });
+      assert.equal(imported.idea.threadId, "old-climb");
+      assert.isTrue(imported.idea.imported);
+      assert.equal(imported.notes.length, 2);
+
+      // Work recorded live is never overwritten by a reading of old threads.
+      yield* board.writeIdea({ projectId, caller: climber, ideaId, name: "Lower bound" });
+      const refused = yield* board.importIdea({
+        projectId,
+        ideaId,
+        name: "Something else",
+        ways: [],
+        threads: [],
+      });
+      assert.equal(refused.idea.name, "Lower bound");
+      assert.isUndefined(refused.idea.imported);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("keeps each goal's rules, lead and ideas apart", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      yield* board.writeBrief({
+        projectId,
+        caller: climber,
+        name: "Math",
+        goal: "Beat a known bound.",
+        rules: ["Never email anyone."],
+      });
+      const both = yield* board.writeBrief({
+        projectId,
+        caller: checker,
+        name: "Patents",
+        goal: "Find something worth filing.",
+      });
+      // A thread with no goal starts its own, and leaves the other goal's rules and lead alone.
+      assert.deepEqual(
+        both.goals.map((goal) => [goal.id, goal.leadThreadId, goal.rules.length]),
+        [
+          ["math", "climber", 1],
+          ["patents", "checker", 0],
+        ],
+      );
+
+      // A thread started by a goal's thread is on that goal without saying so.
+      const filed = yield* board.writeIdea({
+        projectId,
+        caller: sameModel,
+        ideaId,
+        name: "Claim chart",
+      });
+      assert.equal(filed.idea.goalId, "patents");
+      assert.equal((yield* board.readForAgent(projectId, sameModel)).yourGoalId, "patents");
+      assert.isNull(
+        (yield* board.readForAgent(projectId, { ...climber, threadId: ThreadId.make("stray") }))
+          .yourGoalId,
+      );
+
+      // A goal the board does not have is said, not obeyed.
+      const misfiled = yield* board.writeIdea({
+        projectId,
+        caller: sameModel,
+        ideaId,
+        goalId: "physics",
+      });
+      assert.equal(misfiled.idea.goalId, "patents");
+      assert.equal(misfiled.notes.length, 1);
+
+      yield* board.tellLead({ projectId, goalId: "math", text: "Try the small case." });
+      assert.deepEqual((yield* Ref.get(sent)).at(-1), {
+        threadId: "climber",
+        text: "Try the small case.",
+      });
+
+      // An import writes a goal for the old threads without joining or leading it.
+      const afterImport = yield* board.writeBrief({
+        projectId,
+        caller: climber,
+        goalId: "physics",
+        name: "Physics",
+        goal: "Explain the anomaly.",
+        lead: false,
+      });
+      assert.isNull(afterImport.goals.find((goal) => goal.id === "physics")?.leadThreadId);
+      assert.equal((yield* board.readForAgent(projectId, climber)).yourGoalId, "math");
+      yield* board.importIdea({
+        projectId,
+        caller: climber,
+        goalId: "physics",
+        ideaId: DiscoveryIdeaId.make("old-anomaly"),
+        name: "Old anomaly",
+        ways: [],
+        threads: [{ threadId: ThreadId.make("old-climb") }],
+      });
+      assert.equal(
+        (yield* board.readForAgent(projectId, {
+          threadId: ThreadId.make("old-climb"),
+          model: "model-a",
+        })).yourGoalId,
+        "physics",
+      );
     }).pipe(Effect.provide(layer)),
   );
 });

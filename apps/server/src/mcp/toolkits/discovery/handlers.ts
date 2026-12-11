@@ -9,13 +9,15 @@ import { DiscoveryToolkit } from "./tools.ts";
 /** Returned with the board, so the method reaches every agent that reads it and no other thread. */
 const DISCOVERY_GUIDE = [
   "The board is the record of this project's discovery work. The owner reads it instead of your messages, so what is not on it did not happen.",
+  "Goals: the board holds one goal per line of research, each with its own bar, rules and lead thread. `yours: true` marks the goal this thread is on, and a thread started by another thread is on that thread's goal. If none is yours, join the listed goal the owner's request belongs to with `brief: { goalId }`, or start a new one with `brief: { name, goal }`. Follow your own goal's rules, not another's. Your ideas are filed under your goal. If your goal has no lead and you are the main thread working on it, take it with `brief: { lead: true }`.",
   "Before work: read the board, then open your idea with `t3_discovery_idea` (its name and steps) before the first attempt. Do not start an idea that is listed as ended unless its `reopenWhen` is now true, and do not repeat a closed way.",
   "During work: call `t3_discovery_idea` when a step finishes, a score moves or an attempt ends. Keep `headline` to the measure of the hard step: the best score against its target, or how much has been searched.",
   'Every try is an `attempt` on a named `way`. Name the ways you can think of up front in `ways`, including the owner\'s own hunches with `source: "user"`, so untried ones stay visible.',
   `A way is run dry after ${DiscoveryBoard.DISCOVERY_RUN_DRY_ATTEMPTS} attempts, not one. Only a test you ran or a source you can cite closes a way or kills an idea. An argument does not.`,
   "A result is a win only after a thread on a different model checked it and recorded `check: true`.",
   "Statuses: `closer` (the measure moved lately), `slow` (working, no recent gain), `blocked` (stopped by something inside the work, such as a scorer that will not build), `waiting_on_other` (an outside person or service), `waiting_on_you` and `win` are set by the board.",
-  "Decide small things yourself and record them with `t3_discovery_ask` `decided`. Ask the owner only what the brief says is theirs.",
+  "Decide small things yourself and record them with `t3_discovery_ask` `decided`. Ask the owner only what your goal says is theirs.",
+  "Importing old threads: when the owner asks, use `t3_discovery_import`, not `t3_discovery_idea`. Go thread by thread and record each idea as soon as you have read it, so the board fills as you go. An import files each idea under the goal it worked toward, with `goalId`. If the board lacks that goal, add it first with `brief: { goalId, name, goal, lead: false }` in the owner's words from those threads; `lead: false` keeps this thread from joining or leading it. Say at the end which threads you could not read in full.",
   "Cloud machines: record them with `t3_discovery_compute` when you launch them and mark them stopped when you terminate them. `compute` lists what is recorded as running; the owner sees it beside what the cloud account itself reports.",
 ].join("\n");
 
@@ -25,7 +27,9 @@ const refused = (error: DiscoveryError) =>
     message:
       error.reason === "board_off"
         ? "Discovery is off for this project. The owner turns it on from the Discovery page."
-        : error.message,
+        : error.reason === "goal_required"
+          ? "This thread is on no goal yet. Pass `goalId` to join a goal the board lists, or `goal` to start a new one."
+          : error.message,
   });
 
 const callerOf = (context: Caller) =>
@@ -46,10 +50,10 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
     (input) => input.brief === undefined,
     McpToolAccess.reads((_input) =>
       Effect.gen(function* () {
-        const { projectId } = yield* callerOf(yield* readCaller());
+        const { projectId, caller } = yield* callerOf(yield* readCaller());
         const boards = yield* DiscoveryBoard.DiscoveryBoard;
         return yield* boards
-          .readForAgent(projectId)
+          .readForAgent(projectId, caller)
           .pipe(Effect.mapError(refused), Effect.map(shown));
       }),
     ),
@@ -61,7 +65,7 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
           .writeBrief({ projectId, caller, ...input.brief })
           .pipe(Effect.mapError(refused));
         return yield* boards
-          .readForAgent(projectId)
+          .readForAgent(projectId, caller)
           .pipe(Effect.mapError(refused), Effect.map(shown));
       }),
     ),
@@ -116,13 +120,21 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
         .pipe(Effect.mapError(refused));
     }),
   ),
+  t3_discovery_import: McpToolAccess.writes((input) =>
+    Effect.gen(function* () {
+      const { projectId, caller } = yield* callerOf(yield* readCaller());
+      const boards = yield* DiscoveryBoard.DiscoveryBoard;
+      return yield* boards
+        .importIdea({ ...input, projectId, caller })
+        .pipe(Effect.mapError(refused));
+    }),
+  ),
 });
 
 function shown(view: DiscoveryBoard.DiscoveryAgentView) {
   return {
     guide: DISCOVERY_GUIDE,
-    brief: view.board.brief,
-    leadThreadId: view.board.leadThreadId,
+    goals: view.board.goals.map((goal) => ({ ...goal, yours: goal.id === view.yourGoalId })),
     ideas: view.board.ideas,
     ended: view.ended,
     decisions: view.board.decisions,

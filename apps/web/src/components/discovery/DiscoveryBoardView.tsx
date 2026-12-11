@@ -8,7 +8,9 @@ import { useState, type ReactNode } from "react";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
+import { discoveryIdeasByGoal } from "./discoveryBoard.logic";
 import { DiscoveryDecisionRow, DiscoveryErrandRow } from "./DiscoveryDecisions";
 import { DiscoveryTile } from "./DiscoveryTile";
 
@@ -41,7 +43,7 @@ function Chip({ children, tone }: { readonly children: ReactNode; readonly tone?
   );
 }
 
-/** A note from the owner to the thread that runs the board. */
+/** A note from the owner to the thread that leads one of the board's goals. */
 function TellLead({
   environmentId,
   board,
@@ -57,12 +59,20 @@ function TellLead({
   const [state, setState] = useState<
     { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "failed"; message: string }
   >({ kind: "idle" });
-  const lead = board.leadThreadId;
+  const [picked, setPicked] = useState<string | null>(null);
+  const goal =
+    board.goals.find((candidate) => candidate.id === picked) ??
+    board.goals.find((candidate) => candidate.leadThreadId !== null) ??
+    board.goals[0];
+  const lead = goal?.leadThreadId ?? null;
   const send = async () => {
     const note = text.trim();
-    if (note === "") return;
+    if (note === "" || goal === undefined) return;
     setState({ kind: "sending" });
-    const result = await tell({ environmentId, input: { projectId: board.projectId, text: note } });
+    const result = await tell({
+      environmentId,
+      input: { projectId: board.projectId, goalId: goal.id, text: note },
+    });
     if (result._tag === "Success") {
       setText("");
       setState({ kind: "sent" });
@@ -76,11 +86,49 @@ function TellLead({
   };
   return (
     <section className="rounded-xl border bg-card px-4 py-3">
-      {lead === null ? (
+      {goal === undefined || board.goals.length < 2 ? null : (
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs text-muted-foreground">
+            <T context="label of the picker for which research goal a note is about">Note for</T>
+          </span>
+          <div className="w-56 max-w-full">
+            <Select
+              value={goal.id}
+              items={Object.fromEntries(
+                board.goals.map((candidate) => [candidate.id, candidate.name]),
+              )}
+              onValueChange={(value) => {
+                if (typeof value !== "string") return;
+                setPicked(value);
+                setState({ kind: "idle" });
+              }}
+            >
+              <SelectTrigger size="xs" aria-label={gt`The goal this note is about`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup>
+                {board.goals.map((candidate) => (
+                  <SelectItem key={candidate.id} value={candidate.id}>
+                    {candidate.name}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          </div>
+        </div>
+      )}
+      {goal === undefined ? (
         <p className="m-0 text-xs text-muted-foreground">
           <T>
-            No lead thread yet. The first agent that writes this board's goal becomes the lead, and
-            notes you write here go to it.
+            No lead thread yet. The first agent that writes a goal on this board leads it, and notes
+            you write here go to it.
+          </T>
+        </p>
+      ) : lead === null ? (
+        <p className="m-0 text-xs text-muted-foreground">
+          <T>
+            This goal has no lead thread yet. The first agent that takes it up leads it, and notes
+            you write here go to it.
           </T>
         </p>
       ) : (
@@ -151,22 +199,34 @@ export function DiscoveryBoardView({
   const errandsLeft = board.errands.filter((errand) => !errand.done).length;
   const decisions = board.decisions.length;
   const active = board.ideas.length;
+  const onlyGoal = board.goals.length === 1 ? board.goals[0] : undefined;
+  const tiles = (ideas: DiscoveryBoard["ideas"]) => (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] items-stretch gap-2.5">
+      {ideas.map((idea) => (
+        <DiscoveryTile key={idea.id} idea={idea} onOpen={() => onOpenIdea(idea.id)} />
+      ))}
+    </div>
+  );
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2.5">
-        <p className="m-0 px-4 text-xs text-muted-foreground">
-          {board.brief === null ? (
+        {board.goals.length === 0 ? (
+          <p className="m-0 px-4 text-xs text-muted-foreground">
             <T>No goal yet. The lead agent writes it the first time it reads this board.</T>
-          ) : board.brief.bar === undefined ? (
-            <T>
-              Goal: <Var>{board.brief.goal}</Var>
-            </T>
-          ) : (
-            <T>
-              Goal: <Var>{board.brief.goal}</Var> <Var>{board.brief.bar}</Var>
-            </T>
-          )}
-        </p>
+          </p>
+        ) : onlyGoal === undefined ? null : (
+          <p className="m-0 px-4 text-xs text-muted-foreground">
+            {onlyGoal.bar === undefined ? (
+              <T>
+                Goal: <Var>{onlyGoal.goal}</Var>
+              </T>
+            ) : (
+              <T>
+                Goal: <Var>{onlyGoal.goal}</Var> <Var>{onlyGoal.bar}</Var>
+              </T>
+            )}
+          </p>
+        )}
         <div className="flex flex-wrap gap-1.5 px-4">
           <Chip {...(decisions > 0 ? { tone: "you" as const } : {})}>
             {gt`${plural(
@@ -224,32 +284,50 @@ export function DiscoveryBoardView({
         </div>
       )}
 
-      <section>
-        <DiscoverySectionHeading
-          title={<T context="ideas being worked on now">Active</T>}
-          note={
-            active === 0 ? undefined : (
+      {board.goals.length < 2 ? (
+        <section>
+          <DiscoverySectionHeading
+            title={<T context="ideas being worked on now">Active</T>}
+            note={
+              active === 0 ? undefined : (
+                <T>
+                  <Var>{active}</Var> · the ones that most need attention come first
+                </T>
+              )
+            }
+          />
+          {active === 0 ? (
+            <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
               <T>
-                <Var>{active}</Var> · the ones that most need attention come first
+                Nothing is being worked on yet. Start a thread in this project and give the agent a
+                problem. It opens the idea here and keeps it up to date.
               </T>
-            )
-          }
-        />
-        {active === 0 ? (
-          <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
-            <T>
-              Nothing is being worked on yet. Start a thread in this project and give the agent a
-              problem. It opens the idea here and keeps it up to date.
-            </T>
-          </p>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] items-stretch gap-2.5">
-            {board.ideas.map((idea) => (
-              <DiscoveryTile key={idea.id} idea={idea} onOpen={() => onOpenIdea(idea.id)} />
-            ))}
-          </div>
-        )}
-      </section>
+            </p>
+          ) : (
+            tiles(board.ideas)
+          )}
+        </section>
+      ) : (
+        discoveryIdeasByGoal(board).map(({ goal, ideas }) => (
+          <section key={goal?.id ?? ""}>
+            <div className="px-4 pb-1.5">
+              <h2 className="m-0 text-sm font-semibold text-foreground">
+                {goal === null ? <T>No goal</T> : goal.name}
+              </h2>
+              <p className="m-0 line-clamp-2 text-xs text-muted-foreground">
+                {goal === null ? <T>Ideas that no goal's threads have taken up.</T> : goal.goal}
+              </p>
+            </div>
+            {ideas.length === 0 ? (
+              <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
+                <T>Nothing is being worked on toward this goal.</T>
+              </p>
+            ) : (
+              tiles(ideas)
+            )}
+          </section>
+        ))
+      )}
 
       <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl border border-dashed px-4 py-2.5 text-xs text-muted-foreground">
         <span>
@@ -263,6 +341,13 @@ export function DiscoveryBoardView({
           </Button>
         )}
       </section>
+
+      <p className="m-0 rounded-xl border border-dashed px-4 py-2.5 text-xs text-muted-foreground">
+        <T>
+          Import old threads · drag them here from the sidebar, and an agent reads what they tried
+          onto the board.
+        </T>
+      </p>
 
       <TellLead environmentId={environmentId} board={board} canOperate={canOperate} />
     </div>
