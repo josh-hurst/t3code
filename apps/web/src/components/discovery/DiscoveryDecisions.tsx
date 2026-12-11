@@ -30,6 +30,7 @@ export function DiscoveryDecisionRow({
   const gt = useGT();
   const answer = useAtomCommand(discoveryEnvironment.answerDecision);
   const [sending, setSending] = useState(false);
+  const [typing, setTyping] = useState(false);
   const idea =
     decision.ideaId === undefined
       ? undefined
@@ -44,6 +45,9 @@ export function DiscoveryDecisionRow({
   };
   return (
     <div className="px-4 py-2.5">
+      {idea === undefined || onOpenIdea === undefined ? null : (
+        <div className="truncate text-xs text-muted-foreground">{idea.name}</div>
+      )}
       <div className="font-semibold">{decision.question}</div>
       {decision.detail === undefined ? null : (
         <p className="mt-0.5 text-xs text-muted-foreground">{decision.detail}</p>
@@ -68,29 +72,44 @@ export function DiscoveryDecisionRow({
             {option}
           </Button>
         ))}
+        {typing ? null : (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!canOperate || sending}
+            onClick={() => setTyping(true)}
+          >
+            <T context="button that opens a box to type an answer none of the choices cover">
+              Something else
+            </T>
+          </Button>
+        )}
         {idea === undefined || onOpenIdea === undefined ? null : (
           <Button size="xs" variant="ghost" onClick={() => onOpenIdea(idea.id)}>
             <T context="verb, opens the idea a question is about">Open</T>
           </Button>
         )}
       </div>
-      <div className="mt-2">
-        <DiscoveryReplyBox
-          send={async (note) => {
-            const result = await answer({
-              environmentId,
-              input: { projectId: board.projectId, decisionId: decision.id, note },
-            });
-            return result._tag === "Success" ? null : "";
-          }}
-          canOperate={canOperate && !sending}
-          inline
-          placeholder={gt`Or answer in your own words`}
-          label={gt`Your own answer to this question`}
-          sendLabel={<T context="verb, sends a typed reply">Send</T>}
-          sentLabel={<T context="a typed reply was sent">Sent.</T>}
-        />
-      </div>
+      {typing ? (
+        <div className="mt-2">
+          <DiscoveryReplyBox
+            autoFocus
+            send={async (note) => {
+              const result = await answer({
+                environmentId,
+                input: { projectId: board.projectId, decisionId: decision.id, note },
+              });
+              return result._tag === "Success" ? null : "";
+            }}
+            canOperate={canOperate && !sending}
+            inline
+            placeholder={gt`Answer in your own words`}
+            label={gt`Your own answer to this question`}
+            sendLabel={<T context="verb, sends a typed reply">Send</T>}
+            sentLabel={<T context="a typed reply was sent">Sent.</T>}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

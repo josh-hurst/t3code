@@ -20,6 +20,7 @@ export function DiscoveryReplyBox({
   sendLabel,
   sentLabel,
   inline = false,
+  autoFocus = false,
   children,
 }: {
   readonly send: (text: string) => Promise<string | null>;
@@ -31,6 +32,8 @@ export function DiscoveryReplyBox({
   readonly sentLabel: ReactNode;
   /** One line with the send button beside it, for a row among other rows. */
   readonly inline?: boolean;
+  /** For a box the owner just asked for. */
+  readonly autoFocus?: boolean;
   /** More controls beside the send button. */
   readonly children?: ReactNode;
 }) {
@@ -55,6 +58,7 @@ export function DiscoveryReplyBox({
     <Textarea
       size="sm"
       rows={inline ? 1 : 2}
+      autoFocus={autoFocus}
       value={text}
       disabled={!canOperate || state.kind === "sending"}
       placeholder={placeholder}
@@ -113,14 +117,20 @@ export function DiscoveryReplyBox({
   );
 }
 
-/** Sends the owner's words about one idea, or about a goal, to the thread behind it. */
+/**
+ * Sends the owner's words about one idea, or about a goal, to the thread behind it. `tidy` sends
+ * the goal's lead the board's own request to rewrite the ideas that read badly.
+ */
 export function useDiscoveryTell(environmentId: EnvironmentId, projectId: ProjectId) {
   const tell = useAtomCommand(discoveryEnvironment.tellLead, { reportFailure: false });
   return async (
-    target: { readonly goalId: string } | { readonly ideaId: string },
-    text: string,
+    target: { readonly goalId: string; readonly tidy?: true } | { readonly ideaId: string },
+    text?: string,
   ): Promise<string | null> => {
-    const result = await tell({ environmentId, input: { projectId, ...target, text } });
+    const result = await tell({
+      environmentId,
+      input: { projectId, ...target, ...(text === undefined ? {} : { text }) },
+    });
     if (result._tag === "Success") return null;
     const failure = squashAtomCommandFailure(result);
     return failure instanceof Error ? failure.message : "";

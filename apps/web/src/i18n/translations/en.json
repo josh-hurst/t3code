@@ -12255,7 +12255,29 @@
   "4b93707d28ad0d21": "The goal this note is about",
   "069591a3f584f03a": "Drop a thought, a rule or a push-back. It goes to the lead thread.",
   "8010001421cffc49": "A note to the lead thread",
+  "73951fbbb7dedf72": "It could not be sent.",
   "4624aac2c57dcad2": "Your answer about this idea",
+  "243f6189837a7fd5": ["Plan written ", ["when"]],
+  "c8ec60f7fc96bf19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " idea is wordy or missing its later steps"],
+        "other": [["count"], " ideas are wordy or missing their later steps"]
+      }
+    ]
+  ],
+  "af9f08c06b6fa57c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " more idea is not in the plan"],
+        "other": [["count"], " more ideas are not in the plan"]
+      }
+    ]
+  ],
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12288,44 +12310,25 @@
   "06d93bbde52f13aa": "Send to the lead",
   "2d3764b0e4f9ad1b": "Sent to the lead thread.",
   "b42f39ab09980df6": "Open the lead thread",
+  "c3473e73384130f5": "Go ahead",
+  "45ec14813cb72cf1": "Shelve it",
+  "acf8ee73759390c5": "Something else",
+  "d92f27e62281be64": "Open",
   "feafda6832413226": "Send",
   "2a33c2fcdded6f15": "Sent.",
-  "d92f27e62281be64": "Open",
-  "d90882c09bfa30cb": "No goal yet. The lead agent writes it the first time it reads this board.",
-  "af0e4d5c6756695a": [
-    "Goal: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "04230660b85972b4": [
-    "Goal: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "2e2cba12228f0195": "Needs you · agents are waiting",
-  "39557efe2335b559": "For you to do",
-  "c68f19185b88e4e9": "Active",
-  "3106ced25c4984e3": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · the ones that most need attention come first"
-  ],
-  "ac37cc4f251ab746": "Nothing is being worked on yet. Start a thread in this project and give the agent a problem. It opens the idea here and keeps it up to date.",
   "cd41d155b1b1f39e": "No goal",
   "2d2a7c41e95ea7a1": "Ideas that no goal's threads have taken up.",
+  "7463c82562b8e2ee": "No plan yet. Ask the lead for an update and it writes where this stands and what to pursue next.",
+  "405bb3f1fbbfbed6": "Next",
+  "814e0c87e197289a": "Ask the lead for an update",
+  "538fd0ba3b3e7b27": "Asked. The board changes as the lead writes.",
   "caa46683aabb6112": "Nothing is being worked on toward this goal.",
+  "c43e6ba87114e495": "Hide",
   "40e84f02d138fa17": "Show",
+  "d90882c09bfa30cb": "No goal yet. The lead agent writes it the first time it reads this board.",
+  "2e2cba12228f0195": "Needs you · agents are waiting",
+  "39557efe2335b559": "For you to do",
+  "ac37cc4f251ab746": "Nothing is being worked on yet. Start a thread in this project and give the agent a problem. It opens the idea here and keeps it up to date.",
   "324a4eae32a1dc1a": "Import old threads · drag them here from the sidebar, and an agent reads what they tried onto the board.",
   "96ed83edaa5b2875": ["Nothing running. ", ["account"], " lists no machines."],
   "58ac59c6b35816a5": "No cloud machines recorded as running.",
@@ -12356,7 +12359,7 @@
   "49ae501f4aba89f3": "Not checked against AWS: its command line is missing or signed out on this computer.",
   "3e44d0451506a28e": "Stopped in the last day",
   "ba588fd7465678a5": "Still running",
-  "6537e5361e1a3b8b": "Or answer in your own words",
+  "5db7adad3a13662f": "Answer in your own words",
   "0b7f12faa962d2ce": "Your own answer to this question",
   "7be97e025e2b94d7": [
     "If you do nothing: ",
@@ -12457,7 +12460,6 @@
   "555be1399e28dc56": "Rules",
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Add a project to use Discovery.",
-  "73951fbbb7dedf72": "It could not be sent.",
   "9a24f290f2de7a73": "Given to every agent that reads the board",
   "41c54897cfacc4aa": "No goal yet. Tell an agent in this project what you are after and what counts as worth the effort. It writes them here.",
   "0df2b1734cefa14b": "written by its lead thread from what you tell it",
@@ -12465,6 +12467,8 @@
   "61bbfd32f772e900": "Bar",
   "b961b0762e1851d2": "Edge",
   "d64383213158e37e": "Standing rules",
+  "28a98ae0da26850b": "Stages an idea goes through",
+  "b5c22d97bfc654b7": "None written yet. Once the lead writes them, every idea shows the stages it has left.",
   "1d6bdd37501e83c4": "No lead thread yet. The first agent that takes this goal up leads it.",
   "777e0ead396a332a": "Notes you write about this goal go to its lead thread.",
   "e75d58400f5eb101": "Decided for you",
@@ -12472,6 +12476,17 @@
   "4414fc0f51e6bf06": "Nothing was decided for you in the last day.",
   "16fb3be87d0f45a6": "Discovery is on for this project. Agents in its threads get the board tools. Turning it off hides them and keeps everything on the board.",
   "2ed1fbd5e7012da1": "Turn off Discovery",
+  "8c6dd5c89563377b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " step done"],
+        "other": [["count"], " steps done"]
+      }
+    ]
+  ],
+  "9bfb06fb47f757bb": ["and ", ["count"], " more"],
   "2e950da1837aac63": "Payoff not graded yet",
   "1a8772aaa7ab9173": [
     "Payoff",
@@ -12522,6 +12537,7 @@
       "v": "v"
     }
   ],
+  "0bdc6f923e241466": "Later steps not listed",
   "26ea1bc60a71e117": "Waiting on you",
   "7a80c0ce516e2dd9": "Verified win",
   "e2409a74e480d0c1": "Blocked",

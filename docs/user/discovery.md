@@ -1,6 +1,6 @@
 # Discovery
 
-Discovery is a board for research projects: mathematics, science, any work where agents chase an open question instead of shipping a change. It answers three things at a glance: what needs you, how far along each idea is, and what happened to everything that stopped.
+Discovery is a board for research projects: mathematics, science, any work where agents chase an open question instead of shipping a change. It answers four things at a glance: what is being pursued next, what needs you, how far along each idea is, and what happened to everything that stopped.
 
 Discovery is turned on per project. Projects without it work exactly as before.
 
@@ -14,9 +14,15 @@ Agents in that project's threads now have the board's tools. You do not need to 
 
 A board can hold more than one goal, such as a mathematics problem and a patent search. Start each from its own thread: tell that thread what you are after, and it writes a separate goal with its own bar, standing rules and lead thread. Threads it starts work on the same goal without being told.
 
-With two or more goals the board groups its ideas under each goal. **Needs you** and **For you to do** still collect everything in one place. An idea that no goal's threads took up is listed under **No goal**; ask an agent to file it under the right one.
+The board groups its ideas under each goal. **Needs you** and **For you to do** still collect everything in one place. An idea that no goal's threads took up is listed under **No goal**; ask an agent to file it under the right one.
 
 ## Read the board
+
+Each goal opens with its **plan**, written by its lead thread: a sentence or two on where the goal stands, then what it would do next, in order. Press a move to open the idea it is about.
+
+Under the plan are the ideas it names, as tiles in the plan's order. Ideas the plan leaves out are being held, not pursued; they are counted in one line under the tiles, and **Show** lists them. A goal with no plan shows every idea.
+
+**Ask the lead for an update** sends the lead thread a request to write the plan again, ask any open question as buttons, and rewrite ideas that are wordy or that list no steps after the current one. It asks for records only, not research. Use it after importing old threads, or whenever the plan looks out of date.
 
 Each tile is one idea. Its name comes first, then a coloured status:
 
@@ -29,15 +35,17 @@ Each tile is one idea. Its name comes first, then a coloured status:
 | Slow                    | Being worked on, with no recent gain.                              |
 | Getting closer          | The measure moved lately.                                          |
 
-Below that are the idea's steps, with the current one opened up, and what the result would be worth. The tiles that most need attention come first.
+Below that is how far along the idea is: how many steps are done, the step being worked on with its measure, and the next steps by name. Then what the result would be worth.
 
-Tiles are kept short on purpose: a name, one measure, one sentence on what is happening now, and the steps still ahead. Open a tile for the idea's background and everything that was tried.
+The steps come from the goal's **stages**, which the lead writes once for each kind of idea the goal produces. An agent only says which stage an idea is at, and the board lists the rest as work still ahead. A tile says **Later steps not listed** when its record stops at the current step although nobody has checked the result yet, so a tile never looks nearly finished when it is not.
+
+Tiles are kept short on purpose. Open one for the idea's background, the result of each finished step and everything that was tried.
 
 ## Answer without opening a thread
 
 You should rarely need to open a thread. Everything that needs you can be answered from the board:
 
-- **Needs you** lists the questions agents are waiting on, each with buttons for its options. Press one, or type your own answer in the box under them. An idea that is waiting on you with no question filed is listed there too, with a box for your answer. The answer goes to the thread behind the work, and the idea goes back to work.
+- **Needs you** lists the questions agents are waiting on, each with buttons for its options, the one the agent recommends first. Press one. **Something else** opens a box for an answer the buttons do not cover. An idea that is waiting on you with no question filed is listed there too, with **Go ahead**, which tells the agent to do what it recommended, and **Shelve it**. The answer goes to the thread behind the work, and the idea goes back to work.
 - Open any idea and write in its box to say what to do next, push back or add a hunch. It goes to the top-level thread that works on that idea.
 - The box at the bottom of the board sends a thought or a rule to a goal's lead thread. With several goals, pick which goal the note is for.
 
@@ -83,7 +91,7 @@ It reads one region, the one the AWS command line is set to, and never starts or
 
 ## Rules
 
-**Rules** shows each goal with the standing rules agents are given and a link to its lead thread, and the small choices agents made for you in the last day. **Turn off Discovery** hides the board tools from agents and keeps everything on the board.
+**Rules** shows each goal with the standing rules agents are given, the stages its ideas go through and a link to its lead thread, and the small choices agents made for you in the last day. **Turn off Discovery** hides the board tools from agents and keeps everything on the board.
 
 ## Good to know
 

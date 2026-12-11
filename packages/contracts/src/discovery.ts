@@ -96,6 +96,13 @@ export const DiscoveryIdea = Schema.Struct({
   /** The goal it is filed under. Absent when the thread that opened it was on no goal. */
   goalId: Schema.optionalKey(DiscoveryGoalId),
   status: DiscoveryStatus,
+  /** The one of its goal's paths it follows, when its steps come from one. */
+  path: Schema.optionalKey(Schema.String),
+  /**
+   * Why the idea reads badly, as the server judged it: `long` text written before tiles had
+   * limits, or `no_steps_ahead` on an idea no other model has checked, which cannot be at its end.
+   */
+  rewrite: Schema.optionalKey(Schema.Array(Schema.Literals(["long", "no_steps_ahead"]))),
   /** The current step's measure in a few words, such as a score against its target. */
   headline: Schema.optionalKey(Schema.String),
   detail: Schema.optionalKey(Schema.String),
@@ -190,11 +197,38 @@ export const DiscoveryCloud = Schema.Struct({
 });
 export type DiscoveryCloud = typeof DiscoveryCloud.Type;
 
+/**
+ * The stages one kind of idea goes through toward a goal, first to last. An idea names the path it
+ * follows and the stage it is at, and the board shows the rest as the work still ahead.
+ */
+export const DiscoveryPath = Schema.Struct({
+  name: Schema.String,
+  steps: Schema.Array(Schema.String),
+});
+export type DiscoveryPath = typeof DiscoveryPath.Type;
+
+/**
+ * What a goal's lead would do next, which the owner reads before anything else on the board. The
+ * ideas it names are the ones being pursued; the rest are shown as set aside.
+ */
+export const DiscoveryPlan = Schema.Struct({
+  /** Where the goal stands, in a sentence or two. */
+  standing: Schema.String,
+  /** Most important first. */
+  next: Schema.Array(
+    Schema.Struct({ text: Schema.String, ideaId: Schema.optionalKey(DiscoveryIdeaId) }),
+  ),
+  at: IsoDateTime,
+});
+export type DiscoveryPlan = typeof DiscoveryPlan.Type;
+
 export const DiscoveryBrief = Schema.Struct({
   goal: Schema.String,
   bar: Schema.optionalKey(Schema.String),
   edge: Schema.optionalKey(Schema.String),
   rules: Schema.Array(Schema.String),
+  paths: Schema.optionalKey(Schema.Array(DiscoveryPath)),
+  plan: Schema.optionalKey(DiscoveryPlan),
 });
 export type DiscoveryBrief = typeof DiscoveryBrief.Type;
 
@@ -299,12 +333,17 @@ export const DiscoveryListEndedResult = Schema.Struct({
 });
 export type DiscoveryListEndedResult = typeof DiscoveryListEndedResult.Type;
 
-/** The owner's words about one idea, or about a goal as a whole. One of the two is named. */
+/**
+ * The owner's words about one idea, or about a goal as a whole. One of the two is named. With
+ * `tidy` and a goal, the board's own request to rewrite that goal's badly written ideas is sent
+ * in place of `text`.
+ */
 export const DiscoveryTellLeadInput = Schema.Struct({
   projectId: ProjectId,
   goalId: Schema.optionalKey(DiscoveryGoalId),
   ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  text: OwnerNote,
+  text: Schema.optionalKey(OwnerNote),
+  tidy: Schema.optionalKey(Schema.Boolean),
 });
 export type DiscoveryTellLeadInput = typeof DiscoveryTellLeadInput.Type;
 

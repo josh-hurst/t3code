@@ -1,6 +1,7 @@
 import type { DiscoveryBoard, EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
+import { Fragment } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -75,6 +76,30 @@ export function DiscoveryRules({
                   </ul>
                 </div>
               )}
+              <div className="px-4 py-3">
+                <h3 className="m-0 text-xs font-normal text-muted-foreground">
+                  <T context="heading over the stages each kind of idea goes through">
+                    Stages an idea goes through
+                  </T>
+                </h3>
+                {(goal.paths ?? []).length === 0 ? (
+                  <p className="m-0 mt-1 text-xs text-muted-foreground">
+                    <T>
+                      None written yet. Once the lead writes them, every idea shows the stages it
+                      has left.
+                    </T>
+                  </p>
+                ) : (
+                  <dl className="m-0 mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                    {(goal.paths ?? []).map((path) => (
+                      <Fragment key={path.name}>
+                        <dt className="text-xs text-muted-foreground">{path.name}</dt>
+                        <dd className="m-0">{path.steps.join(" → ")}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                )}
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2.5 text-xs text-muted-foreground">
                 {goal.leadThreadId === null ? (
                   <T>No lead thread yet. The first agent that takes this goal up leads it.</T>

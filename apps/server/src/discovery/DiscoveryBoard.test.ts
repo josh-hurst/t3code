@@ -311,6 +311,95 @@ describe("DiscoveryBoard", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect(
+    "lists the work left from the goal's path and has the lead bring a goal up to date",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        yield* board.writeBrief({
+          projectId,
+          caller: climber,
+          name: "Climbs",
+          goal: "Find a climb worth running.",
+        });
+        yield* board.writeBrief({ projectId, caller: checker, goalId: "climbs" });
+        // Written as a log that stops at the present, by the thread doing the work.
+        const old = yield* board.writeIdea({
+          projectId,
+          caller: checker,
+          ideaId,
+          name: "Scalp stimulation",
+          steps: [
+            { name: "Build scorer", state: "done" },
+            { name: "Hostile check", state: "current" },
+          ],
+          attempt: { way: "Spread the neurons" },
+        });
+        assert.deepEqual(old.idea.rewrite, ["no_steps_ahead"]);
+        // Only the goal's lead is told what its record lacks: paths and a plan.
+        assert.equal((yield* board.readForAgent(projectId, climber)).notes.length, 2);
+        assert.deepEqual((yield* board.readForAgent(projectId, checker)).notes, []);
+
+        yield* board.tellLead({ projectId, goalId: "climbs", tidy: true });
+        const request = (yield* Ref.get(sent)).at(-1);
+        assert.equal(request?.threadId, "climber");
+        assert.include(request?.text, "`lower-bound`");
+        assert.include(request?.text, "no steps listed after the current one");
+        assert.include(request?.text, "`brief.paths`");
+
+        yield* board.writeBrief({
+          projectId,
+          caller: climber,
+          paths: [
+            {
+              name: "climb",
+              steps: [
+                "Build scorer",
+                "Hostile check",
+                "Climb",
+                "Check by another model",
+                "Write up",
+              ],
+            },
+          ],
+          plan: {
+            standing: "One scorer is a repair away from climbing.",
+            next: [{ text: "Repair the scorer", ideaId }],
+          },
+        });
+        // The lead rewrites the record only: the stages ahead appear, the work stays the worker's.
+        const tidied = yield* board.writeIdea({
+          projectId,
+          caller: climber,
+          ideaId,
+          path: "climb",
+          stage: "hostile check",
+        });
+        assert.deepEqual(
+          tidied.idea.steps.map((step) => step.state),
+          ["done", "current", "upcoming", "upcoming", "upcoming"],
+        );
+        assert.isUndefined(tidied.idea.rewrite);
+        assert.deepEqual(tidied.notes, []);
+        assert.equal(tidied.idea.threadId, "checker");
+        assert.equal(tidied.idea.effort.threads, 1);
+
+        // A stage the path does not have is said, and the steps stand.
+        const wrong = yield* board.writeIdea({
+          projectId,
+          caller: checker,
+          ideaId,
+          stage: "Publish",
+        });
+        assert.include(wrong.notes[0], "`Climb`");
+        assert.equal(wrong.idea.steps.length, 5);
+
+        const after = yield* board.readForAgent(projectId, climber);
+        assert.deepEqual(after.notes, []);
+        assert.equal(after.board.goals[0]?.plan?.next[0]?.ideaId, ideaId);
+      }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("takes the owner's words from the board to the thread behind the work", () =>
     Effect.gen(function* () {
       const board = yield* boardOn;

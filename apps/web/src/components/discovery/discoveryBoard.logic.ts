@@ -141,6 +141,26 @@ export function discoveryCloudRows(
   };
 }
 
+const TILE_STEPS_AHEAD = 3;
+
+/**
+ * What a tile says about an idea's steps. Finished steps are a count and only the next few ahead
+ * are named, so the step being worked on is what the eye lands on. `unlisted` is set when the
+ * record stops at the present though the idea cannot be at its end.
+ */
+export function discoveryTileSteps(
+  idea: Pick<DiscoveryIdea, "steps" | "rewrite">,
+  current: DiscoveryIdea["steps"][number] | null,
+) {
+  const ahead = idea.steps.filter((step) => step !== current && step.state !== "done");
+  return {
+    done: idea.steps.filter((step) => step !== current && step.state === "done").length,
+    ahead: ahead.slice(0, TILE_STEPS_AHEAD),
+    more: Math.max(0, ahead.length - TILE_STEPS_AHEAD),
+    unlisted: idea.rewrite?.includes("no_steps_ahead") === true,
+  };
+}
+
 /** The active ideas under the goal each works toward, goals in board order, unfiled ideas last. */
 export function discoveryIdeasByGoal(
   board: Pick<DiscoveryBoard, "goals" | "ideas">,
@@ -159,6 +179,28 @@ export function discoveryIdeasByGoal(
     })),
     ...(unfiled.length === 0 ? [] : [{ goal: null, ideas: unfiled }]),
   ];
+}
+
+/**
+ * The ideas a goal's plan names, in the plan's order, and the rest. With no plan, or one that
+ * names nothing on the board, every idea is shown: nothing says which are set aside. A verified
+ * win is always shown.
+ */
+export function discoveryIdeasInPlay(
+  goal: Pick<DiscoveryGoal, "plan"> | null,
+  ideas: ReadonlyArray<DiscoveryIdea>,
+): {
+  readonly pursued: ReadonlyArray<DiscoveryIdea>;
+  readonly setAside: ReadonlyArray<DiscoveryIdea>;
+} {
+  const named = new Set((goal?.plan?.next ?? []).flatMap((move) => move.ideaId ?? []));
+  const planned = Array.from(named).flatMap((id) => ideas.filter((idea) => idea.id === id));
+  if (planned.length === 0) return { pursued: ideas, setAside: [] };
+  const pursued = [
+    ...planned,
+    ...ideas.filter((idea) => idea.status === "win" && !named.has(idea.id)),
+  ];
+  return { pursued, setAside: ideas.filter((idea) => !pursued.includes(idea)) };
 }
 
 /**

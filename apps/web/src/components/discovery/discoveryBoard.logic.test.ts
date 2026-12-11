@@ -4,6 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   discoveryCloudRows,
   discoveryIdeasByGoal,
+  discoveryIdeasInPlay,
+  discoveryTileSteps,
   discoveryWaitingIdeas,
 } from "./discoveryBoard.logic";
 
@@ -92,5 +94,46 @@ describe("discoveryWaitingIdeas", () => {
       decisions: [{ ideaId: "asked" } as never],
     });
     expect(waiting.map((entry) => entry.id)).toEqual(["silent"]);
+  });
+});
+
+describe("discoveryIdeasInPlay", () => {
+  const idea = (id: string, status = "slow") => ({ id, status }) as never;
+  const ideas = [idea("parked"), idea("second"), idea("first"), idea("won", "win")];
+
+  it("shows the ideas the plan names in its order, a win, and sets the rest aside", () => {
+    const view = discoveryIdeasInPlay(
+      {
+        plan: {
+          standing: "",
+          at: "2026-01-01T00:00:00.000Z",
+          next: [{ text: "a", ideaId: "first" }, { text: "b" }, { text: "c", ideaId: "second" }],
+        } as never,
+      },
+      ideas,
+    );
+    expect(view.pursued.map((entry) => entry.id)).toEqual(["first", "second", "won"]);
+    expect(view.setAside.map((entry) => entry.id)).toEqual(["parked"]);
+  });
+
+  it("sets nothing aside when no plan says what is being pursued", () => {
+    expect(discoveryIdeasInPlay({}, ideas).setAside).toEqual([]);
+    const stale = { plan: { standing: "", at: "", next: [{ text: "a", ideaId: "gone" }] } };
+    expect(discoveryIdeasInPlay(stale as never, ideas).pursued).toHaveLength(4);
+  });
+});
+
+describe("discoveryTileSteps", () => {
+  it("counts what is done and names only the next few steps", () => {
+    const step = (name: string, state: string) => ({ name, state }) as never;
+    const steps = [
+      step("a", "done"),
+      step("b", "done"),
+      step("c", "current"),
+      ...["d", "e", "f", "g"].map((name) => step(name, "upcoming")),
+    ];
+    const view = discoveryTileSteps({ steps, rewrite: ["no_steps_ahead"] }, steps[2]!);
+    expect(view).toMatchObject({ done: 2, more: 1, unlisted: true });
+    expect(view.ahead.map((entry) => entry.name)).toEqual(["d", "e", "f"]);
   });
 });

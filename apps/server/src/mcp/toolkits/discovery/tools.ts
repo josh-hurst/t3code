@@ -30,7 +30,7 @@ const Amount = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 // One wording for both tools that write an idea, so an import is held to the same tile as live work.
 const limits = DiscoveryBoard.DISCOVERY_TILE_LIMITS;
 const IdeaName = Text.annotate({
-  description: `The subject in a few words, ${limits.name} characters at most.`,
+  description: `What the idea is, in plain words the owner would use, ${limits.name} characters at most. No code names, ids or prefixes such as \`Hill climb:\`.`,
 });
 const IdeaAbout = Text.annotate({
   description:
@@ -56,7 +56,14 @@ const IdeaSteps = Schema.Array(
   }),
 ).annotate({
   description:
-    "The whole path from the first step to done, replacing the list: what is finished, one `current` step, and every step still ahead as `upcoming`, through the check by a different model and what is done with the result. The owner reads the upcoming steps as the work left.",
+    "Only for an idea that fits none of its goal's `paths`; otherwise send `path` and `stage`. The whole path from the first step to done, replacing the list: what is finished, one `current` step, and every step still ahead as `upcoming`, through the check by a different model and what is done with the result. The owner reads the upcoming steps as the work left.",
+});
+const IdeaPath = Text.annotate({
+  description: "The name of the path this idea follows, from its goal's `paths`.",
+});
+const IdeaStage = Text.annotate({
+  description:
+    "The stage of that path the idea is at now, by name. The board marks the stages before it done and lists the ones after it as the work left.",
 });
 
 const shared = {
@@ -72,8 +79,29 @@ const shared = {
 const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
   ...shared,
   description:
-    "This thread's project is in Discovery mode: research here is recorded on its Discovery board, which the owner reads instead of your messages. Read the board before you start work, start or drop an idea, or repeat a way; it returns the board's goals with their rules (`yours: true` marks the goal this thread works on), every idea being worked on with the ways tried, what ended and why, the owner's answers, and `guide`, which says how the board is kept. Record the work itself with `t3_discovery_idea`: work that is not on the board does not exist for the owner. A board holds one goal per line of research. With `brief`, set your goal's `name`, `goal`, bar, edge and standing rules from the owner's own words; when this thread has no goal yet, that starts a new one, and `goalId` joins or changes a listed goal instead. `lead: true` makes this thread the one the owner's notes about that goal go to.",
+    "This thread's project is in Discovery mode: research here is recorded on its Discovery board, which the owner reads instead of your messages. Read the board before you start work, start or drop an idea, or repeat a way; it returns the board's goals with their rules (`yours: true` marks the goal this thread works on), every idea being worked on with the ways tried, what ended and why, the owner's answers, and `guide`, which says how the board is kept. Record the work itself with `t3_discovery_idea`: work that is not on the board does not exist for the owner. A board holds one goal per line of research. With `brief.paths`, a goal lists the stages its ideas go through, and each idea then shows the work it has left. With `brief`, set your goal's `name`, `goal`, bar, edge and standing rules from the owner's own words; when this thread has no goal yet, that starts a new one, and `goalId` joins or changes a listed goal instead. `lead: true` makes this thread the one the owner's notes about that goal go to. With `plan`, the lead says where the goal stands and what it would do next; write it again whenever that changes. Read `notes` in the result.",
   parameters: Schema.Struct({
+    plan: Schema.optionalKey(
+      Schema.Struct({
+        standing: Text.annotate({
+          description: `Where the goal stands now, in one or two plain sentences, ${DiscoveryBoard.DISCOVERY_PLAN_LIMITS.standing} characters at most.`,
+        }),
+        next: Schema.Array(
+          Schema.Struct({
+            text: Text.annotate({
+              description: `One move, starting with a verb, ${DiscoveryBoard.DISCOVERY_PLAN_LIMITS.next} characters at most.`,
+            }),
+            ideaId: Schema.optionalKey(DiscoveryIdeaId),
+          }),
+        ).annotate({
+          description:
+            "What you would do next, most important first, 5 at most, each naming the idea it is about.",
+        }),
+      }).annotate({
+        description:
+          "The plan of the goal this thread is on (or of `brief.goalId`), replacing the last one. The owner reads it before anything else. The ideas it names are shown as being pursued and every other idea as set aside.",
+      }),
+    ),
     brief: Schema.optionalKey(
       Schema.Struct({
         goalId: Schema.optionalKey(DiscoveryGoalId),
@@ -84,12 +112,28 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
         bar: Schema.optionalKey(Text),
         edge: Schema.optionalKey(Text),
         rules: Schema.optionalKey(Schema.Array(Text)),
+        paths: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              name: Text.annotate({
+                description: "The kind of idea, one or two words, e.g. `proof` or `patent`.",
+              }),
+              steps: Schema.Array(Text).annotate({
+                description: `Every stage in order, from the first look to the finish, 2 or 3 plain words each (${limits.stepName} characters at most). Include the check by a different model and what is done with a result that holds.`,
+              }),
+            }),
+          ).annotate({
+            description:
+              "One path per kind of idea this goal produces, replacing the goal's paths. Take them from the owner's own pipeline where the rules describe one.",
+          }),
+        ),
         lead: Schema.optionalKey(Schema.Boolean),
       }),
     ),
   }),
   success: Schema.Struct({
     guide: Schema.String,
+    notes: Schema.Array(Schema.String),
     goals: Schema.Array(Schema.Struct({ ...DiscoveryGoal.fields, yours: Schema.Boolean })),
     ideas: Schema.Array(DiscoveryIdea),
     ended: Schema.Array(
@@ -124,7 +168,7 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
 const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
   ...shared,
   description:
-    'Record work on one Discovery idea each time something happens: a new idea, a finished step, a moved score, an attempt. `ideaId` is a short slug every thread reuses for the same idea. `attempt` is one try at a named `way`; set `closes` only when a test you ran or a source you can cite ended that way, never an argument. `ways` names approaches nobody tried yet. `check: true` says you independently checked the current result; a win needs one from a different model than the attempts. `end` asks to end the idea: `killed` needs `evidence: "test"`, `ruled_out` needs `"source"`, anything else is a request to shelve, and that goes to the owner while a way is open or untried. Read `notes` in the result: they say what the board did instead of what you asked.',
+    'Record work on one Discovery idea each time something happens: a new idea, a finished stage, a moved score, an attempt. `ideaId` is a short slug every thread reuses for the same idea. `path` and `stage` say where the idea is on the path its goal lists. `attempt` is one try at a named `way`; set `closes` only when a test you ran or a source you can cite ended that way, never an argument. `ways` names approaches nobody tried yet. `check: true` says you independently checked the current result; a win needs one from a different model than the attempts. `end` asks to end the idea: `killed` needs `evidence: "test"`, `ruled_out` needs `"source"`, anything else is a request to shelve, and that goes to the owner while a way is open or untried. Read `notes` in the result: they say what the board did instead of what you asked.',
   parameters: Schema.Struct({
     ideaId: DiscoveryIdeaId,
     goalId: Schema.optionalKey(
@@ -137,6 +181,8 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
     status: Schema.optionalKey(DiscoveryStatus),
     headline: Schema.optionalKey(IdeaHeadline),
     detail: Schema.optionalKey(IdeaDetail),
+    path: Schema.optionalKey(IdeaPath),
+    stage: Schema.optionalKey(IdeaStage),
     steps: Schema.optionalKey(IdeaSteps),
     payoff: Schema.optionalKey(
       Schema.Struct({
@@ -190,7 +236,7 @@ const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
     note: Schema.optionalKey(Text),
     options: Schema.optionalKey(
       Schema.Array(Text).annotate({
-        description: `Button labels, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.option} characters at most each. Longer is refused.`,
+        description: `Button labels, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.option} characters at most each. Longer is refused. The first is shown as your recommendation, so do not write "recommended" in it.`,
       }),
     ),
     ifNothing: Schema.optionalKey(Text),
@@ -238,6 +284,8 @@ const DiscoveryImportTool = Tool.make("t3_discovery_import", {
     status: Schema.optionalKey(DiscoveryStatus),
     headline: Schema.optionalKey(IdeaHeadline),
     detail: Schema.optionalKey(IdeaDetail),
+    path: Schema.optionalKey(IdeaPath),
+    stage: Schema.optionalKey(IdeaStage),
     steps: Schema.optionalKey(IdeaSteps),
     payoff: Schema.optionalKey(
       Schema.Struct({

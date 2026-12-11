@@ -12393,7 +12393,29 @@
   "4b93707d28ad0d21": "Målet som anteckningen gäller",
   "069591a3f584f03a": "Skriv en tanke, en regel eller en invändning. Den går till huvudtråden.",
   "8010001421cffc49": "En anteckning till huvudtråden",
+  "73951fbbb7dedf72": "Det gick inte att skicka.",
   "4624aac2c57dcad2": "Ditt svar om den här idén",
+  "243f6189837a7fd5": ["Plan skriven ", ["when"]],
+  "c8ec60f7fc96bf19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " idé är mångordig eller saknar sina senare steg"],
+        "other": [["count"], " idéer är mångordiga eller saknar sina senare steg"]
+      }
+    ]
+  ],
+  "af9f08c06b6fa57c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " idé till finns inte i planen"],
+        "other": [["count"], " idéer till finns inte i planen"]
+      }
+    ]
+  ],
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12426,44 +12448,25 @@
   "06d93bbde52f13aa": "Skicka till huvudtråden",
   "2d3764b0e4f9ad1b": "Skickat till huvudtråden.",
   "b42f39ab09980df6": "Öppna huvudtråden",
+  "c3473e73384130f5": "Kör",
+  "45ec14813cb72cf1": "Lägg på hyllan",
+  "acf8ee73759390c5": "Något annat",
+  "d92f27e62281be64": "Öppna",
   "feafda6832413226": "Skicka",
   "2a33c2fcdded6f15": "Skickat.",
-  "d92f27e62281be64": "Öppna",
-  "d90882c09bfa30cb": "Inget mål än. Huvudagenten skriver det första gången den läser tavlan.",
-  "af0e4d5c6756695a": [
-    "Mål: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "04230660b85972b4": [
-    "Mål: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "2e2cba12228f0195": "Behöver dig · agenter väntar",
-  "39557efe2335b559": "För dig att göra",
-  "c68f19185b88e4e9": "Aktiva",
-  "3106ced25c4984e3": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · de som mest behöver uppmärksamhet kommer först"
-  ],
-  "ac37cc4f251ab746": "Inget pågår än. Starta en tråd i det här projektet och ge agenten ett problem. Den lägger upp idén här och håller den uppdaterad.",
   "cd41d155b1b1f39e": "Inget mål",
   "2d2a7c41e95ea7a1": "Idéer som ingen av målens trådar har tagit sig an.",
+  "7463c82562b8e2ee": "Ingen plan än. Be huvudtråden om en uppdatering så skriver den var det här står och vad som bör drivas härnäst.",
+  "405bb3f1fbbfbed6": "Härnäst",
+  "814e0c87e197289a": "Be huvudtråden om en uppdatering",
+  "538fd0ba3b3e7b27": "Begärt. Tavlan ändras medan huvudtråden skriver.",
   "caa46683aabb6112": "Inget arbete pågår mot det här målet.",
+  "c43e6ba87114e495": "Dölj",
   "40e84f02d138fa17": "Visa",
+  "d90882c09bfa30cb": "Inget mål än. Huvudagenten skriver det första gången den läser tavlan.",
+  "2e2cba12228f0195": "Behöver dig · agenter väntar",
+  "39557efe2335b559": "För dig att göra",
+  "ac37cc4f251ab746": "Inget pågår än. Starta en tråd i det här projektet och ge agenten ett problem. Den lägger upp idén här och håller den uppdaterad.",
   "324a4eae32a1dc1a": "Importera gamla trådar · dra hit dem från sidofältet, så för en agent över det som prövades där till tavlan.",
   "96ed83edaa5b2875": ["Inget körs. ", ["account"], " listar inga maskiner."],
   "58ac59c6b35816a5": "Inga molnmaskiner registrerade som igång.",
@@ -12494,7 +12497,7 @@
   "49ae501f4aba89f3": "Inte kontrollerad mot AWS: dess kommandorad saknas eller är utloggad på den här datorn.",
   "3e44d0451506a28e": "Stoppade det senaste dygnet",
   "ba588fd7465678a5": "Körs fortfarande",
-  "6537e5361e1a3b8b": "Eller svara med egna ord",
+  "5db7adad3a13662f": "Svara med egna ord",
   "0b7f12faa962d2ce": "Ditt eget svar på den här frågan",
   "7be97e025e2b94d7": [
     "Om du inte gör något: ",
@@ -12595,7 +12598,6 @@
   "555be1399e28dc56": "Regler",
   "8b7f06a226bbe045": "Idé",
   "0854c46d8bc6f4e2": "Lägg till ett projekt för att använda Discovery.",
-  "73951fbbb7dedf72": "Det gick inte att skicka.",
   "9a24f290f2de7a73": "Ges till varje agent som läser tavlan",
   "41c54897cfacc4aa": "Inget mål än. Berätta för en agent i projektet vad du är ute efter och vad som är värt mödan. Den skriver det här.",
   "0df2b1734cefa14b": "skrivet av dess huvudtråd utifrån det du berättar",
@@ -12603,6 +12605,8 @@
   "61bbfd32f772e900": "Ribba",
   "b961b0762e1851d2": "Försprång",
   "d64383213158e37e": "Stående regler",
+  "28a98ae0da26850b": "Steg som en idé går igenom",
+  "b5c22d97bfc654b7": "Inga skrivna än. När huvudtråden har skrivit dem visar varje idé de steg den har kvar.",
   "1d6bdd37501e83c4": "Ingen huvudtråd än. Den första agenten som tar sig an målet leder det.",
   "777e0ead396a332a": "Anteckningar du skriver om det här målet går till dess huvudtråd.",
   "e75d58400f5eb101": "Beslutat åt dig",
@@ -12610,6 +12614,17 @@
   "4414fc0f51e6bf06": "Inget har beslutats åt dig det senaste dygnet.",
   "16fb3be87d0f45a6": "Discovery är på för det här projektet. Agenter i dess trådar får tavlans verktyg. Om du stänger av det döljs de och allt på tavlan behålls.",
   "2ed1fbd5e7012da1": "Stäng av Discovery",
+  "8c6dd5c89563377b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " steg klart"],
+        "other": [["count"], " steg klara"]
+      }
+    ]
+  ],
+  "9bfb06fb47f757bb": ["och ", ["count"], " till"],
   "2e950da1837aac63": "Utdelningen är inte bedömd än",
   "1a8772aaa7ab9173": [
     "Utdelning",
@@ -12660,6 +12675,7 @@
       "v": "v"
     }
   ],
+  "0bdc6f923e241466": "Senare steg inte angivna",
   "26ea1bc60a71e117": "Väntar på dig",
   "7a80c0ce516e2dd9": "Verifierad vinst",
   "e2409a74e480d0c1": "Blockerad",

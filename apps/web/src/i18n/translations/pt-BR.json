@@ -12481,7 +12481,29 @@
   "4b93707d28ad0d21": "A meta a que esta nota se refere",
   "069591a3f584f03a": "Deixe um pensamento, uma regra ou uma objeção. Vai para a thread principal.",
   "8010001421cffc49": "Uma nota para a thread principal",
+  "73951fbbb7dedf72": "Não foi possível enviar.",
   "4624aac2c57dcad2": "Sua resposta sobre esta ideia",
+  "243f6189837a7fd5": ["Plano escrito ", ["when"]],
+  "c8ec60f7fc96bf19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ideia está prolixa ou sem as etapas seguintes"],
+        "other": [["count"], " ideias estão prolixas ou sem as etapas seguintes"]
+      }
+    ]
+  ],
+  "af9f08c06b6fa57c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mais ", ["count"], " ideia não está no plano"],
+        "other": ["Mais ", ["count"], " ideias não estão no plano"]
+      }
+    ]
+  ],
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12514,44 +12536,25 @@
   "06d93bbde52f13aa": "Enviar para a thread principal",
   "2d3764b0e4f9ad1b": "Enviado para a thread principal.",
   "b42f39ab09980df6": "Abrir a thread principal",
+  "c3473e73384130f5": "Pode seguir",
+  "45ec14813cb72cf1": "Engavetar",
+  "acf8ee73759390c5": "Outra coisa",
+  "d92f27e62281be64": "Abrir",
   "feafda6832413226": "Enviar",
   "2a33c2fcdded6f15": "Enviado.",
-  "d92f27e62281be64": "Abrir",
-  "d90882c09bfa30cb": "Ainda não há meta. O agente principal a escreve na primeira vez que lê este quadro.",
-  "af0e4d5c6756695a": [
-    "Meta: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "04230660b85972b4": [
-    "Meta: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "2e2cba12228f0195": "Precisam de você · agentes esperando",
-  "39557efe2335b559": "Para você fazer",
-  "c68f19185b88e4e9": "Ativas",
-  "3106ced25c4984e3": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · as que mais precisam de atenção vêm primeiro"
-  ],
-  "ac37cc4f251ab746": "Nada está em andamento ainda. Inicie uma thread neste projeto e dê um problema ao agente. Ele abre a ideia aqui e a mantém atualizada.",
   "cd41d155b1b1f39e": "Sem meta",
   "2d2a7c41e95ea7a1": "Ideias que nenhuma thread de meta assumiu.",
+  "7463c82562b8e2ee": "Ainda não há plano. Peça uma atualização à thread principal e ela escreve em que pé isto está e o que buscar em seguida.",
+  "405bb3f1fbbfbed6": "A seguir",
+  "814e0c87e197289a": "Pedir uma atualização à thread principal",
+  "538fd0ba3b3e7b27": "Pedido enviado. O quadro muda conforme a thread principal escreve.",
   "caa46683aabb6112": "Nada está sendo feito para esta meta.",
+  "c43e6ba87114e495": "Ocultar",
   "40e84f02d138fa17": "Mostrar",
+  "d90882c09bfa30cb": "Ainda não há meta. O agente principal a escreve na primeira vez que lê este quadro.",
+  "2e2cba12228f0195": "Precisam de você · agentes esperando",
+  "39557efe2335b559": "Para você fazer",
+  "ac37cc4f251ab746": "Nada está em andamento ainda. Inicie uma thread neste projeto e dê um problema ao agente. Ele abre a ideia aqui e a mantém atualizada.",
   "324a4eae32a1dc1a": "Importar threads antigas · arraste-as da barra lateral para cá, e um agente leva para o quadro o que foi tentado nelas.",
   "96ed83edaa5b2875": ["Nada em execução. ", ["account"], " não lista nenhuma máquina."],
   "58ac59c6b35816a5": "Nenhuma máquina na nuvem registrada como em execução.",
@@ -12586,7 +12589,7 @@
   "49ae501f4aba89f3": "Não verificado na AWS: a linha de comando dela não está instalada ou está desconectada neste computador.",
   "3e44d0451506a28e": "Paradas no último dia",
   "ba588fd7465678a5": "Ainda em execução",
-  "6537e5361e1a3b8b": "Ou responda com suas próprias palavras",
+  "5db7adad3a13662f": "Responda com suas palavras",
   "0b7f12faa962d2ce": "Sua própria resposta a esta pergunta",
   "7be97e025e2b94d7": [
     "Se você não fizer nada: ",
@@ -12687,7 +12690,6 @@
   "555be1399e28dc56": "Regras",
   "8b7f06a226bbe045": "Ideia",
   "0854c46d8bc6f4e2": "Adicione um projeto para usar o Discovery.",
-  "73951fbbb7dedf72": "Não foi possível enviar.",
   "9a24f290f2de7a73": "Passado a todo agente que lê o quadro",
   "41c54897cfacc4aa": "Ainda não há meta. Diga a um agente deste projeto o que você busca e o que vale o esforço. Ele escreve isso aqui.",
   "0df2b1734cefa14b": "escrita pela thread principal a partir do que você diz a ela",
@@ -12695,6 +12697,8 @@
   "61bbfd32f772e900": "Patamar",
   "b961b0762e1851d2": "Vantagem",
   "d64383213158e37e": "Regras permanentes",
+  "28a98ae0da26850b": "Etapas pelas quais uma ideia passa",
+  "b5c22d97bfc654b7": "Nenhuma escrita ainda. Quando a thread principal escrevê-las, cada ideia mostra as etapas que faltam.",
   "1d6bdd37501e83c4": "Ainda não há thread principal. O primeiro agente que assumir esta meta a conduz.",
   "777e0ead396a332a": "As notas que você escrever sobre esta meta vão para a thread principal dela.",
   "e75d58400f5eb101": "Decidido por você",
@@ -12702,6 +12706,17 @@
   "4414fc0f51e6bf06": "Nada foi decidido por você no último dia.",
   "16fb3be87d0f45a6": "O Discovery está ativado neste projeto. Os agentes nas threads dele recebem as ferramentas do quadro. Desativá-lo as oculta e mantém tudo no quadro.",
   "2ed1fbd5e7012da1": "Desativar o Discovery",
+  "8c6dd5c89563377b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " etapa concluída"],
+        "other": [["count"], " etapas concluídas"]
+      }
+    ]
+  ],
+  "9bfb06fb47f757bb": ["e mais ", ["count"]],
   "2e950da1837aac63": "Retorno ainda não avaliado",
   "1a8772aaa7ab9173": [
     "Retorno",
@@ -12752,6 +12767,7 @@
       "v": "v"
     }
   ],
+  "0bdc6f923e241466": "Etapas seguintes não listadas",
   "26ea1bc60a71e117": "Esperando você",
   "7a80c0ce516e2dd9": "Vitória verificada",
   "e2409a74e480d0c1": "Bloqueada",

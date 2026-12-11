@@ -12527,7 +12527,29 @@
   "4b93707d28ad0d21": "L’objectif concerné par cette note",
   "069591a3f584f03a": "Notez une réflexion, une règle ou une objection. Elle part au fil principal.",
   "8010001421cffc49": "Une note pour le fil principal",
+  "73951fbbb7dedf72": "L’envoi a échoué.",
   "4624aac2c57dcad2": "Votre réponse à propos de cette idée",
+  "243f6189837a7fd5": ["Plan rédigé ", ["when"]],
+  "c8ec60f7fc96bf19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " idée est trop verbeuse ou n’a pas ses étapes suivantes"],
+        "other": [["count"], " idées sont trop verbeuses ou n’ont pas leurs étapes suivantes"]
+      }
+    ]
+  ],
+  "af9f08c06b6fa57c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " autre idée n’est pas dans le plan"],
+        "other": [["count"], " autres idées ne sont pas dans le plan"]
+      }
+    ]
+  ],
   "eb61a3b5f74c6a29": [
     [
       "count",
@@ -12560,44 +12582,25 @@
   "06d93bbde52f13aa": "Envoyer au fil principal",
   "2d3764b0e4f9ad1b": "Envoyé au fil principal.",
   "b42f39ab09980df6": "Ouvrir le fil principal",
+  "c3473e73384130f5": "Allez-y",
+  "45ec14813cb72cf1": "Mettre de côté",
+  "acf8ee73759390c5": "Autre chose",
+  "d92f27e62281be64": "Ouvrir",
   "feafda6832413226": "Envoyer",
   "2a33c2fcdded6f15": "Envoyé.",
-  "d92f27e62281be64": "Ouvrir",
-  "d90882c09bfa30cb": "Pas encore d’objectif. L’agent principal l’écrit la première fois qu’il lit ce tableau.",
-  "af0e4d5c6756695a": [
-    "Objectif : ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "04230660b85972b4": [
-    "Objectif : ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
-  "2e2cba12228f0195": "Vous attendent · des agents attendent votre réponse",
-  "39557efe2335b559": "À faire par vous",
-  "c68f19185b88e4e9": "Actives",
-  "3106ced25c4984e3": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · celles qui demandent le plus d’attention d’abord"
-  ],
-  "ac37cc4f251ab746": "Rien n’est encore en cours. Lancez un fil dans ce projet et confiez un problème à l’agent. Il ouvre l’idée ici et la tient à jour.",
   "cd41d155b1b1f39e": "Sans objectif",
   "2d2a7c41e95ea7a1": "Idées qu’aucun fil d’un objectif n’a reprises.",
+  "7463c82562b8e2ee": "Pas encore de plan. Demandez un point au fil principal : il écrira où en sont les choses et quoi poursuivre ensuite.",
+  "405bb3f1fbbfbed6": "À suivre",
+  "814e0c87e197289a": "Demander un point au fil principal",
+  "538fd0ba3b3e7b27": "Demandé. Le tableau change à mesure que le fil principal écrit.",
   "caa46683aabb6112": "Rien n’est en cours pour cet objectif.",
+  "c43e6ba87114e495": "Masquer",
   "40e84f02d138fa17": "Afficher",
+  "d90882c09bfa30cb": "Pas encore d’objectif. L’agent principal l’écrit la première fois qu’il lit ce tableau.",
+  "2e2cba12228f0195": "Vous attendent · des agents attendent votre réponse",
+  "39557efe2335b559": "À faire par vous",
+  "ac37cc4f251ab746": "Rien n’est encore en cours. Lancez un fil dans ce projet et confiez un problème à l’agent. Il ouvre l’idée ici et la tient à jour.",
   "324a4eae32a1dc1a": "Importer d’anciens fils · faites-les glisser ici depuis la barre latérale, et un agent reporte sur le tableau ce qui y a été tenté.",
   "96ed83edaa5b2875": ["Rien en cours. ", ["account"], " n’indique aucune machine."],
   "58ac59c6b35816a5": "Aucune machine cloud enregistrée comme en cours d’exécution.",
@@ -12643,7 +12646,7 @@
   "49ae501f4aba89f3": "Non vérifié auprès d’AWS : sa ligne de commande est absente ou déconnectée sur cet ordinateur.",
   "3e44d0451506a28e": "Arrêtées au cours du dernier jour",
   "ba588fd7465678a5": "Toujours en cours",
-  "6537e5361e1a3b8b": "Ou répondez avec vos propres mots",
+  "5db7adad3a13662f": "Répondez avec vos propres mots",
   "0b7f12faa962d2ce": "Votre propre réponse à cette question",
   "7be97e025e2b94d7": [
     "Si vous ne faites rien : ",
@@ -12744,7 +12747,6 @@
   "555be1399e28dc56": "Règles",
   "8b7f06a226bbe045": "Idée",
   "0854c46d8bc6f4e2": "Ajoutez un projet pour utiliser Discovery.",
-  "73951fbbb7dedf72": "L’envoi a échoué.",
   "9a24f290f2de7a73": "Transmis à chaque agent qui lit le tableau",
   "41c54897cfacc4aa": "Pas encore d’objectif. Dites à un agent de ce projet ce que vous cherchez et ce qui vaut l’effort. Il l’écrit ici.",
   "0df2b1734cefa14b": "rédigé par son fil principal à partir de ce que vous lui dites",
@@ -12752,6 +12754,8 @@
   "61bbfd32f772e900": "Exigence",
   "b961b0762e1851d2": "Avantage",
   "d64383213158e37e": "Règles permanentes",
+  "28a98ae0da26850b": "Étapes par lesquelles passe une idée",
+  "b5c22d97bfc654b7": "Aucune pour l’instant. Une fois que le fil principal les aura écrites, chaque idée affichera les étapes qui lui restent.",
   "1d6bdd37501e83c4": "Pas encore de fil principal. Le premier agent qui se charge de cet objectif le dirige.",
   "777e0ead396a332a": "Les notes que vous écrivez sur cet objectif vont à son fil principal.",
   "e75d58400f5eb101": "Décidé pour vous",
@@ -12759,6 +12763,17 @@
   "4414fc0f51e6bf06": "Rien n’a été décidé pour vous au cours du dernier jour.",
   "16fb3be87d0f45a6": "Discovery est activé pour ce projet. Les agents de ses fils reçoivent les outils du tableau. Le désactiver les masque et conserve tout le contenu du tableau.",
   "2ed1fbd5e7012da1": "Désactiver Discovery",
+  "8c6dd5c89563377b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " étape terminée"],
+        "other": [["count"], " étapes terminées"]
+      }
+    ]
+  ],
+  "9bfb06fb47f757bb": ["et ", ["count"], " de plus"],
   "2e950da1837aac63": "Gain pas encore noté",
   "1a8772aaa7ab9173": [
     "Gain",
@@ -12809,6 +12824,7 @@
       "v": "v"
     }
   ],
+  "0bdc6f923e241466": "Étapes suivantes non indiquées",
   "26ea1bc60a71e117": "Vous attend",
   "7a80c0ce516e2dd9": "Succès vérifié",
   "e2409a74e480d0c1": "Bloquée",
