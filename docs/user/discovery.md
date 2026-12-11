@@ -18,7 +18,7 @@ The board groups its ideas under each goal. **Needs you** and **For you to do** 
 
 ## Read the board
 
-Each goal opens with its **plan**, written by its lead thread: a sentence or two on where the goal stands, then what it would do next, in order. Each move can be answered where it stands: **Go ahead**, **Not now**, or **Something else** to type your own answer. The answer goes to the lead thread, and the move shows what you said. Where an agent asked a question about a move's idea, the move shows that question's own buttons instead. Press a move's text to open the idea it is about.
+Each goal opens with its **plan**, written by the thread that runs it: a sentence or two on where the goal stands, then what it would do next, in order. Each move can be answered where it stands: **Go ahead**, **Not now**, or **Something else** to type your own answer. The move shows what you said. **Go ahead** and **Not now** go to the thread that carries the plan out, and what you type goes to the lead thread. Where an agent asked a question about a move's idea, the move shows that question's own buttons instead. Press a move's text to open the idea it is about.
 
 Under the plan are the ideas it names, as tiles in the plan's order. Ideas the plan leaves out are being held, not pursued; they are counted in one line under the tiles, and **Show** lists them. A goal with no plan shows every idea.
 
@@ -57,15 +57,17 @@ You should rarely need to open a thread. Everything that needs you can be answer
 
 A goal keeps working while you are away. You do not have to keep a thread open or check in.
 
-- When a thread on a goal finishes a run, the goal's lead thread is told, so it can read the result and start the next thing. A thread the lead started itself reports back to it as before.
-- When the lead stops while its plan still has a move that is not waiting on you, the board sends it back to that move.
+- You talk to a goal's **lead** thread. Once the goal has other threads, the board starts a **deputy** thread under the lead, on the lead's model, and links it beside the lead on the board.
+- When a thread on the goal finishes a run, the deputy is told, not the lead. It reads the result and decides what happens next: start the next thing itself, or bring it to the lead. The lead hears only what matters, so its thread stays readable.
+- What you tell the lead that changes the work, the lead passes to the deputy.
+- When the goal stops while its plan still has a move that is not waiting on you, the board sends the deputy back to that move. A goal worked by its lead alone has no deputy, and the lead is sent back instead.
 - A question does not stop the rest. The agent files it under **Needs you** or on the plan and carries on with whatever does not depend on the answer. When you answer, the thread that asked is told and picks the work up again.
 
-What stays waiting is only what is yours: a move whose idea has an open question, a move you answered **Not now**, and anything waiting on someone outside.
+What stays waiting is only what is yours: a move whose idea shows **Waiting on you**, a move you answered **Not now**, and anything waiting on someone outside.
 
-If the lead is sent back twice and records nothing new, the board leaves it alone and says so on the goal, so a stuck agent cannot spend the night repeating itself. It is sent back again as soon as work is recorded.
+If the goal is sent back twice and nothing new is recorded, the board leaves it alone and says so on the goal, so a stuck agent cannot spend the night repeating itself. It is sent back again as soon as work is recorded.
 
-**Pause** on a goal stops the board from waking any of its threads and tells the lead to stop; **Resume** starts it again. A run that hits a usage limit or an error is not retried by the board, and the computer has to stay awake.
+**Pause** on a goal stops the board from waking any of its threads and tells the lead and the deputy to stop; **Resume** starts it again. A run that hits a usage limit or an error is not retried by the board, and the computer has to stay awake.
 
 ## How hard was it tried
 
@@ -80,6 +82,8 @@ The board holds agents to a few rules:
 ## The shelf
 
 **Show** on the shelf strip lists everything that ended, with why, what would make it worth picking up again, and what it left behind. Filter by how it ended. Open an idea and press **Reopen** to put it back on the board; **Shelve** on an active idea moves it to the shelf.
+
+When an idea ends, by your **Shelve** or by an agent, the threads that worked on it are settled. A thread that still works on another idea stays, and so do a goal's lead and deputy.
 
 ## Import old threads
 

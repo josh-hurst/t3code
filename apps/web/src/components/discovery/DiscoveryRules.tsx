@@ -112,19 +112,42 @@ export function DiscoveryRules({
                   <T>No lead thread yet. The first agent that takes this goal up leads it.</T>
                 ) : (
                   <>
-                    <T>Notes you write about this goal go to its lead thread.</T>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      render={
-                        <Link
-                          to="/$environmentId/$threadId"
-                          params={{ environmentId, threadId: goal.leadThreadId }}
-                        />
-                      }
-                    >
-                      <T>Open the lead thread</T>
-                    </Button>
+                    {goal.deputyThreadId === undefined ? (
+                      <T>Notes you write about this goal go to its lead thread.</T>
+                    ) : (
+                      <T>
+                        Notes you write about this goal go to its lead thread. Its deputy thread
+                        hears from the goal's other threads and runs the work.
+                      </T>
+                    )}
+                    <span className="flex flex-wrap gap-3">
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        render={
+                          <Link
+                            to="/$environmentId/$threadId"
+                            params={{ environmentId, threadId: goal.leadThreadId }}
+                          />
+                        }
+                      >
+                        <T>Open the lead thread</T>
+                      </Button>
+                      {goal.deputyThreadId === undefined ? null : (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          render={
+                            <Link
+                              to="/$environmentId/$threadId"
+                              params={{ environmentId, threadId: goal.deputyThreadId }}
+                            />
+                          }
+                        >
+                          <T>Open the deputy thread</T>
+                        </Button>
+                      )}
+                    </span>
                   </>
                 )}
               </div>

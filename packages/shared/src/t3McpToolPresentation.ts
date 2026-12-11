@@ -446,6 +446,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   t3_discovery_board: tool(["Read", "Reading", "Read", "the Discovery board"], "discovery-board"),
   t3_discovery_idea: tool(["Update", "Updating", "Updated", "a Discovery idea"], "discovery-board"),
   t3_discovery_ask: tool(["Add", "Adding", "Added", "a Discovery board item"], "discovery-board"),
+  t3_discovery_tell: tool(["Send", "Sending", "Sent", "a Discovery message"], "discovery-board"),
   t3_discovery_compute: tool(
     ["Record", "Recording", "Recorded", "Discovery cloud machines"],
     "discovery-board",

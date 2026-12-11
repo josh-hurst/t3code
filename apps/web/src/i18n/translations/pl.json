@@ -13508,7 +13508,7 @@
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
   "8ea6068cf22fb5c9": "Twoja odpowiedź dotycząca tego kroku",
   "243f6189837a7fd5": ["Plan napisany ", ["when"]],
-  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
+  "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -13566,6 +13566,7 @@
   "06d93bbde52f13aa": "Wyślij do wątku głównego",
   "2d3764b0e4f9ad1b": "Wysłano do wątku głównego.",
   "b42f39ab09980df6": "Otwórz wątek główny",
+  "5821134ead94ae20": "Open the deputy thread",
   "c3473e73384130f5": "Działaj",
   "45ec14813cb72cf1": "Odłóż na półkę",
   "acf8ee73759390c5": "Coś innego",
@@ -13579,7 +13580,7 @@
   "7463c82562b8e2ee": "Nie ma jeszcze planu. Poproś wątek główny o aktualizację, a opisze, na jakim etapie jest praca i czym zająć się dalej.",
   "405bb3f1fbbfbed6": "Następnie",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
-  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
+  "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "Poproś wątek główny o aktualizację",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
@@ -13750,6 +13751,7 @@
   "b5c22d97bfc654b7": "Jeszcze nie zapisano żadnych. Gdy wątek główny je zapisze, każdy pomysł pokaże kroki, które mu zostały.",
   "1d6bdd37501e83c4": "Nie ma jeszcze wątku głównego. Pierwszy agent, który zajmie się tym celem, będzie go prowadzić.",
   "777e0ead396a332a": "Notatki, które napiszesz o tym celu, trafiają do jego wątku głównego.",
+  "f81685cc96e10e13": "Notes you write about this goal go to its lead thread. Its deputy thread hears from the goal's other threads and runs the work.",
   "e75d58400f5eb101": "Zdecydowano za Ciebie",
   "7171da20a8a229cc": "drobne wybory, których agenci dokonali bez pytania w ciągu ostatniego dnia",
   "4414fc0f51e6bf06": "W ciągu ostatniego dnia nic nie zdecydowano za Ciebie.",

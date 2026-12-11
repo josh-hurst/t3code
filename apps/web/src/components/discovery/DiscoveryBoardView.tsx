@@ -130,6 +130,20 @@ function TellLead({
               <T>Open the lead thread</T>
             </Button>
           )}
+          {goal.deputyThreadId === undefined ? null : (
+            <Button
+              size="xs"
+              variant="ghost"
+              render={
+                <Link
+                  to="/$environmentId/$threadId"
+                  params={{ environmentId, threadId: goal.deputyThreadId }}
+                />
+              }
+            >
+              <T>Open the deputy thread</T>
+            </Button>
+          )}
         </DiscoveryReplyBox>
       )}
     </section>
@@ -495,8 +509,8 @@ function GoalSection({
           ) : goal.drive?.state === "stalled" ? (
             <p className="m-0 mt-2.5 text-xs text-warning-foreground">
               <T>
-                The lead stopped with moves left and recorded nothing new after being sent back
-                twice, so it is being left alone. It is sent back again once work is recorded.
+                This goal stopped with moves left and recorded nothing new after being sent back to
+                work twice, so it is being left alone. It is sent back again once work is recorded.
               </T>
             </p>
           ) : null}
@@ -535,7 +549,7 @@ function GoalSection({
                     : gt`Plan written ${{ when: formatRelativeTimeLabel(plan.at, now, m) }}`,
                   goal.paused === true || goal.drive?.state !== "woke"
                     ? null
-                    : gt`Lead sent back to work ${{ when: formatRelativeTimeLabel(goal.drive.at, now, m) }}`,
+                    : gt`Sent back to work ${{ when: formatRelativeTimeLabel(goal.drive.at, now, m) }}`,
                   unclear === 0
                     ? null
                     : gt`${plural(

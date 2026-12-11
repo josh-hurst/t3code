@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DiscoveryBoard from "./DiscoveryBoard.ts";
@@ -19,7 +20,21 @@ const sent = Ref.makeUnsafe<ReadonlyArray<{ readonly threadId: string; readonly 
   [],
 );
 
+const settled = Ref.makeUnsafe<ReadonlyArray<string>>([]);
+const launched = Ref.makeUnsafe<ReadonlyArray<{ readonly title: string; readonly text: string }>>(
+  [],
+);
+
 const layer = DiscoveryBoard.layer.pipe(
+  Layer.provide(
+    Layer.mock(ThreadLaunch.ThreadLaunchService)({
+      launch: (input) =>
+        Ref.update(launched, (all) => [
+          ...all,
+          { title: input.title, text: input.initialMessage?.text ?? "" },
+        ]).pipe(Effect.as({ threadId: ThreadId.make("night-deputy") } as never)),
+    }),
+  ),
   Layer.provide(
     Layer.mock(ThreadManagement.ThreadManagementService)({
       // Old threads by id: the board takes each one's model from here, never from the importer.
@@ -38,16 +53,22 @@ const layer = DiscoveryBoard.layer.pipe(
                       projectId,
                       title: threadId,
                       modelSelection: { model: "model-a" },
-                      lineage: { parentThreadId: null },
+                      // A delegated task is a sub-thread of the thread that started it.
+                      lineage:
+                        threadId === "night-delegate"
+                          ? { parentThreadId: "night-lead", relationshipToParent: "subagent" }
+                          : { parentThreadId: null, relationshipToParent: null },
+                      archivedAt: null,
                       activeRunId: threadId === "night-busy" ? "run:still-going" : null,
-                      ...(threadId === "night-delegate"
-                        ? { delegatedFrom: { threadId: "night-lead" } }
-                        : {}),
                     } as never)
                   : null,
         );
       },
       listAppOwnedChildThreadIds: () => Effect.succeed([]),
+      settleThread: (input) =>
+        Ref.update(settled, (all) => [...all, input.threadId]).pipe(
+          Effect.as({ settlesWhenTurnEnds: true } as const),
+        ),
       sendToThread: (input) =>
         Ref.update(sent, (all) => [...all, { threadId: input.threadId, text: input.text }]).pipe(
           Effect.as({ threadId: input.threadId } as never),
@@ -667,68 +688,128 @@ describe("DiscoveryBoard", () => {
         caller: lead,
         plan: { standing: "One scorer to repair.", next: [{ text: "Repair it", ideaId: scorer }] },
       });
+      // Worked by its lead alone, a goal has no deputy: the lead itself is sent back to a move.
+      const before = yield* told;
+      yield* stopped("night-lead", "failed");
+      assert.equal(yield* told, before);
+      yield* stopped("night-lead");
+      const alone = (yield* Ref.get(sent)).at(-1);
+      assert.equal(alone?.threadId, "night-lead");
+      assert.include(alone?.text, "Repair it");
+      assert.equal((yield* drive)?.state, "woke");
+
       for (const name of ["night-worker", "night-delegate"]) {
         yield* board.writeBrief({ projectId, caller: thread(name), goalId: "night" });
       }
 
-      // A thread that reports to nobody is reported to the lead; a delegate reports by itself.
-      const before = yield* told;
+      // A delegate reports by itself. The first other thread to end a run starts the deputy, which
+      // gets its report; the lead is only told that it has one.
       yield* stopped("night-delegate");
-      assert.equal(yield* told, before);
-      yield* stopped("night-worker");
-      const report = (yield* Ref.get(sent)).at(-1);
-      assert.equal(report?.threadId, "night-lead");
-      assert.include(report?.text, "night-worker");
-
-      // A lead that stops with a move left is sent back to it, unless it failed.
-      yield* stopped("night-lead", "failed");
       assert.equal(yield* told, before + 1);
+      yield* stopped("night-worker");
+      const [start] = yield* Ref.get(launched);
+      assert.equal(start?.title, "Night deputy");
+      assert.include(start?.text, "you are the deputy");
+      assert.include(start?.text, "night-worker");
+      assert.equal((yield* board.read(projectId)).goals[0]?.deputyThreadId, "night-deputy");
+      const notice = (yield* Ref.get(sent)).at(-1);
+      assert.equal(notice?.threadId, "night-lead");
+      assert.include(notice?.text, "now has a deputy");
+      assert.equal(yield* told, before + 2);
+
+      // From then on reports go to the deputy, and the lead hears nothing of them.
+      yield* stopped("night-worker");
+      assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-deputy");
+      assert.equal((yield* Ref.get(launched)).length, 1);
+      assert.equal(yield* told, before + 3);
+
+      // Lead and deputy pass each other what matters; another thread's word goes to the deputy.
+      const deputy = thread("night-deputy");
+      assert.deepEqual(yield* board.tell({ projectId, caller: lead, text: "Owner wants speed." }), {
+        sentTo: "deputy",
+        threadId: deputy.threadId,
+      });
+      assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-deputy");
+      assert.equal(
+        (yield* board.tell({ projectId, caller: deputy, text: "The scorer holds." })).sentTo,
+        "lead",
+      );
+      assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-lead");
+      assert.equal(
+        (yield* board.tell({ projectId, caller: thread("night-worker"), text: "Done." })).sentTo,
+        "deputy",
+      );
+      const passed = before + 6;
+      assert.equal(yield* told, passed);
+
+      // The plan's buttons go to the deputy, which carries it out; the owner's words to the lead.
+      yield* board.tellLead({ projectId, goalId: "night", move: { index: 0, answer: "go" } });
+      assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-deputy");
+      yield* board.tellLead({ projectId, goalId: "night", text: "Faster, please." });
+      assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-lead");
+
+      // When either stops with a move left, it is the deputy that is sent back to it.
+      yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, headline: "1 of 8 fixed" });
       yield* stopped("night-lead");
       const wake = (yield* Ref.get(sent)).at(-1);
-      assert.equal(wake?.threadId, "night-lead");
+      assert.equal(wake?.threadId, "night-deputy");
       assert.include(wake?.text, "Repair it");
-      assert.equal((yield* drive)?.state, "woke");
+      assert.equal(yield* told, passed + 3);
 
-      // Woken twice with nothing new recorded, it is left alone and the board says so.
-      yield* stopped("night-lead");
-      assert.equal(yield* told, before + 3);
-      yield* stopped("night-lead");
-      yield* stopped("night-lead");
-      assert.equal(yield* told, before + 3);
+      // Woken twice with nothing new recorded, the goal is left alone and the board says so.
+      yield* stopped("night-deputy");
+      assert.equal(yield* told, passed + 4);
+      yield* stopped("night-deputy");
+      yield* stopped("night-deputy");
+      assert.equal(yield* told, passed + 4);
       assert.equal((yield* drive)?.state, "stalled");
 
       // Recorded work starts the count again.
       yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, headline: "3 of 8 fixed" });
-      yield* stopped("night-lead");
-      assert.equal(yield* told, before + 4);
+      yield* stopped("night-deputy");
+      assert.equal(yield* told, passed + 5);
 
-      // Work still running wakes the lead when it ends, so the lead is not woken twice.
-      yield* board.writeBrief({ projectId, caller: thread("night-busy"), goalId: "night" });
-      yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, headline: "4 of 8 fixed" });
-      yield* stopped("night-lead");
-      assert.equal(yield* told, before + 4);
-
-      // Paused, the board wakes nobody; resuming tells the lead to carry on.
+      // Paused, the board wakes nobody; pausing and resuming tell both lead and deputy.
       yield* board.tellLead({ projectId, goalId: "night", hold: true });
       assert.include((yield* Ref.get(sent)).at(-1)?.text, "paused");
+      assert.equal(yield* told, passed + 7);
       yield* stopped("night-worker");
-      assert.equal(yield* told, before + 5);
+      assert.equal(yield* told, passed + 7);
       yield* board.tellLead({ projectId, goalId: "night", hold: false });
       assert.include((yield* Ref.get(sent)).at(-1)?.text, "resumed");
-      assert.isUndefined((yield* board.read(projectId)).goals[0]?.paused);
+      assert.equal(yield* told, passed + 9);
+      const resumed = (yield* board.read(projectId)).goals[0];
+      assert.isUndefined(resumed?.paused);
+      assert.equal(resumed?.deputyThreadId, "night-deputy");
 
-      // A move the owner is asked about is theirs: the lead is not sent back to it.
-      yield* board.ask({
-        kind: "decision",
-        projectId,
-        caller: lead,
-        ideaId: scorer,
-        question: "Repair it or park it?",
-        options: ["Repair", "Park it"],
-      });
-      const quiet = yield* told;
-      yield* stopped("night-lead");
-      assert.equal(yield* told, quiet);
+      // An idea marked as waiting on the owner is theirs: the goal is not sent back to its move.
+      yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, status: "waiting_on_you" });
+      yield* stopped("night-deputy");
+      assert.equal(yield* told, passed + 9);
+      yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, status: "slow" });
+      yield* stopped("night-deputy");
+      assert.equal(yield* told, passed + 10);
+
+      // Shelving an idea settles the threads that worked on it, but never a lead or a deputy, and
+      // not a thread that still has a live idea.
+      const side = DiscoveryIdeaId.make("side-way");
+      const other = DiscoveryIdeaId.make("other-way");
+      const worker = thread("night-worker");
+      const second = thread("night-second");
+      yield* board.writeIdea({ projectId, caller: worker, ideaId: side, name: "Side", ways: [] });
+      yield* board.writeIdea({ projectId, caller: second, ideaId: side, headline: "Tried" });
+      yield* board.writeIdea({ projectId, caller: second, ideaId: other, name: "Other", ways: [] });
+      yield* board.writeIdea({ projectId, caller: deputy, ideaId: side, headline: "Looked" });
+      const tidy = (yield* Ref.get(settled)).length;
+      yield* board.setIdea({ projectId, ideaId: side, action: "shelve" });
+      assert.deepEqual((yield* Ref.get(settled)).slice(tidy), ["night-worker"]);
+
+      // Work still running wakes the deputy when it ends, so it is not woken twice.
+      const running = yield* told;
+      yield* board.writeBrief({ projectId, caller: thread("night-busy"), goalId: "night" });
+      yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, headline: "4 of 8 fixed" });
+      yield* stopped("night-deputy");
+      assert.equal(yield* told, running);
     }).pipe(Effect.provide(layer)),
   );
 });

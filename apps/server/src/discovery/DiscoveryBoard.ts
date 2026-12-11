@@ -3,6 +3,7 @@ import {
   CommandId,
   DISCOVERY_STATUSES,
   DiscoveryBrief,
+  DiscoveryDrive,
   DiscoveryEnding,
   DiscoveryEndingHow,
   DiscoveryError,
@@ -47,9 +48,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 
 /**
@@ -143,6 +146,7 @@ const encodeIdea = Schema.encodeSync(IdeaJson);
 const BriefJson = Schema.fromJsonString(DiscoveryBrief);
 const decodeBrief = Schema.decodeUnknownOption(BriefJson);
 const encodeBrief = Schema.encodeSync(BriefJson);
+const encodeDrive = Schema.encodeSync(Schema.fromJsonString(DiscoveryDrive));
 const DecisionJson = Schema.fromJsonString(StoredDecision);
 const decodeDecision = Schema.decodeUnknownOption(DecisionJson);
 const encodeDecision = Schema.encodeSync(DecisionJson);
@@ -344,14 +348,18 @@ const fingerprint = (text: string): string => {
   return (hash >>> 0).toString(16);
 };
 
-/** A lead that changed nothing after this many wake-ups in a row is left alone. */
+/** A goal where nothing was recorded after this many wake-ups in a row is left alone. */
 const DRIVE_STALLS_MAX = 2;
+const TELL_MAX = 8_000;
 const DRIVE_LISTED_MAX = 5;
 
-/** Sent to a lead that stopped while its plan still had moves the owner is not holding. */
+/**
+ * Sent to the thread that runs a goal when the goal stopped while its plan still had moves the
+ * owner is not holding.
+ */
 const carryOn = (goal: DiscoveryGoal, moves: ReadonlyArray<DiscoveryPlan["next"][number]>) =>
   [
-    `Discovery board: you stopped, and your goal "${goal.name}" still has moves that do not wait on the owner:`,
+    `Discovery board: nothing is running on your goal "${goal.name}", and its plan still has moves that do not wait on the owner:`,
     "",
     ...moves
       .slice(0, DRIVE_LISTED_MAX)
@@ -360,10 +368,29 @@ const carryOn = (goal: DiscoveryGoal, moves: ReadonlyArray<DiscoveryPlan["next"]
           `${index + 1}. ${move.text}${move.ideaId === undefined ? "" : ` (idea \`${move.ideaId}\`)`}`,
       ),
     "",
-    "Carry on with the first one now. The owner is away and reads the board, not this thread, so do not stop to report here or to ask here. When a move needs the owner, ask it with `t3_discovery_ask` `decision` and go on to the next move. If none of these can move without the owner, write the plan again to say so, and stop.",
+    'Carry on with the first one now. The owner is away and reads the board, not this thread, so do not stop to report here or to ask here. When a move needs the owner, ask it with `t3_discovery_ask` `decision` and go on to the next move. If none of these can move without the owner, send `status: "waiting_on_you"` with `t3_discovery_idea` for each idea that waits on a question you asked, write the plan again to say so, and stop.',
   ].join("\n");
 
-/** Sent to a goal's lead when a thread on the goal that reports to nobody ends a run. */
+/** The first thing a goal's deputy reads, ahead of the report or wake-up that started it. */
+const deputyBrief = (goal: DiscoveryGoal) =>
+  [
+    `Discovery board: you are the deputy for the goal "${goal.name}". The goal's lead talks with the owner. You run the work under it, so that the lead hears only what matters.`,
+    [
+      "- The board tells you, and not the lead, each time a thread on this goal ends a run. It also sends you back to work when the goal stops while its plan has a move that does not wait on the owner.",
+      "- For each report, read the board, and the thread itself if the board does not say enough. Then decide what happens next yourself: start, steer or stop threads, and record a choice the owner would want to see with `t3_discovery_ask` `decided`.",
+      "- Keep the goal's `plan` current with `t3_discovery_board` `plan`. The owner reads it first.",
+      "- What the goal's rules leave to the owner, ask on the board with `t3_discovery_ask` `decision`, and go on with the rest.",
+      "- Tell the lead with `t3_discovery_tell` only what the owner would want to hear or what needs the lead's call: a result at the goal's bar, a check that failed for good, a line of work ending, the goal coming to a stop, or a choice you should not make alone. A thread finishing a routine step is none of these, and most reports are routine.",
+      "- The lead passes you the owner's direction with the same tool. It comes before your own plan.",
+    ].join("\n"),
+    "Start by reading the board with `t3_discovery_board`. The lead has been asked to send you how the work is run here.",
+  ].join("\n\n");
+
+/** Sent to a goal's lead when the board starts its deputy. */
+const deputyNotice = (goal: DiscoveryGoal, title: string) =>
+  `Discovery board: "${goal.name}" now has a deputy, the thread "${title}". From now on the board tells it, and not you, when a thread on the goal ends a run, and sends it back to work when the goal stops. It keeps the plan. You hear from it only when something matters to the owner or needs your call.\n\nSend it now, with \`t3_discovery_tell\`, what it needs to run the work: which threads do what, the commands and files the work is run with, what is running, and what the owner last asked for. After that, pass on whatever the owner tells you that changes the work, and leave starting and steering threads to the deputy.`;
+
+/** Sent to a goal's deputy when a thread on the goal that reports to nobody ends a run. */
 const threadReport = (input: {
   readonly goal: DiscoveryGoal;
   readonly title: string;
@@ -386,14 +413,14 @@ const threadReport = (input: {
     "Read the board, write the plan again if this changes it, and start the next move that does not wait on the owner.",
   ].join("\n");
 
-/** What the owner's answer to one move of the plan says to the goal's lead, who wrote it. */
+/** What the owner's answer to one move of the plan says to the thread it goes to. */
 function moveReply(input: {
   readonly goal: DiscoveryGoal;
   readonly move: { readonly text: string; readonly ideaId?: DiscoveryIdeaId | undefined };
   readonly answer: "go" | "not_now" | undefined;
   readonly text: string | undefined;
 }): string | undefined {
-  const about = `this move from your plan for "${input.goal.name}"${input.move.ideaId === undefined ? "" : ` (idea \`${input.move.ideaId}\`)`}: "${input.move.text}"`;
+  const about = `this move from the plan for "${input.goal.name}"${input.move.ideaId === undefined ? "" : ` (idea \`${input.move.ideaId}\`)`}: "${input.move.text}"`;
   const more = input.text === undefined ? "" : `\n\n${input.text}`;
   return input.answer === "go"
     ? `Discovery board: the owner said go ahead on ${about}. Carry it out, then write the plan again with \`plan\`.${more}`
@@ -744,9 +771,21 @@ export class DiscoveryBoard extends Context.Service<
     readonly setCompute: (input: DiscoverySetComputeInput) => Effect.Effect<void, DiscoveryError>;
     readonly tellLead: (input: DiscoveryTellLeadInput) => Effect.Effect<void, DiscoveryError>;
     /**
+     * A message along a goal's chain, from the thread that wrote it: its lead to its deputy, its
+     * deputy to its lead, and any other thread on the goal to the deputy.
+     */
+    readonly tell: (input: {
+      readonly projectId: ProjectId;
+      readonly caller: DiscoveryCaller;
+      readonly text: string;
+    }) => Effect.Effect<
+      { readonly sentTo: "lead" | "deputy"; readonly threadId: ThreadId },
+      DiscoveryError
+    >;
+    /**
      * A thread's run ended. This is what keeps a goal moving with the owner away: a thread that
-     * reports to nobody is reported to its goal's lead, and a lead that stopped with moves it
-     * could still make is sent back to work.
+     * reports to nobody is reported to its goal's deputy, which the board starts when the goal
+     * has none, and a goal that stopped with moves it could still make is sent back to work.
      */
     readonly threadStopped: (input: {
       readonly threadId: ThreadId;
@@ -879,7 +918,9 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const launches = yield* ThreadLaunch.ThreadLaunchService;
   const hub = yield* PubSub.unbounded<ProjectId>();
+  const deputies = yield* Semaphore.make(1);
 
   const storage = <A, E, R>(effect: Effect.Effect<A, E | DiscoveryError, R>) =>
     effect.pipe(
@@ -1279,6 +1320,123 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  /** A goal's deputy while its thread is still there. A deleted or archived one is gone. */
+  const liveDeputy = Effect.fnUntraced(function* (goal: DiscoveryGoal) {
+    if (goal.deputyThreadId === undefined) return undefined;
+    const shell = yield* threads.getThreadShell(goal.deputyThreadId);
+    return shell === null || shell.archivedAt !== null ? undefined : goal.deputyThreadId;
+  });
+
+  /**
+   * Sends to a goal's deputy, starting one first when the goal has none. It runs on the lead's
+   * model and settings. One at a time, so two reports arriving together start one deputy.
+   */
+  const toDeputy = (input: {
+    readonly projectId: ProjectId;
+    readonly goalId: string;
+    readonly text: string;
+  }) =>
+    deputies.withPermits(1)(
+      Effect.gen(function* () {
+        const goal = (yield* goalRows(input.projectId)).find((known) => known.id === input.goalId);
+        if (goal === undefined || goal.leadThreadId === null) return undefined;
+        const deputy = yield* liveDeputy(goal);
+        if (deputy !== undefined) {
+          yield* send({ projectId: input.projectId, threadId: deputy, text: input.text });
+          return deputy;
+        }
+        const lead = yield* threads.getThreadShell(goal.leadThreadId);
+        if (lead === null) return undefined;
+        const identity = `discovery:deputy:${yield* random.uuidV4()}`;
+        const title = `${goal.name} deputy`;
+        const launched = yield* launches.launch({
+          commandId: CommandId.make(identity),
+          projectId: input.projectId,
+          title,
+          titleRenamed: true,
+          modelSelection: lead.modelSelection,
+          runtimeMode: lead.runtimeMode,
+          interactionMode: lead.interactionMode,
+          workspaceStrategy: { type: "root" },
+          initialMessage: {
+            messageId: MessageId.make(identity),
+            text: `${deputyBrief(goal)}\n\n${input.text}`,
+            attachments: [],
+          },
+          createdBy: "user",
+          creationSource: "server",
+        });
+        // Set in place: the goal's plan may have been written again since it was read.
+        yield* sql`
+          UPDATE tide_discovery_goals
+          SET brief_json = json_set(brief_json, '$.deputyThreadId', ${launched.threadId})
+          WHERE project_id = ${input.projectId} AND goal_id = ${goal.id}
+        `;
+        yield* sql`
+          INSERT INTO tide_discovery_goal_threads (project_id, thread_id, goal_id)
+          VALUES (${input.projectId}, ${launched.threadId}, ${goal.id})
+          ON CONFLICT (project_id, thread_id) DO UPDATE SET goal_id = excluded.goal_id
+        `;
+        yield* changed(input.projectId);
+        yield* sendQuietly({
+          projectId: input.projectId,
+          threadId: goal.leadThreadId,
+          text: deputyNotice(goal, title),
+        });
+        return launched.threadId;
+      }),
+    );
+
+  /**
+   * An ended idea's threads are done, so each is settled, after its run if it is in one. A thread
+   * that still works on a live idea, or leads or runs a goal, is left as it is.
+   */
+  const settleThreadsOf = Effect.fnUntraced(
+    function* (projectId: ProjectId, ideaId: DiscoveryIdeaId) {
+      const worked = yield* sql<{ readonly threadId: string }>`
+        SELECT thread_id AS "threadId" FROM tide_discovery_idea_threads
+        WHERE project_id = ${projectId} AND idea_id = ${ideaId}
+      `;
+      const busy = yield* sql<{ readonly threadId: string }>`
+        SELECT DISTINCT worked.thread_id AS "threadId"
+        FROM tide_discovery_idea_threads worked
+        JOIN tide_discovery_ideas idea
+          ON idea.project_id = worked.project_id AND idea.idea_id = worked.idea_id
+        WHERE worked.project_id = ${projectId} AND idea.ended_how IS NULL
+      `;
+      const kept = new Set<string>([
+        ...busy.map((row) => row.threadId),
+        ...(yield* goalRows(projectId)).flatMap((goal) => [
+          ...(goal.leadThreadId === null ? [] : [goal.leadThreadId]),
+          ...(goal.deputyThreadId === undefined ? [] : [goal.deputyThreadId]),
+        ]),
+      ]);
+      for (const row of worked) {
+        if (kept.has(row.threadId)) continue;
+        yield* threads
+          .settleThread({
+            threadId: ThreadId.make(row.threadId),
+            commandId: CommandId.make(`discovery:settle:${yield* random.uuidV4()}`),
+            byOwnAgent: true,
+          })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("discovery.board.settle-failed", {
+                threadId: row.threadId,
+                cause,
+              }),
+            ),
+          );
+      }
+    },
+    (effect, _projectId, ideaId) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("discovery.board.settle-failed", { ideaId, cause }),
+        ),
+      ),
+  );
+
   /**
    * The steps an idea gets from `path` and `stage`, or what to say when they do not fit. Without
    * either, the steps the writer sent stand, with a pointer to the goal's paths when it has some.
@@ -1457,6 +1615,9 @@ const make = Effect.gen(function* () {
               ...(plan === undefined ? {} : { plan }),
               ...(before?.paused === true ? { paused: true } : {}),
               ...(before?.drive === undefined ? {} : { drive: before.drive }),
+              ...(before?.deputyThreadId === undefined
+                ? {}
+                : { deputyThreadId: before.deputyThreadId }),
             })},
             ${lead}, ${now}, ${now}
           )
@@ -1502,6 +1663,7 @@ const make = Effect.gen(function* () {
   const writeIdea: DiscoveryBoard["Service"]["writeIdea"] = Effect.fn("DiscoveryBoard.writeIdea")(
     function* (input) {
       const notes: Array<string> = [];
+      let ended = false;
       const callerGoal =
         input.caller === undefined
           ? undefined
@@ -1701,7 +1863,10 @@ const make = Effect.gen(function* () {
               }
             }
           }
-          if (ending !== undefined) yield* closeStopDecisions(input.projectId, input.ideaId);
+          if (ending !== undefined) {
+            ended = true;
+            yield* closeStopDecisions(input.projectId, input.ideaId);
+          }
           // Replies about the idea go to the thread that last worked on it, not to one that only
           // rewrote its record.
           const threadId =
@@ -1739,6 +1904,7 @@ const make = Effect.gen(function* () {
         }),
       );
       yield* changed(input.projectId);
+      if (ended) yield* settleThreadsOf(input.projectId, input.ideaId);
       return { idea: yield* readIdea(input.projectId, input.ideaId), notes };
     },
     storage,
@@ -2041,6 +2207,7 @@ const make = Effect.gen(function* () {
     "DiscoveryBoard.answerDecision",
   )(function* (input) {
     const note = clipOptional(input.note, 8_000);
+    let stopped: DiscoveryIdeaId | undefined;
     const answered = yield* sql.withTransaction(
       Effect.gen(function* () {
         const [row] = yield* sql<{ readonly payload: string }>`
@@ -2073,13 +2240,15 @@ const make = Effect.gen(function* () {
             const { headline: _headline, ...kept } = idea;
             // The last option is the stop; any other answer, typed ones too, puts the idea back
             // to work.
+            const stops = option !== undefined && input.option === decision.options.length - 1;
             yield* saveIdea(
               input.projectId,
               decision.ideaId,
-              option !== undefined && input.option === decision.options.length - 1
+              stops
                 ? { ...idea, ending: { ...decision.stop, at: yield* nowIso } }
                 : { ...kept, status: "slow" },
             );
+            if (stops) stopped = decision.ideaId;
           }
         }
         // An answered question is what a waiting idea was waiting for, unless another is open.
@@ -2124,6 +2293,8 @@ const make = Effect.gen(function* () {
             : `Discovery board: the owner answered "${answered.decision.question}" with "${answered.option}".${note === undefined ? "" : `\n\n${note}`}`,
       });
     }
+    // After the answer is sent, so a thread it starts a run on settles when that run ends.
+    if (stopped !== undefined) yield* settleThreadsOf(input.projectId, stopped);
   }, storage);
 
   const setErrand: DiscoveryBoard["Service"]["setErrand"] = Effect.fn("DiscoveryBoard.setErrand")(
@@ -2279,6 +2450,9 @@ const make = Effect.gen(function* () {
           text: told.text,
         });
       }
+      if (told !== undefined && input.action === "shelve") {
+        yield* settleThreadsOf(input.projectId, input.ideaId);
+      }
     },
     storage,
   );
@@ -2368,23 +2542,37 @@ const make = Effect.gen(function* () {
         `.pipe(storage);
         yield* changed(input.projectId);
         const lead = yield* leadOf(input.projectId, goal).pipe(storage);
-        if (lead !== undefined) {
+        const deputy = yield* liveDeputy(goal).pipe(Effect.orElseSucceed(() => undefined));
+        // Both hear it: the lead answers for the goal, and the deputy is the one running it.
+        for (const threadId of [lead, deputy]) {
+          if (threadId === undefined) continue;
           yield* sendQuietly({
             projectId: input.projectId,
-            threadId: lead,
+            threadId,
             text: input.hold
               ? `Discovery board: the owner paused "${goal.name}". Record where the step you are in stands, stop, and start nothing new, in this thread or any you started, until the owner resumes it.`
-              : `Discovery board: the owner resumed "${goal.name}". Read the board and carry on with the plan.`,
+              : threadId === lead && deputy !== undefined
+                ? `Discovery board: the owner resumed "${goal.name}". Its deputy carries on with the plan.`
+                : `Discovery board: the owner resumed "${goal.name}". Read the board and carry on with the plan.`,
           });
         }
         return;
       }
+      const deputy =
+        goal === undefined
+          ? undefined
+          : yield* liveDeputy(goal).pipe(Effect.orElseSucceed(() => undefined));
+      const top = idea?.threadId === undefined ? undefined : yield* topOf(idea.threadId);
+      // The owner's own words go to the lead, also about an idea the deputy wrote last. A button
+      // on a move of the plan goes to the deputy, which carries the plan out.
       const threadId =
-        idea?.threadId === undefined
-          ? goal === undefined
-            ? undefined
-            : yield* leadOf(input.projectId, goal).pipe(storage)
-          : yield* topOf(idea.threadId);
+        input.move?.answer !== undefined && idea === undefined && deputy !== undefined
+          ? deputy
+          : top === undefined || top === deputy
+            ? goal === undefined
+              ? undefined
+              : yield* leadOf(input.projectId, goal).pipe(storage)
+            : top;
       if (threadId === undefined) return yield* new DiscoveryError({ reason: "no_lead_thread" });
       const move =
         input.move === undefined || idea !== undefined
@@ -2466,6 +2654,57 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const tell: DiscoveryBoard["Service"]["tell"] = Effect.fn("DiscoveryBoard.tell")(
+    function* (input) {
+      yield* requireOn(input.projectId).pipe(storage);
+      const goalId = yield* goalOfThread(input.projectId, input.caller.threadId).pipe(storage);
+      const goal = (yield* goalRows(input.projectId).pipe(storage)).find(
+        (known) => known.id === goalId,
+      );
+      if (goal === undefined) return yield* new DiscoveryError({ reason: "goal_required" });
+      const lead = goal.leadThreadId;
+      if (lead === null) return yield* new DiscoveryError({ reason: "no_lead_thread" });
+      const body = clip(input.text, TELL_MAX);
+      const failed = (cause: unknown) =>
+        Effect.logWarning("discovery.board.tell-failed", { cause }).pipe(
+          Effect.andThen(Effect.fail(new DiscoveryError({ reason: "send_failed" }))),
+        );
+      const deputy = yield* liveDeputy(goal).pipe(Effect.catchCause(failed));
+      if (input.caller.threadId === deputy) {
+        yield* send({
+          projectId: input.projectId,
+          threadId: lead,
+          text: `Discovery board: from the deputy of "${goal.name}":\n\n${body}`,
+        }).pipe(Effect.catchCause(failed));
+        return { sentTo: "lead" as const, threadId: lead };
+      }
+      const from =
+        input.caller.threadId === lead
+          ? `the lead of "${goal.name}"`
+          : `the thread "${
+              (yield* threads
+                .getThreadShell(input.caller.threadId)
+                .pipe(Effect.orElseSucceed(() => null)))?.title ?? input.caller.threadId
+            }" on "${goal.name}"`;
+      // Only the lead's word starts a deputy. Another thread's goes to the lead until there is one.
+      if (deputy === undefined && input.caller.threadId !== lead) {
+        yield* send({
+          projectId: input.projectId,
+          threadId: lead,
+          text: `Discovery board: from ${from}:\n\n${body}`,
+        }).pipe(Effect.catchCause(failed));
+        return { sentTo: "lead" as const, threadId: lead };
+      }
+      const reached = yield* toDeputy({
+        projectId: input.projectId,
+        goalId: goal.id,
+        text: `Discovery board: from ${from}:\n\n${body}`,
+      }).pipe(Effect.catchCause(failed));
+      if (reached === undefined) return yield* new DiscoveryError({ reason: "send_failed" });
+      return { sentTo: "deputy" as const, threadId: reached };
+    },
+  );
+
   const readForAgent: DiscoveryBoard["Service"]["readForAgent"] = Effect.fn(
     "DiscoveryBoard.readForAgent",
   )(function* (projectId, caller) {
@@ -2484,8 +2723,12 @@ const make = Effect.gen(function* () {
       WHERE project_id = ${projectId} AND kind = 'decision' AND closed_at > ${dayAgo}
       ORDER BY closed_at DESC
     `;
+    // Both keep the goal's record: the lead its aim and paths, the deputy its plan.
     const led = board.goals.find(
-      (goal) => goal.id === yourGoalId && goal.leadThreadId === caller?.threadId,
+      (goal) =>
+        goal.id === yourGoalId &&
+        caller !== undefined &&
+        (goal.leadThreadId === caller.threadId || goal.deputyThreadId === caller.threadId),
     );
     return {
       board,
@@ -2553,14 +2796,20 @@ const make = Effect.gen(function* () {
       const goal = (yield* goalRows(projectId)).find((known) => known.id === goalId);
       if (goal === undefined || goal.leadThreadId === null || goal.paused === true) return;
       const lead = goal.leadThreadId;
+      const deputy = yield* liveDeputy(goal);
       const ideas = (yield* read(projectId)).ideas.filter((idea) => idea.goalId === goal.id);
 
-      if (input.threadId !== lead) {
-        // A delegate's result already goes to the thread that started it.
-        if (shell.delegatedFrom !== undefined) return;
-        yield* send({
+      if (input.threadId !== lead && input.threadId !== deputy) {
+        // A delegated task's result already goes to the thread that started it.
+        if (
+          shell.lineage.relationshipToParent === "subagent" ||
+          shell.delegatedFrom !== undefined
+        ) {
+          return;
+        }
+        yield* toDeputy({
           projectId,
-          threadId: lead,
+          goalId: goal.id,
           text: threadReport({
             goal,
             title: shell.title,
@@ -2571,7 +2820,7 @@ const make = Effect.gen(function* () {
         return;
       }
 
-      // A lead that failed is not sent back into the same failure.
+      // A thread that failed is not sent back into the same failure.
       if (input.outcome !== "completed") return;
       const open = (goal.plan?.next ?? []).filter((move) => {
         if (move.said?.answer === "not_now") return false;
@@ -2585,18 +2834,21 @@ const make = Effect.gen(function* () {
         );
       });
       if (open.length === 0) return;
-      // Work still running reports back by itself, and that wakes the lead.
+      // Work still running reports back by itself, and that wakes the goal.
       const joined = yield* sql<{ readonly threadId: string }>`
         SELECT thread_id AS "threadId" FROM tide_discovery_goal_threads
         WHERE project_id = ${projectId} AND goal_id = ${goal.id}
       `;
       const others = new Set<ThreadId>([
+        lead,
+        ...(deputy === undefined ? [] : [deputy]),
         ...joined.map((row) => ThreadId.make(row.threadId)),
         ...ideas.flatMap((idea) => idea.threadId ?? []),
         ...(yield* threads.listAppOwnedChildThreadIds(lead)),
+        ...(deputy === undefined ? [] : yield* threads.listAppOwnedChildThreadIds(deputy)),
       ]);
-      others.delete(lead);
-      if (yield* isBusy(lead, input.runId)) return;
+      others.delete(input.threadId);
+      if (yield* isBusy(input.threadId, input.runId)) return;
       for (const other of others) {
         if (yield* isBusy(other)) return;
       }
@@ -2611,17 +2863,22 @@ const make = Effect.gen(function* () {
       const stalled = stalls >= DRIVE_STALLS_MAX;
       // Once stalled, the note stays as first written until something is recorded.
       if (stalled && goal.drive?.state === "stalled") return;
-      const { id: _id, name: _name, leadThreadId: _lead, ...brief } = goal;
+      const drive = encodeDrive({
+        state: stalled ? "stalled" : "woke",
+        stalls,
+        mark,
+        at: yield* nowIso,
+      });
+      // Set in place: the plan may have been written again since the goal was read.
       yield* sql`
-        UPDATE tide_discovery_goals SET brief_json = ${encodeBrief({
-          ...brief,
-          drive: { state: stalled ? "stalled" : "woke", stalls, mark, at: yield* nowIso },
-        })}
+        UPDATE tide_discovery_goals
+        SET brief_json = json_set(brief_json, '$.drive', json(${drive}))
         WHERE project_id = ${projectId} AND goal_id = ${goal.id}
       `;
       yield* changed(projectId);
       if (stalled) return;
-      yield* send({ projectId, threadId: lead, text: carryOn(goal, open) });
+      // The deputy runs the goal once it has one; a goal worked by its lead alone has none.
+      yield* send({ projectId, threadId: deputy ?? lead, text: carryOn(goal, open) });
     },
     (effect, input) =>
       effect.pipe(
@@ -2647,6 +2904,7 @@ const make = Effect.gen(function* () {
     setIdea,
     setCompute,
     tellLead,
+    tell,
     readForAgent,
     writeBrief,
     writeIdea,

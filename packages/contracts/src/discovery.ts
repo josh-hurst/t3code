@@ -248,11 +248,11 @@ export type DiscoveryPlan = typeof DiscoveryPlan.Type;
 
 /**
  * What the board last did to keep a goal moving while the owner is away. The board writes it; no
- * agent can.
+ * agent can. It wakes the goal's deputy, or its lead while it has none.
  */
 export const DiscoveryDrive = Schema.Struct({
   /**
-   * `woke`: the lead stopped with moves it could make, and was sent back to work. `stalled`: it
+   * `woke`: the goal stopped with moves it could make, and was sent back to work. `stalled`: it
    * was sent back and stopped again with nothing new recorded, so it is left alone.
    */
   state: Schema.Literals(["woke", "stalled"]),
@@ -276,18 +276,23 @@ export const DiscoveryBrief = Schema.Struct({
   /** The owner paused the goal: the board wakes none of its threads until it is resumed. */
   paused: Schema.optionalKey(Schema.Boolean),
   drive: Schema.optionalKey(DiscoveryDrive),
+  /**
+   * The thread that runs the goal's work under its lead: the board sends it every thread's report
+   * and every wake-up, so the lead hears only what the deputy brings it. The board starts it.
+   */
+  deputyThreadId: Schema.optionalKey(ThreadId),
 });
 export type DiscoveryBrief = typeof DiscoveryBrief.Type;
 
 /**
- * One effort on a board, with its own aim, rules and lead. A project can hold unrelated efforts,
+ * One effort on a board, with its own aim, rules, lead and deputy. A project can hold unrelated efforts,
  * so a thread is on the goal it joined or the goal of the thread that started it.
  */
 export const DiscoveryGoal = Schema.Struct({
   id: DiscoveryGoalId,
   name: Schema.String,
   ...DiscoveryBrief.fields,
-  /** The thread the owner's notes about this goal go to. */
+  /** The thread the owner talks to about this goal. */
   leadThreadId: Schema.NullOr(ThreadId),
 });
 export type DiscoveryGoal = typeof DiscoveryGoal.Type;

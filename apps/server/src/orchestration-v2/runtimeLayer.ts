@@ -389,7 +389,7 @@ const layerOpenItemsProvided = OpenItemService.layer.pipe(
   ),
 );
 const layerDiscoveryBoardProvided = DiscoveryBoard.layer.pipe(
-  Layer.provide(layerThreadManagementProvided),
+  Layer.provide(Layer.merge(layerThreadManagementProvided, layerThreadLaunchProvided)),
 );
 const layerThreadWorkspaceServiceProvided = ThreadWorkspaceService.layer.pipe(
   Layer.provide(

@@ -79,7 +79,7 @@ const shared = {
 const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
   ...shared,
   description:
-    "This thread's project is in Discovery mode: research here is recorded on its Discovery board, which the owner reads instead of your messages. Read the board before you start work, start or drop an idea, or repeat a way; it returns the board's goals with their rules (`yours: true` marks the goal this thread works on), every idea being worked on with the ways tried, what ended and why, the owner's answers, and `guide`, which says how the board is kept. Record the work itself with `t3_discovery_idea`: work that is not on the board does not exist for the owner. A board holds one goal per line of research. With `brief.paths`, a goal lists the stages its ideas go through, and each idea then shows the work it has left. With `brief`, set your goal's `name`, `goal`, bar, edge and standing rules from the owner's own words; when this thread has no goal yet, that starts a new one, and `goalId` joins or changes a listed goal instead. `lead: true` makes this thread the one the owner's notes about that goal go to. With `plan`, the lead says where the goal stands and what it would do next; write it again whenever that changes. Read `notes` in the result.",
+    "This thread's project is in Discovery mode: research here is recorded on its Discovery board, which the owner reads instead of your messages. Read the board before you start work, start or drop an idea, or repeat a way; it returns the board's goals with their rules (`yours: true` marks the goal this thread works on), every idea being worked on with the ways tried, what ended and why, the owner's answers, and `guide`, which says how the board is kept. Record the work itself with `t3_discovery_idea`: work that is not on the board does not exist for the owner. A board holds one goal per line of research. With `brief.paths`, a goal lists the stages its ideas go through, and each idea then shows the work it has left. With `brief`, set your goal's `name`, `goal`, bar, edge and standing rules from the owner's own words; when this thread has no goal yet, that starts a new one, and `goalId` joins or changes a listed goal instead. `lead: true` makes this thread the one the owner talks to about that goal. With `plan`, the goal's deputy, or its lead while it has none, says where the goal stands and what it would do next; write it again whenever that changes. Read `notes` in the result.",
   parameters: Schema.Struct({
     plan: Schema.optionalKey(
       Schema.Struct({
@@ -264,6 +264,21 @@ const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDiscoveryOff);
 
+const DiscoveryTellTool = Tool.make("t3_discovery_tell", {
+  ...shared,
+  description:
+    "Send a message along your Discovery goal's chain: the owner talks to the goal's lead, the lead to its deputy, and the deputy runs the goal's other threads. From the lead it goes to the deputy: use it for whatever the owner said that changes the work, and for how the work is run here when the deputy is new; if the goal has no deputy yet, this starts one. From the deputy it goes to the lead: use it only for what the owner would want to hear or what needs the lead's call, such as a result at the goal's bar, a check that failed for good, a line of work ending, or the goal coming to a stop. A thread finishing a routine step is not that. From any other thread on the goal it goes to the deputy, or to the lead while there is none. The reader has not seen your thread, so the message must stand on its own. A question for the owner goes on the board with `t3_discovery_ask`, not here.",
+  parameters: Schema.Struct({
+    text: Schema.String.check(Schema.isMaxLength(8_000)).annotate({
+      description: "The message, in full. 8,000 characters at most.",
+    }),
+  }),
+  success: Schema.Struct({ sentTo: Schema.Literals(["lead", "deputy"]), threadId: ThreadId }),
+})
+  .annotate(Tool.Title, "Discovery message")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDiscoveryOff);
+
 const DiscoveryComputeTool = Tool.make("t3_discovery_compute", {
   ...shared,
   description:
@@ -346,6 +361,7 @@ export const DiscoveryToolkit = Toolkit.make(
   DiscoveryBoardTool,
   DiscoveryIdeaTool,
   DiscoveryAskTool,
+  DiscoveryTellTool,
   DiscoveryComputeTool,
   DiscoveryImportTool,
 );

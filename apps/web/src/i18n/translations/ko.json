@@ -11765,7 +11765,7 @@
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
   "8ea6068cf22fb5c9": "이 단계에 대한 내 답변",
   "243f6189837a7fd5": ["계획 작성: ", ["when"]],
-  "e8ca3930d4c710b7": ["Lead sent back to work ", ["when"]],
+  "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
       "count",
@@ -11816,6 +11816,7 @@
   "06d93bbde52f13aa": "메인 스레드로 보내기",
   "2d3764b0e4f9ad1b": "메인 스레드로 보냈습니다.",
   "b42f39ab09980df6": "메인 스레드 열기",
+  "5821134ead94ae20": "Open the deputy thread",
   "c3473e73384130f5": "진행",
   "45ec14813cb72cf1": "보류",
   "acf8ee73759390c5": "기타",
@@ -11829,7 +11830,7 @@
   "7463c82562b8e2ee": "아직 계획이 없습니다. 메인 스레드에 업데이트를 요청하면 현재 상황과 다음에 추진할 일을 작성합니다.",
   "405bb3f1fbbfbed6": "다음",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
-  "690221197f7f9016": "The lead stopped with moves left and recorded nothing new after being sent back twice, so it is being left alone. It is sent back again once work is recorded.",
+  "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
   "814e0c87e197289a": "메인 스레드에 업데이트 요청",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
@@ -11989,6 +11990,7 @@
   "b5c22d97bfc654b7": "아직 작성된 단계가 없습니다. 메인 스레드가 작성하면 각 아이디어에 남은 단계가 표시됩니다.",
   "1d6bdd37501e83c4": "아직 메인 스레드가 없습니다. 이 목표를 처음으로 맡은 에이전트가 이를 이끕니다.",
   "777e0ead396a332a": "이 목표에 대해 작성한 메모는 해당 메인 스레드로 전달됩니다.",
+  "f81685cc96e10e13": "Notes you write about this goal go to its lead thread. Its deputy thread hears from the goal's other threads and runs the work.",
   "e75d58400f5eb101": "대신 결정한 것",
   "7171da20a8a229cc": "지난 하루 동안 에이전트가 묻지 않고 내린 작은 결정",
   "4414fc0f51e6bf06": "지난 하루 동안 대신 결정한 것이 없습니다.",

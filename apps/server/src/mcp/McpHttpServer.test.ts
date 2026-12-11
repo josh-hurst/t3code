@@ -2306,6 +2306,7 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
         "t3_discovery_board",
         "t3_discovery_idea",
         "t3_discovery_ask",
+        "t3_discovery_tell",
         "t3_discovery_compute",
         "t3_discovery_import",
       ]);
