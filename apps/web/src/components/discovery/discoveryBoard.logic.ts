@@ -182,32 +182,3 @@ export function discoveryIdeasInPlay(
   ];
   return { pursued, setAside: ideas.filter((idea) => !pursued.includes(idea)) };
 }
-
-/**
- * The ideas a plan names under their own goal. What they need from the owner is answered on the
- * plan, beside the move it belongs to, so the list of everything else that needs the owner
- * leaves them out.
- */
-export function discoveryPlannedIdeaIds(
-  board: Pick<DiscoveryBoard, "goals" | "ideas">,
-): ReadonlySet<string> {
-  const planned = new Set<string>();
-  for (const goal of board.goals) {
-    for (const move of goal.plan?.next ?? []) {
-      const idea = board.ideas.find((candidate) => candidate.id === move.ideaId);
-      if (idea !== undefined && idea.goalId === goal.id) planned.add(idea.id);
-    }
-  }
-  return planned;
-}
-
-/**
- * Ideas that wait on the owner with no question filed for them, as an import of old threads leaves
- * them. They are listed with the questions so the owner can still answer from the board.
- */
-export function discoveryWaitingIdeas(
-  board: Pick<DiscoveryBoard, "ideas" | "decisions">,
-): ReadonlyArray<DiscoveryIdea> {
-  const asked = new Set(board.decisions.map((decision) => decision.ideaId));
-  return board.ideas.filter((idea) => idea.status === "waiting_on_you" && !asked.has(idea.id));
-}

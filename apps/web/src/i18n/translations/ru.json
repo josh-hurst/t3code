@@ -13427,16 +13427,15 @@
   "da8a86d407f89058": "Развернуть все папки",
   "7e23a7462deca63c": "Удалено",
   "9aea542ec6a53fc9": "Добавлено",
-  "4b93707d28ad0d21": "Цель, к которой относится эта заметка",
-  "069591a3f584f03a": "Оставьте мысль, правило или возражение. Это уйдёт в главный тред.",
-  "8010001421cffc49": "Заметка для главного треда",
+  "2d3eeb85ad6822c5": ["Show ", ["count"], " earlier"],
+  "66372bb81a0d9fe0": "Ask where things stand, give a rule or push back",
+  "78877948ec44445e": "A message to the lead thread",
   "73951fbbb7dedf72": "Не удалось отправить.",
   "4624aac2c57dcad2": "Ваш ответ по этой идее",
   "1ba11c8425f71e31": ["Вы сказали «Вперёд» · ", ["when"]],
   "f7f4043c739904dd": ["Вы сказали «Не сейчас» · ", ["when"]],
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
-  "8ea6068cf22fb5c9": "Ваш ответ по этому шагу",
-  "243f6189837a7fd5": ["План написан ", ["when"]],
+  "604b316fe77f1241": ["Updated ", ["when"]],
   "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
@@ -13450,15 +13449,13 @@
       }
     ]
   ],
-  "af9f08c06b6fa57c": [
+  "3b9f9cd32b38be4c": [
     [
       "count",
       "plural",
       {
-        "one": ["Ещё ", ["count"], " идея не входит в план"],
-        "few": ["Ещё ", ["count"], " идеи не входят в план"],
-        "many": ["Ещё ", ["count"], " идей не входят в план"],
-        "other": ["Ещё ", ["count"], " идеи не входят в план"]
+        "one": [["count"], " more idea is set aside"],
+        "other": [["count"], " more ideas are set aside"]
       }
     ]
   ],
@@ -13490,35 +13487,31 @@
     " · закрыто тестом или источником: ",
     ["closed"]
   ],
-  "d80942f51265d82c": "Заметка для",
-  "2de8625a902438df": "Главного треда пока нет. Первый агент, который запишет цель на этой доске, будет её вести, и заметки, которые вы пишете здесь, будут уходить ему.",
-  "06d93bbde52f13aa": "Отправить в главный тред",
-  "2d3764b0e4f9ad1b": "Отправлено в главный тред.",
+  "5b545f8a4bb1834c": "Talk to the lead",
+  "f9142c0f77984c6b": "No lead thread yet. The first agent that takes this goal up leads it, and what you write here goes to it.",
+  "feafda6832413226": "Отправить",
+  "df46566fe693f05e": "Sent. The reply appears above.",
   "b42f39ab09980df6": "Открыть главный тред",
   "5821134ead94ae20": "Open the deputy thread",
+  "a2aee5ba45a8f30d": "This is waiting on you, and the agent filed no question.",
   "c3473e73384130f5": "Вперёд",
   "45ec14813cb72cf1": "Отложить",
   "acf8ee73759390c5": "Другое",
-  "d92f27e62281be64": "Открыть",
-  "feafda6832413226": "Отправить",
   "2a33c2fcdded6f15": "Отправлено.",
-  "9a34e253c7b51fd7": "Изменить",
-  "6adc2e64a56a9c10": "Не сейчас",
   "cd41d155b1b1f39e": "Без цели",
   "2d2a7c41e95ea7a1": "Идеи, за которые не взялся ни один тред какой-либо цели.",
-  "7463c82562b8e2ee": "Плана пока нет. Попросите главный тред о сводке, и он напишет, как обстоят дела и чем заняться дальше.",
-  "405bb3f1fbbfbed6": "Далее",
+  "8256b755accf7505": "No summary yet. Ask for an update and the lead writes where this stands and what happens next.",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
   "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
-  "814e0c87e197289a": "Попросить главный тред о сводке",
+  "b89b3f91455d02d4": "Ask for an update",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Запрос отправлен. Доска меняется по мере того, как пишет главный тред.",
   "caa46683aabb6112": "Над этой целью сейчас ничего не ведётся.",
+  "276c30ee6234f0b4": "Next",
   "c43e6ba87114e495": "Скрыть",
   "40e84f02d138fa17": "Показать",
   "d90882c09bfa30cb": "Цели пока нет. Главный агент запишет её, когда впервые прочитает эту доску.",
-  "2e2cba12228f0195": "Ждут вас · агенты ждут ответа",
   "39557efe2335b559": "Сделать вам",
   "ac37cc4f251ab746": "Пока ни над чем не работают. Начните тред в этом проекте и дайте агенту задачу. Он откроет здесь идею и будет её обновлять.",
   "324a4eae32a1dc1a": "Импорт старых тредов · перетащите их сюда с боковой панели, и агент перенесёт на доску то, что в них пробовали.",
@@ -13560,6 +13553,16 @@
   "ba588fd7465678a5": "Всё ещё работает",
   "5db7adad3a13662f": "Ответьте своими словами",
   "0b7f12faa962d2ce": "Ваш собственный ответ на этот вопрос",
+  "0c4098989996b414": "Ask about these options",
+  "9f05f320db2c15a3": "Your message about this question",
+  "2c37a45f9f23904a": "Recommended.",
+  "656c74665027e5d7": [
+    "Why: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "7be97e025e2b94d7": [
     "Если ничего не делать: ",
     {
@@ -13567,6 +13570,10 @@
       "v": "v"
     }
   ],
+  "b6037ac6080a21b0": "Talk it through",
+  "b1ec5bec5aec7d11": "Open the idea",
+  "17e7f1314b9d0f3e": "Talk it through with the lead",
+  "214b4751ae19395c": "A side chat with the lead's context. It does not answer the question or start any work.",
   "50cf7f7cd7ec4782": "Чем закончились идеи",
   "b5f41737aad9d802": ["Все ", ["total"]],
   "107f59b4237ab667": "Загрузка отложенного…",
@@ -13602,6 +13609,8 @@
   "f12fc2ad2dd5cb19": "проверено другой моделью",
   "b3f482884fd3b866": "Импортировано из старых тредов. Подходы и попытки — это то, что агент там прочитал. T3 Code проверил, какие это были треды и модели.",
   "f3d263c3132b464d": "T3 Code подсчитывает это по тредам, которые писали в идею. Агент не может задать эти значения.",
+  "d06dc0b3355194cc": "Sent. The reply appears below.",
+  "2e2cba12228f0195": "Ждут вас · агенты ждут ответа",
   "d32be9f5f3ec2a1f": "Чем закончилось",
   "f78eee14cd42609c": [
     "Вернуться, когда: ",
@@ -13663,6 +13672,12 @@
   "555be1399e28dc56": "Правила",
   "8b7f06a226bbe045": "Идея",
   "0854c46d8bc6f4e2": "Добавьте проект, чтобы пользоваться Discovery.",
+  "0ca08d3128e0c433": ["You · ", ["when"]],
+  "9a726dafca1759f6": "Reply",
+  "95c171df2794b9b1": ["Reply · ", ["when"]],
+  "03f70e6607f28eff": "Waiting for the reply. It appears here when the thread has answered.",
+  "aca724620af83cf7": "The thread stopped without a reply.",
+  "8406448579abbb62": "Open the thread",
   "621d9d04a7e9852c": "Проверено другой моделью",
   "6a2f8f8ad6615591": "Цель достигнута",
   "9a24f290f2de7a73": "Передаётся каждому агенту, который читает доску",

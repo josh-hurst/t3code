@@ -12571,16 +12571,15 @@
   "da8a86d407f89058": "Alle Ordner ausklappen",
   "7e23a7462deca63c": "Entfernt",
   "9aea542ec6a53fc9": "Hinzugefügt",
-  "4b93707d28ad0d21": "Das Ziel, um das es in dieser Notiz geht",
-  "069591a3f584f03a": "Schreib einen Gedanken, eine Regel oder einen Einwand. Die Notiz geht an den Haupt-Thread.",
-  "8010001421cffc49": "Eine Notiz an den Haupt-Thread",
+  "2d3eeb85ad6822c5": ["Show ", ["count"], " earlier"],
+  "66372bb81a0d9fe0": "Ask where things stand, give a rule or push back",
+  "78877948ec44445e": "A message to the lead thread",
   "73951fbbb7dedf72": "Senden fehlgeschlagen.",
   "4624aac2c57dcad2": "Deine Antwort zu dieser Idee",
   "1ba11c8425f71e31": ["Du hast „Leg los“ gesagt · ", ["when"]],
   "f7f4043c739904dd": ["Du hast „Jetzt nicht“ gesagt · ", ["when"]],
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
-  "8ea6068cf22fb5c9": "Deine Antwort zu diesem Schritt",
-  "243f6189837a7fd5": ["Plan geschrieben ", ["when"]],
+  "604b316fe77f1241": ["Updated ", ["when"]],
   "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
@@ -12592,13 +12591,13 @@
       }
     ]
   ],
-  "af9f08c06b6fa57c": [
+  "3b9f9cd32b38be4c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " weitere Idee steht nicht im Plan"],
-        "other": [["count"], " weitere Ideen stehen nicht im Plan"]
+        "one": [["count"], " more idea is set aside"],
+        "other": [["count"], " more ideas are set aside"]
       }
     ]
   ],
@@ -12629,35 +12628,31 @@
     ["closed"],
     " durch Test oder Quelle geschlossen"
   ],
-  "d80942f51265d82c": "Notiz für",
-  "2de8625a902438df": "Noch kein Haupt-Thread. Der erste Agent, der ein Ziel auf dieses Board schreibt, leitet es, und Notizen, die du hier schreibst, gehen an ihn.",
-  "06d93bbde52f13aa": "An den Haupt-Thread senden",
-  "2d3764b0e4f9ad1b": "An den Haupt-Thread gesendet.",
+  "5b545f8a4bb1834c": "Talk to the lead",
+  "f9142c0f77984c6b": "No lead thread yet. The first agent that takes this goal up leads it, and what you write here goes to it.",
+  "feafda6832413226": "Senden",
+  "df46566fe693f05e": "Sent. The reply appears above.",
   "b42f39ab09980df6": "Haupt-Thread öffnen",
   "5821134ead94ae20": "Open the deputy thread",
+  "a2aee5ba45a8f30d": "This is waiting on you, and the agent filed no question.",
   "c3473e73384130f5": "Leg los",
   "45ec14813cb72cf1": "Ablegen",
   "acf8ee73759390c5": "Etwas anderes",
-  "d92f27e62281be64": "Öffnen",
-  "feafda6832413226": "Senden",
   "2a33c2fcdded6f15": "Gesendet.",
-  "9a34e253c7b51fd7": "Ändern",
-  "6adc2e64a56a9c10": "Jetzt nicht",
   "cd41d155b1b1f39e": "Kein Ziel",
   "2d2a7c41e95ea7a1": "Ideen, die noch kein Thread eines Ziels aufgegriffen hat.",
-  "7463c82562b8e2ee": "Noch kein Plan. Bitte den Haupt-Thread um ein Update, dann schreibt er, wo die Sache steht und was als Nächstes verfolgt werden soll.",
-  "405bb3f1fbbfbed6": "Als Nächstes",
+  "8256b755accf7505": "No summary yet. Ask for an update and the lead writes where this stands and what happens next.",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
   "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
-  "814e0c87e197289a": "Haupt-Thread um ein Update bitten",
+  "b89b3f91455d02d4": "Ask for an update",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Angefragt. Das Board ändert sich, während der Haupt-Thread schreibt.",
   "caa46683aabb6112": "An diesem Ziel wird gerade nicht gearbeitet.",
+  "276c30ee6234f0b4": "Next",
   "c43e6ba87114e495": "Ausblenden",
   "40e84f02d138fa17": "Anzeigen",
   "d90882c09bfa30cb": "Noch kein Ziel. Der Haupt-Agent schreibt es, wenn er dieses Board zum ersten Mal liest.",
-  "2e2cba12228f0195": "Braucht dich · Agenten warten",
   "39557efe2335b559": "Für dich zu tun",
   "ac37cc4f251ab746": "Noch wird an nichts gearbeitet. Starte einen Thread in diesem Projekt und gib dem Agenten ein Problem. Er legt die Idee hier an und hält sie aktuell.",
   "324a4eae32a1dc1a": "Alte Threads importieren · zieh sie aus der Seitenleiste hierher, und ein Agent überträgt, was darin versucht wurde, auf das Board.",
@@ -12696,6 +12691,16 @@
   "ba588fd7465678a5": "Läuft noch",
   "5db7adad3a13662f": "Antworte in eigenen Worten",
   "0b7f12faa962d2ce": "Deine eigene Antwort auf diese Frage",
+  "0c4098989996b414": "Ask about these options",
+  "9f05f320db2c15a3": "Your message about this question",
+  "2c37a45f9f23904a": "Recommended.",
+  "656c74665027e5d7": [
+    "Why: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "7be97e025e2b94d7": [
     "Wenn du nichts tust: ",
     {
@@ -12703,6 +12708,10 @@
       "v": "v"
     }
   ],
+  "b6037ac6080a21b0": "Talk it through",
+  "b1ec5bec5aec7d11": "Open the idea",
+  "17e7f1314b9d0f3e": "Talk it through with the lead",
+  "214b4751ae19395c": "A side chat with the lead's context. It does not answer the question or start any work.",
   "50cf7f7cd7ec4782": "Wie die Ideen endeten",
   "b5f41737aad9d802": ["Alle ", ["total"]],
   "107f59b4237ab667": "Ablage wird geladen…",
@@ -12736,6 +12745,8 @@
   "f12fc2ad2dd5cb19": "von einem anderen Modell geprüft",
   "b3f482884fd3b866": "Aus alten Threads importiert. Die Ansätze und Versuche hat ein Agent dort herausgelesen. T3 Code hat geprüft, um welche Threads und Modelle es sich handelte.",
   "f3d263c3132b464d": "T3 Code zählt diese anhand der Threads, die in die Idee geschrieben haben. Ein Agent kann sie nicht festlegen.",
+  "d06dc0b3355194cc": "Sent. The reply appears below.",
+  "2e2cba12228f0195": "Braucht dich · Agenten warten",
   "d32be9f5f3ec2a1f": "Wie es endete",
   "f78eee14cd42609c": [
     "Wieder aufnehmen, wenn: ",
@@ -12795,6 +12806,12 @@
   "555be1399e28dc56": "Regeln",
   "8b7f06a226bbe045": "Idee",
   "0854c46d8bc6f4e2": "Füge ein Projekt hinzu, um Discovery zu nutzen.",
+  "0ca08d3128e0c433": ["You · ", ["when"]],
+  "9a726dafca1759f6": "Reply",
+  "95c171df2794b9b1": ["Reply · ", ["when"]],
+  "03f70e6607f28eff": "Waiting for the reply. It appears here when the thread has answered.",
+  "aca724620af83cf7": "The thread stopped without a reply.",
+  "8406448579abbb62": "Open the thread",
   "621d9d04a7e9852c": "Von einem anderen Modell geprüft",
   "6a2f8f8ad6615591": "Ziel erreicht",
   "9a24f290f2de7a73": "Wird jedem Agenten mitgegeben, der das Board liest",

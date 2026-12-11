@@ -2,6 +2,7 @@ import { discoveryCurrentStep } from "@t3tools/client-runtime/state/discovery";
 import type { DiscoveryIdea, DiscoveryPayoff, DiscoveryStatus } from "@t3tools/contracts";
 import { T, useMessages, Var } from "gt-react";
 import { CheckIcon, FlagIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { DISCOVERY_STATUS_LABEL, DISCOVERY_STATUS_STYLE } from "./discoveryBoard.logic";
@@ -223,15 +224,181 @@ export function DiscoverySteps({
   );
 }
 
+/**
+ * An idea's steps on one line, first to finish, with the one being worked on marked. For a card
+ * that is as wide as the board, where a column of steps would leave the rest of it empty.
+ */
+function DiscoveryStepStrip({
+  idea,
+  finish,
+}: {
+  readonly idea: DiscoveryIdea;
+  readonly finish: string | undefined;
+}) {
+  const style = DISCOVERY_STATUS_STYLE[idea.status];
+  const current = idea.ending === undefined ? discoveryCurrentStep(idea) : null;
+  const marks = boardMarks(idea);
+  const openMark =
+    current === null && idea.ending === undefined ? marks.find((mark) => !mark.done) : undefined;
+  const item = "flex min-w-0 items-center gap-1.5";
+  const here = cn(item, "font-semibold text-foreground");
+  const dot = (
+    <span className="flex h-4.5 w-3.5 items-center justify-center">
+      <span aria-hidden="true" className={cn("size-2 rounded-full", style.mark)} />
+    </span>
+  );
+  return (
+    <ol className="m-0 flex list-none flex-wrap gap-x-3.5 gap-y-0.5 p-0 text-xs text-muted-foreground">
+      {idea.steps.map((step, index) =>
+        step === current ? (
+          // oxlint-disable-next-line react/no-array-index-key -- steps have no id and never reorder
+          <li key={index} aria-current="step" className={here}>
+            {dot}
+            <span className="min-w-0 truncate">{step.name}</span>
+          </li>
+        ) : (
+          // oxlint-disable-next-line react/no-array-index-key -- steps have no id and never reorder
+          <li key={index} className={cn(item, step.state !== "done" && "opacity-70")}>
+            <span className="w-3.5">
+              <StepMark state={step.state === "done" ? "done" : "ahead"} />
+            </span>
+            <span className="min-w-0 truncate">{step.name}</span>
+          </li>
+        ),
+      )}
+      {idea.rewrite?.includes("no_steps_ahead") === true ? (
+        <li className={cn(item, "italic opacity-70")}>
+          <span className="w-3.5">
+            <StepMark state="unlisted" />
+          </span>
+          <T>Later steps not listed</T>
+        </li>
+      ) : null}
+      {marks.map((mark) => (
+        <li
+          key={mark.kind}
+          aria-current={mark === openMark ? "step" : undefined}
+          className={mark === openMark ? here : cn(item, !mark.done && "opacity-70")}
+        >
+          {mark === openMark ? (
+            dot
+          ) : mark.kind === "finish" ? (
+            <span className="flex h-4.5 w-3.5 items-center justify-center">
+              <FlagIcon aria-hidden="true" className="size-3" />
+            </span>
+          ) : (
+            <span className="w-3.5">
+              <StepMark state={mark.done ? "done" : "ahead"} />
+            </span>
+          )}
+          <span className="min-w-0 truncate">
+            {mark.kind === "check" ? (
+              <T>Checked by another model</T>
+            ) : (
+              (finish ?? (
+                <T context="the last mark on a list of steps: the goal was met">Goal reached</T>
+              ))
+            )}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * One idea across the board's full width: the idea and how far along it is, then `children`, what
+ * it needs from the owner, so everything about it is read and answered in one place. Everything
+ * runs the card's full width, so a short question leaves no empty half. Without `children` it is
+ * a tile for a goal with a single idea, which would otherwise leave most of its row empty.
+ */
+export function DiscoveryWideCard({
+  idea,
+  finish,
+  next,
+  said,
+  onOpen,
+  children,
+}: {
+  readonly idea: DiscoveryIdea;
+  readonly finish: string | undefined;
+  readonly next?: string | undefined;
+  readonly said?: string | undefined;
+  readonly onOpen: () => void;
+  readonly children?: ReactNode;
+}) {
+  const style = DISCOVERY_STATUS_STYLE[idea.status];
+  const standing = idea.headline ?? discoveryCurrentStep(idea)?.note;
+  const tile = children === undefined;
+  return (
+    <article
+      className={cn(
+        "flex min-w-0 flex-col rounded-xl border bg-card px-4 py-3",
+        tile && "relative transition-colors hover:bg-accent/40",
+        style.edge,
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <h3 className="m-0 min-w-0 text-base leading-tight font-semibold text-foreground">
+          <button
+            type="button"
+            onClick={onOpen}
+            className={
+              tile
+                ? "cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                : "cursor-pointer rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            }
+          >
+            {idea.name}
+          </button>
+        </h3>
+        <DiscoveryStatusPill status={idea.status} />
+        <span className="ml-auto text-xs text-muted-foreground">
+          <DiscoveryPayoffLine payoff={idea.payoff} />
+        </span>
+      </div>
+      <div className="mt-2">
+        <DiscoveryStepStrip idea={idea} finish={finish} />
+      </div>
+      {standing === undefined && idea.detail === undefined ? null : (
+        <p className={cn("-mx-2 mt-1.5 mb-0 rounded-md px-2 py-1.5 text-xs", style.tint)}>
+          {standing === undefined ? null : <span className="block">{standing}</span>}
+          {idea.detail === undefined ? null : (
+            <span className="block text-muted-foreground">{idea.detail}</span>
+          )}
+        </p>
+      )}
+      {next === undefined ? null : (
+        <p className="m-0 mt-1.5 text-xs">
+          <span className="text-muted-foreground">
+            <T context="label before what will be done next on an idea">Next</T>
+          </span>{" "}
+          {next}
+        </p>
+      )}
+      {said === undefined ? null : <p className="m-0 mt-1 text-xs text-muted-foreground">{said}</p>}
+      {tile ? null : (
+        <div className="mt-3 flex min-w-0 flex-col gap-3 border-t pt-3">{children}</div>
+      )}
+    </article>
+  );
+}
+
 /** One idea on the board: its name first, then what it needs, then how far along it is. */
 export function DiscoveryTile({
   idea,
   finish,
+  next,
+  said,
   onOpen,
 }: {
   readonly idea: DiscoveryIdea;
   /** What reaching the idea's goal is called. */
   readonly finish: string | undefined;
+  /** What the goal's plan does next on this idea. */
+  readonly next?: string | undefined;
+  /** What the owner last answered about it, as shown. */
+  readonly said?: string | undefined;
   readonly onOpen: () => void;
 }) {
   return (
@@ -254,6 +421,17 @@ export function DiscoveryTile({
       <div className="mt-1.5 flex">
         <DiscoveryStatusPill status={idea.status} />
       </div>
+      {next === undefined ? null : (
+        <p className="m-0 mt-2 line-clamp-3 text-xs">
+          <span className="text-muted-foreground">
+            <T context="label before what will be done next on an idea">Next</T>
+          </span>{" "}
+          {next}
+        </p>
+      )}
+      {said === undefined ? null : (
+        <p className="m-0 mt-1 line-clamp-2 text-xs text-muted-foreground">{said}</p>
+      )}
       <div className="mt-2.5">
         <DiscoverySteps idea={idea} status={idea.status} finish={finish} glance />
       </div>

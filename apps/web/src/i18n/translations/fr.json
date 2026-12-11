@@ -12524,16 +12524,15 @@
   "da8a86d407f89058": "Développer tous les dossiers",
   "7e23a7462deca63c": "Supprimé",
   "9aea542ec6a53fc9": "Ajouté",
-  "4b93707d28ad0d21": "L’objectif concerné par cette note",
-  "069591a3f584f03a": "Notez une réflexion, une règle ou une objection. Elle part au fil principal.",
-  "8010001421cffc49": "Une note pour le fil principal",
+  "2d3eeb85ad6822c5": ["Show ", ["count"], " earlier"],
+  "66372bb81a0d9fe0": "Ask where things stand, give a rule or push back",
+  "78877948ec44445e": "A message to the lead thread",
   "73951fbbb7dedf72": "L’envoi a échoué.",
   "4624aac2c57dcad2": "Votre réponse à propos de cette idée",
   "1ba11c8425f71e31": ["Vous avez dit « Allez-y » · ", ["when"]],
   "f7f4043c739904dd": ["Vous avez dit « Pas maintenant » · ", ["when"]],
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
-  "8ea6068cf22fb5c9": "Votre réponse sur cette étape",
-  "243f6189837a7fd5": ["Plan rédigé ", ["when"]],
+  "604b316fe77f1241": ["Updated ", ["when"]],
   "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
@@ -12545,13 +12544,13 @@
       }
     ]
   ],
-  "af9f08c06b6fa57c": [
+  "3b9f9cd32b38be4c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " autre idée n’est pas dans le plan"],
-        "other": [["count"], " autres idées ne sont pas dans le plan"]
+        "one": [["count"], " more idea is set aside"],
+        "other": [["count"], " more ideas are set aside"]
       }
     ]
   ],
@@ -12582,35 +12581,31 @@
     ["closed"],
     " closes par un test ou une source"
   ],
-  "d80942f51265d82c": "Note pour",
-  "2de8625a902438df": "Pas encore de fil principal. Le premier agent qui écrit un objectif sur ce tableau le dirige, et les notes que vous écrivez ici lui sont envoyées.",
-  "06d93bbde52f13aa": "Envoyer au fil principal",
-  "2d3764b0e4f9ad1b": "Envoyé au fil principal.",
+  "5b545f8a4bb1834c": "Talk to the lead",
+  "f9142c0f77984c6b": "No lead thread yet. The first agent that takes this goal up leads it, and what you write here goes to it.",
+  "feafda6832413226": "Envoyer",
+  "df46566fe693f05e": "Sent. The reply appears above.",
   "b42f39ab09980df6": "Ouvrir le fil principal",
   "5821134ead94ae20": "Open the deputy thread",
+  "a2aee5ba45a8f30d": "This is waiting on you, and the agent filed no question.",
   "c3473e73384130f5": "Allez-y",
   "45ec14813cb72cf1": "Mettre de côté",
   "acf8ee73759390c5": "Autre chose",
-  "d92f27e62281be64": "Ouvrir",
-  "feafda6832413226": "Envoyer",
   "2a33c2fcdded6f15": "Envoyé.",
-  "9a34e253c7b51fd7": "Modifier",
-  "6adc2e64a56a9c10": "Pas maintenant",
   "cd41d155b1b1f39e": "Sans objectif",
   "2d2a7c41e95ea7a1": "Idées qu’aucun fil d’un objectif n’a reprises.",
-  "7463c82562b8e2ee": "Pas encore de plan. Demandez un point au fil principal : il écrira où en sont les choses et quoi poursuivre ensuite.",
-  "405bb3f1fbbfbed6": "À suivre",
+  "8256b755accf7505": "No summary yet. Ask for an update and the lead writes where this stands and what happens next.",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
   "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
-  "814e0c87e197289a": "Demander un point au fil principal",
+  "b89b3f91455d02d4": "Ask for an update",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Demandé. Le tableau change à mesure que le fil principal écrit.",
   "caa46683aabb6112": "Rien n’est en cours pour cet objectif.",
+  "276c30ee6234f0b4": "Next",
   "c43e6ba87114e495": "Masquer",
   "40e84f02d138fa17": "Afficher",
   "d90882c09bfa30cb": "Pas encore d’objectif. L’agent principal l’écrit la première fois qu’il lit ce tableau.",
-  "2e2cba12228f0195": "Vous attendent · des agents attendent votre réponse",
   "39557efe2335b559": "À faire par vous",
   "ac37cc4f251ab746": "Rien n’est encore en cours. Lancez un fil dans ce projet et confiez un problème à l’agent. Il ouvre l’idée ici et la tient à jour.",
   "324a4eae32a1dc1a": "Importer d’anciens fils · faites-les glisser ici depuis la barre latérale, et un agent reporte sur le tableau ce qui y a été tenté.",
@@ -12660,6 +12655,16 @@
   "ba588fd7465678a5": "Toujours en cours",
   "5db7adad3a13662f": "Répondez avec vos propres mots",
   "0b7f12faa962d2ce": "Votre propre réponse à cette question",
+  "0c4098989996b414": "Ask about these options",
+  "9f05f320db2c15a3": "Your message about this question",
+  "2c37a45f9f23904a": "Recommended.",
+  "656c74665027e5d7": [
+    "Why: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "7be97e025e2b94d7": [
     "Si vous ne faites rien : ",
     {
@@ -12667,6 +12672,10 @@
       "v": "v"
     }
   ],
+  "b6037ac6080a21b0": "Talk it through",
+  "b1ec5bec5aec7d11": "Open the idea",
+  "17e7f1314b9d0f3e": "Talk it through with the lead",
+  "214b4751ae19395c": "A side chat with the lead's context. It does not answer the question or start any work.",
   "50cf7f7cd7ec4782": "Comment les idées se sont terminées",
   "b5f41737aad9d802": ["Tout ", ["total"]],
   "107f59b4237ab667": "Chargement de la réserve…",
@@ -12700,6 +12709,8 @@
   "f12fc2ad2dd5cb19": "vérifié par un autre modèle",
   "b3f482884fd3b866": "Importé d’anciens fils. Les approches et les tentatives sont ce qu’un agent y a lu. T3 Code a vérifié de quels fils et modèles il s’agissait.",
   "f3d263c3132b464d": "T3 Code les compte à partir des fils qui ont écrit dans l’idée. Un agent ne peut pas les définir.",
+  "d06dc0b3355194cc": "Sent. The reply appears below.",
+  "2e2cba12228f0195": "Vous attendent · des agents attendent votre réponse",
   "d32be9f5f3ec2a1f": "Comment cela s’est terminé",
   "f78eee14cd42609c": [
     "Reprendre quand : ",
@@ -12759,6 +12770,12 @@
   "555be1399e28dc56": "Règles",
   "8b7f06a226bbe045": "Idée",
   "0854c46d8bc6f4e2": "Ajoutez un projet pour utiliser Discovery.",
+  "0ca08d3128e0c433": ["You · ", ["when"]],
+  "9a726dafca1759f6": "Reply",
+  "95c171df2794b9b1": ["Reply · ", ["when"]],
+  "03f70e6607f28eff": "Waiting for the reply. It appears here when the thread has answered.",
+  "aca724620af83cf7": "The thread stopped without a reply.",
+  "8406448579abbb62": "Open the thread",
   "621d9d04a7e9852c": "Vérifié par un autre modèle",
   "6a2f8f8ad6615591": "Objectif atteint",
   "9a24f290f2de7a73": "Transmis à chaque agent qui lit le tableau",

@@ -1,12 +1,75 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import type { DiscoveryTalk, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { Link } from "@tanstack/react-router";
+import { T, useGT, useMessages } from "gt-react";
 import { useState, type ReactNode } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { formatRelativeTimeLabel } from "../../timestampFormat";
+import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
+
+/**
+ * What the owner wrote from the board and what the thread said back, in the order it happened, so
+ * a question asked here is answered here.
+ */
+export function DiscoveryTalkList({
+  environmentId,
+  lines,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly lines: ReadonlyArray<DiscoveryTalk>;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  if (lines.length === 0) return null;
+  return (
+    <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+      {lines.map((line) => (
+        <li key={line.id} className="min-w-0">
+          <p className="m-0 text-xs text-muted-foreground">
+            {gt`You · ${{ when: formatRelativeTimeLabel(line.askedAt, now, m) }}`}
+          </p>
+          <p className="m-0 whitespace-pre-wrap">{line.text}</p>
+          {line.reply !== undefined ? (
+            <div className="mt-1.5 rounded-md bg-muted/60 px-3 py-2">
+              <p className="m-0 mb-1 text-xs text-muted-foreground">
+                {line.repliedAt === undefined
+                  ? gt`Reply`
+                  : gt`Reply · ${{ when: formatRelativeTimeLabel(line.repliedAt, now, m) }}`}
+              </p>
+              <ChatMarkdown text={line.reply} cwd={undefined} className="text-row-title" />
+            </div>
+          ) : (
+            <p className="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              {line.repliedAt === undefined ? (
+                <T>Waiting for the reply. It appears here when the thread has answered.</T>
+              ) : (
+                <T>The thread stopped without a reply.</T>
+              )}
+              <Button
+                size="xs"
+                variant="ghost"
+                render={
+                  <Link
+                    to="/$environmentId/$threadId"
+                    params={{ environmentId, threadId: line.threadId }}
+                  />
+                }
+              >
+                <T>Open the thread</T>
+              </Button>
+            </p>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /**
  * Where the owner types instead of opening a thread. `send` resolves to null once the words are
@@ -118,9 +181,9 @@ export function DiscoveryReplyBox({
 }
 
 /**
- * Sends the owner's words about one idea, or about a goal, to the thread behind it. `tidy` sends
- * the goal's lead the board's own request to bring the goal up to date, `move` answers one move
- * of its plan, and `hold` pauses or resumes the goal.
+ * Sends the owner's words about one idea, about a goal, or about an open question to the thread
+ * behind it. `tidy` sends the goal's lead the board's own request to bring the goal up to date,
+ * `move` answers one move of its plan, and `hold` pauses or resumes the goal.
  */
 export function useDiscoveryTell(environmentId: EnvironmentId, projectId: ProjectId) {
   const tell = useAtomCommand(discoveryEnvironment.tellLead, { reportFailure: false });
@@ -132,7 +195,8 @@ export function useDiscoveryTell(environmentId: EnvironmentId, projectId: Projec
           readonly move?: { readonly index: number; readonly answer?: "go" | "not_now" };
           readonly hold?: boolean;
         }
-      | { readonly ideaId: string },
+      | { readonly ideaId: string }
+      | { readonly decisionId: string },
     text?: string,
   ): Promise<string | null> => {
     const result = await tell({

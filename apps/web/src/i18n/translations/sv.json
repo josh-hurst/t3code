@@ -12390,16 +12390,15 @@
   "da8a86d407f89058": "Fäll ut alla mappar",
   "7e23a7462deca63c": "Borttagen",
   "9aea542ec6a53fc9": "Tillagd",
-  "4b93707d28ad0d21": "Målet som anteckningen gäller",
-  "069591a3f584f03a": "Skriv en tanke, en regel eller en invändning. Den går till huvudtråden.",
-  "8010001421cffc49": "En anteckning till huvudtråden",
+  "2d3eeb85ad6822c5": ["Show ", ["count"], " earlier"],
+  "66372bb81a0d9fe0": "Ask where things stand, give a rule or push back",
+  "78877948ec44445e": "A message to the lead thread",
   "73951fbbb7dedf72": "Det gick inte att skicka.",
   "4624aac2c57dcad2": "Ditt svar om den här idén",
   "1ba11c8425f71e31": ["Du sa ”Kör” · ", ["when"]],
   "f7f4043c739904dd": ["Du sa ”Inte nu” · ", ["when"]],
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
-  "8ea6068cf22fb5c9": "Ditt svar om det här steget",
-  "243f6189837a7fd5": ["Plan skriven ", ["when"]],
+  "604b316fe77f1241": ["Updated ", ["when"]],
   "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
@@ -12411,13 +12410,13 @@
       }
     ]
   ],
-  "af9f08c06b6fa57c": [
+  "3b9f9cd32b38be4c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " idé till finns inte i planen"],
-        "other": [["count"], " idéer till finns inte i planen"]
+        "one": [["count"], " more idea is set aside"],
+        "other": [["count"], " more ideas are set aside"]
       }
     ]
   ],
@@ -12448,35 +12447,31 @@
     ["closed"],
     " stängda av ett test eller en källa"
   ],
-  "d80942f51265d82c": "Anteckning till",
-  "2de8625a902438df": "Ingen huvudtråd än. Den första agenten som skriver ett mål på tavlan leder det, och anteckningar du skriver här går till den.",
-  "06d93bbde52f13aa": "Skicka till huvudtråden",
-  "2d3764b0e4f9ad1b": "Skickat till huvudtråden.",
+  "5b545f8a4bb1834c": "Talk to the lead",
+  "f9142c0f77984c6b": "No lead thread yet. The first agent that takes this goal up leads it, and what you write here goes to it.",
+  "feafda6832413226": "Skicka",
+  "df46566fe693f05e": "Sent. The reply appears above.",
   "b42f39ab09980df6": "Öppna huvudtråden",
   "5821134ead94ae20": "Open the deputy thread",
+  "a2aee5ba45a8f30d": "This is waiting on you, and the agent filed no question.",
   "c3473e73384130f5": "Kör",
   "45ec14813cb72cf1": "Lägg på hyllan",
   "acf8ee73759390c5": "Något annat",
-  "d92f27e62281be64": "Öppna",
-  "feafda6832413226": "Skicka",
   "2a33c2fcdded6f15": "Skickat.",
-  "9a34e253c7b51fd7": "Ändra",
-  "6adc2e64a56a9c10": "Inte nu",
   "cd41d155b1b1f39e": "Inget mål",
   "2d2a7c41e95ea7a1": "Idéer som ingen av målens trådar har tagit sig an.",
-  "7463c82562b8e2ee": "Ingen plan än. Be huvudtråden om en uppdatering så skriver den var det här står och vad som bör drivas härnäst.",
-  "405bb3f1fbbfbed6": "Härnäst",
+  "8256b755accf7505": "No summary yet. Ask for an update and the lead writes where this stands and what happens next.",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
   "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
-  "814e0c87e197289a": "Be huvudtråden om en uppdatering",
+  "b89b3f91455d02d4": "Ask for an update",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Begärt. Tavlan ändras medan huvudtråden skriver.",
   "caa46683aabb6112": "Inget arbete pågår mot det här målet.",
+  "276c30ee6234f0b4": "Next",
   "c43e6ba87114e495": "Dölj",
   "40e84f02d138fa17": "Visa",
   "d90882c09bfa30cb": "Inget mål än. Huvudagenten skriver det första gången den läser tavlan.",
-  "2e2cba12228f0195": "Behöver dig · agenter väntar",
   "39557efe2335b559": "För dig att göra",
   "ac37cc4f251ab746": "Inget pågår än. Starta en tråd i det här projektet och ge agenten ett problem. Den lägger upp idén här och håller den uppdaterad.",
   "324a4eae32a1dc1a": "Importera gamla trådar · dra hit dem från sidofältet, så för en agent över det som prövades där till tavlan.",
@@ -12511,6 +12506,16 @@
   "ba588fd7465678a5": "Körs fortfarande",
   "5db7adad3a13662f": "Svara med egna ord",
   "0b7f12faa962d2ce": "Ditt eget svar på den här frågan",
+  "0c4098989996b414": "Ask about these options",
+  "9f05f320db2c15a3": "Your message about this question",
+  "2c37a45f9f23904a": "Recommended.",
+  "656c74665027e5d7": [
+    "Why: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "7be97e025e2b94d7": [
     "Om du inte gör något: ",
     {
@@ -12518,6 +12523,10 @@
       "v": "v"
     }
   ],
+  "b6037ac6080a21b0": "Talk it through",
+  "b1ec5bec5aec7d11": "Open the idea",
+  "17e7f1314b9d0f3e": "Talk it through with the lead",
+  "214b4751ae19395c": "A side chat with the lead's context. It does not answer the question or start any work.",
   "50cf7f7cd7ec4782": "Hur idéerna slutade",
   "b5f41737aad9d802": ["Alla ", ["total"]],
   "107f59b4237ab667": "Läser in hyllan…",
@@ -12551,6 +12560,8 @@
   "f12fc2ad2dd5cb19": "kontrollerad av en annan modell",
   "b3f482884fd3b866": "Importerat från gamla trådar. Angreppssätten och försöken är vad en agent läste där. T3 Code kontrollerade vilka trådar och modeller det var.",
   "f3d263c3132b464d": "T3 Code räknar dessa utifrån trådarna som skrev till idén. En agent kan inte ange dem.",
+  "d06dc0b3355194cc": "Sent. The reply appears below.",
+  "2e2cba12228f0195": "Behöver dig · agenter väntar",
   "d32be9f5f3ec2a1f": "Hur det slutade",
   "f78eee14cd42609c": [
     "Ta upp igen när: ",
@@ -12610,6 +12621,12 @@
   "555be1399e28dc56": "Regler",
   "8b7f06a226bbe045": "Idé",
   "0854c46d8bc6f4e2": "Lägg till ett projekt för att använda Discovery.",
+  "0ca08d3128e0c433": ["You · ", ["when"]],
+  "9a726dafca1759f6": "Reply",
+  "95c171df2794b9b1": ["Reply · ", ["when"]],
+  "03f70e6607f28eff": "Waiting for the reply. It appears here when the thread has answered.",
+  "aca724620af83cf7": "The thread stopped without a reply.",
+  "8406448579abbb62": "Open the thread",
   "621d9d04a7e9852c": "Kontrollerat av en annan modell",
   "6a2f8f8ad6615591": "Målet nått",
   "9a24f290f2de7a73": "Ges till varje agent som läser tavlan",

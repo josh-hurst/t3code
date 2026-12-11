@@ -12252,16 +12252,15 @@
   "da8a86d407f89058": "Expand all folders",
   "7e23a7462deca63c": "Removed",
   "9aea542ec6a53fc9": "Added",
-  "4b93707d28ad0d21": "The goal this note is about",
-  "069591a3f584f03a": "Drop a thought, a rule or a push-back. It goes to the lead thread.",
-  "8010001421cffc49": "A note to the lead thread",
+  "2d3eeb85ad6822c5": ["Show ", ["count"], " earlier"],
+  "66372bb81a0d9fe0": "Ask where things stand, give a rule or push back",
+  "78877948ec44445e": "A message to the lead thread",
   "73951fbbb7dedf72": "It could not be sent.",
   "4624aac2c57dcad2": "Your answer about this idea",
   "1ba11c8425f71e31": ["You said go ahead · ", ["when"]],
   "f7f4043c739904dd": ["You said not now · ", ["when"]],
   "67201df517865717": ["You answered “", ["answer"], "” · ", ["when"]],
-  "8ea6068cf22fb5c9": "Your answer about this move",
-  "243f6189837a7fd5": ["Plan written ", ["when"]],
+  "604b316fe77f1241": ["Updated ", ["when"]],
   "d948ab5a4f75b037": ["Sent back to work ", ["when"]],
   "c8ec60f7fc96bf19": [
     [
@@ -12273,13 +12272,13 @@
       }
     ]
   ],
-  "af9f08c06b6fa57c": [
+  "3b9f9cd32b38be4c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " more idea is not in the plan"],
-        "other": [["count"], " more ideas are not in the plan"]
+        "one": [["count"], " more idea is set aside"],
+        "other": [["count"], " more ideas are set aside"]
       }
     ]
   ],
@@ -12310,35 +12309,31 @@
     ["closed"],
     " closed by a test or a source"
   ],
-  "d80942f51265d82c": "Note for",
-  "2de8625a902438df": "No lead thread yet. The first agent that writes a goal on this board leads it, and notes you write here go to it.",
-  "06d93bbde52f13aa": "Send to the lead",
-  "2d3764b0e4f9ad1b": "Sent to the lead thread.",
+  "5b545f8a4bb1834c": "Talk to the lead",
+  "f9142c0f77984c6b": "No lead thread yet. The first agent that takes this goal up leads it, and what you write here goes to it.",
+  "feafda6832413226": "Send",
+  "df46566fe693f05e": "Sent. The reply appears above.",
   "b42f39ab09980df6": "Open the lead thread",
   "5821134ead94ae20": "Open the deputy thread",
+  "a2aee5ba45a8f30d": "This is waiting on you, and the agent filed no question.",
   "c3473e73384130f5": "Go ahead",
   "45ec14813cb72cf1": "Shelve it",
   "acf8ee73759390c5": "Something else",
-  "d92f27e62281be64": "Open",
-  "feafda6832413226": "Send",
   "2a33c2fcdded6f15": "Sent.",
-  "9a34e253c7b51fd7": "Change",
-  "6adc2e64a56a9c10": "Not now",
   "cd41d155b1b1f39e": "No goal",
   "2d2a7c41e95ea7a1": "Ideas that no goal's threads have taken up.",
-  "7463c82562b8e2ee": "No plan yet. Ask the lead for an update and it writes where this stands and what to pursue next.",
-  "405bb3f1fbbfbed6": "Next",
+  "8256b755accf7505": "No summary yet. Ask for an update and the lead writes where this stands and what happens next.",
   "d13d4c85a2bf0b03": "Paused. No agent on this goal is woken until you resume it.",
   "0bec9dab84a9e2e4": "This goal stopped with moves left and recorded nothing new after being sent back to work twice, so it is being left alone. It is sent back again once work is recorded.",
-  "814e0c87e197289a": "Ask the lead for an update",
+  "b89b3f91455d02d4": "Ask for an update",
   "8035647c4c7a4b1e": "Resume",
   "17aead791e78d3ae": "Pause",
   "538fd0ba3b3e7b27": "Asked. The board changes as the lead writes.",
   "caa46683aabb6112": "Nothing is being worked on toward this goal.",
+  "276c30ee6234f0b4": "Next",
   "c43e6ba87114e495": "Hide",
   "40e84f02d138fa17": "Show",
   "d90882c09bfa30cb": "No goal yet. The lead agent writes it the first time it reads this board.",
-  "2e2cba12228f0195": "Needs you · agents are waiting",
   "39557efe2335b559": "For you to do",
   "ac37cc4f251ab746": "Nothing is being worked on yet. Start a thread in this project and give the agent a problem. It opens the idea here and keeps it up to date.",
   "324a4eae32a1dc1a": "Import old threads · drag them here from the sidebar, and an agent reads what they tried onto the board.",
@@ -12373,6 +12368,16 @@
   "ba588fd7465678a5": "Still running",
   "5db7adad3a13662f": "Answer in your own words",
   "0b7f12faa962d2ce": "Your own answer to this question",
+  "0c4098989996b414": "Ask about these options",
+  "9f05f320db2c15a3": "Your message about this question",
+  "2c37a45f9f23904a": "Recommended.",
+  "656c74665027e5d7": [
+    "Why: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "7be97e025e2b94d7": [
     "If you do nothing: ",
     {
@@ -12380,6 +12385,10 @@
       "v": "v"
     }
   ],
+  "b6037ac6080a21b0": "Talk it through",
+  "b1ec5bec5aec7d11": "Open the idea",
+  "17e7f1314b9d0f3e": "Talk it through with the lead",
+  "214b4751ae19395c": "A side chat with the lead's context. It does not answer the question or start any work.",
   "50cf7f7cd7ec4782": "How the ideas ended",
   "b5f41737aad9d802": ["Everything ", ["total"]],
   "107f59b4237ab667": "Loading the shelf…",
@@ -12413,6 +12422,8 @@
   "f12fc2ad2dd5cb19": "checked by another model",
   "b3f482884fd3b866": "Imported from old threads. The ways and attempts are what an agent read there. T3 Code checked which threads and models they were.",
   "f3d263c3132b464d": "T3 Code counts these from the threads that wrote to the idea. An agent cannot set them.",
+  "d06dc0b3355194cc": "Sent. The reply appears below.",
+  "2e2cba12228f0195": "Needs you · agents are waiting",
   "d32be9f5f3ec2a1f": "How it ended",
   "f78eee14cd42609c": [
     "Pick it up again when: ",
@@ -12472,6 +12483,12 @@
   "555be1399e28dc56": "Rules",
   "8b7f06a226bbe045": "Idea",
   "0854c46d8bc6f4e2": "Add a project to use Discovery.",
+  "0ca08d3128e0c433": ["You · ", ["when"]],
+  "9a726dafca1759f6": "Reply",
+  "95c171df2794b9b1": ["Reply · ", ["when"]],
+  "03f70e6607f28eff": "Waiting for the reply. It appears here when the thread has answered.",
+  "aca724620af83cf7": "The thread stopped without a reply.",
+  "8406448579abbb62": "Open the thread",
   "621d9d04a7e9852c": "Checked by another model",
   "6a2f8f8ad6615591": "Goal reached",
   "9a24f290f2de7a73": "Given to every agent that reads the board",

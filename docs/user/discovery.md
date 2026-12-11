@@ -14,15 +14,15 @@ Agents in that project's threads now have the board's tools. You do not need to 
 
 A board can hold more than one goal, such as a mathematics problem and a patent search. Start each from its own thread: tell that thread what you are after, and it writes a separate goal with its own bar, standing rules and lead thread. Threads it starts work on the same goal without being told.
 
-The board groups its ideas under each goal. **Needs you** and **For you to do** still collect everything in one place. An idea that no goal's threads took up is listed under **No goal**; ask an agent to file it under the right one.
+The board groups its ideas under each goal, and each goal has its own box for talking to its lead. **For you to do** still collects everything in one place. An idea that no goal's threads took up is listed under **No goal**; ask an agent to file it under the right one.
 
 ## Read the board
 
-Each goal opens with its **plan**, written by the thread that runs it: a sentence or two on where the goal stands, then what it would do next, in order. Each move can be answered where it stands: **Go ahead**, **Not now**, or **Something else** to type your own answer. The move shows what you said. **Go ahead** and **Not now** go to the thread that carries the plan out, and what you type goes to the lead thread. Where an agent asked a question about a move's idea, the move shows that question's own buttons instead. Press a move's text to open the idea it is about.
+Each goal opens with a sentence or two on where it stands, written by the thread that runs it. Under that are its ideas, and everything about an idea is on its own card: how far along it is, what the goal does on it next, and anything it needs from you.
 
-Under the plan are the ideas it names, as tiles in the plan's order. Ideas the plan leaves out are being held, not pursued; they are counted in one line under the tiles, and **Show** lists them. A goal with no plan shows every idea.
+An idea that needs you comes first, as a card the width of the board with the question inside it. The rest are tiles in the order the goal plans to work on them. Ideas the goal is holding, not pursuing, are counted in one line under the tiles, and **Show** lists them.
 
-**Ask the lead for an update** sends the lead thread a request to write the plan again, ask any open question as buttons, and rewrite ideas that are wordy or that list no steps after the current one. It asks for records only, not research. Use it after importing old threads, or whenever the plan looks out of date.
+**Ask for an update** sends the lead thread a request to write where the goal stands again, ask any open question with its options explained, and rewrite ideas that are wordy or that list no steps after the current one. It asks for records only, not research. Use it after importing old threads, or whenever the board looks out of date.
 
 Each tile is one idea. Its name comes first, then a coloured status:
 
@@ -45,11 +45,13 @@ Tiles are kept short on purpose. Open one for the idea's background, the result 
 
 ## Answer without opening a thread
 
-You should rarely need to open a thread. Everything that needs you can be answered from the board:
+You should rarely need to open a thread. Everything that needs you is answered on the idea's own card:
 
-- **Needs you** lists the questions agents are waiting on that no plan covers, each with buttons for its options, the one the agent recommends first. Press one. **Something else** opens a box for an answer the buttons do not cover. An idea that is waiting on you with no question filed is listed there too, with **Go ahead**, which tells the agent to do what it recommended, and **Shelve it**. The answer goes to the thread behind the work, and the idea goes back to work. What a plan's own ideas need is answered on the plan, beside the move.
-- Open any idea and write in its box to say what to do next, push back or add a hunch. It goes to the top-level thread that works on that idea.
-- The box at the bottom of the board sends a thought or a rule to a goal's lead thread. With several goals, pick which goal the note is for.
+- A question comes with a button for each option, the one the agent recommends first. Beside each button is what choosing it leads to, and under the first is why the agent recommends it. Press one, or press **Something else** to type an answer the buttons do not cover. The answer goes to the thread behind the work, and the idea goes back to work.
+- **Talk it through** opens a chat about that question inside the card, for when you want an option explained or want to push back before you choose. It is a side chat with the lead's context, so it knows the work but does not fill the lead's thread, and it neither answers the question nor starts any work. The replies appear in the card.
+- An idea that is waiting on you with no question filed has **Go ahead**, which tells the agent to do what it recommended, and **Shelve it**.
+- Open any idea and write in its box to say what to do next, push back or add a hunch. It goes to the top-level thread that works on that idea, and the reply appears under the box.
+- **Talk to the lead** at the bottom of each goal sends a thought, a question or a rule to that goal's lead thread. What you wrote and what the lead said back stay there, in order.
 
 **For you to do** lists things only you can do, such as sending a message to someone.
 
@@ -61,9 +63,9 @@ A goal keeps working while you are away. You do not have to keep a thread open o
 - When a thread on the goal finishes a run, the deputy is told, not the lead. It reads the result and decides what happens next: start the next thing itself, or bring it to the lead. The lead hears only what matters, so its thread stays readable.
 - What you tell the lead that changes the work, the lead passes to the deputy.
 - When the goal stops while its plan still has a move that is not waiting on you, the board sends the deputy back to that move. A goal worked by its lead alone has no deputy, and the lead is sent back instead.
-- A question does not stop the rest. The agent files it under **Needs you** or on the plan and carries on with whatever does not depend on the answer. When you answer, the thread that asked is told and picks the work up again.
+- A question does not stop the rest. The agent files it on the idea's card and carries on with whatever does not depend on the answer. When you answer, the thread that asked is told and picks the work up again.
 
-What stays waiting is only what is yours: a move whose idea shows **Waiting on you**, a move you answered **Not now**, and anything waiting on someone outside.
+What stays waiting is only what is yours: an idea that shows **Waiting on you**, and anything waiting on someone outside.
 
 If the goal is sent back twice and nothing new is recorded, the board leaves it alone and says so on the goal, so a stuck agent cannot spend the night repeating itself. It is sent back again as soon as work is recorded.
 

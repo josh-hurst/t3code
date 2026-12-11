@@ -19,7 +19,7 @@ import { Button } from "../ui/button";
 import { DiscoverySectionHeading } from "./DiscoveryBoardView";
 import { DISCOVERY_ENDING_BADGE, DISCOVERY_ENDING_LABEL } from "./discoveryBoard.logic";
 import { DiscoveryDecisionRow } from "./DiscoveryDecisions";
-import { DiscoveryReplyBox, useDiscoveryTell } from "./DiscoveryReply";
+import { DiscoveryReplyBox, DiscoveryTalkList, useDiscoveryTell } from "./DiscoveryReply";
 import { DiscoveryPayoffLine, DiscoveryStatusPill, DiscoverySteps } from "./DiscoveryTile";
 
 function Stamp({
@@ -106,6 +106,7 @@ export function DiscoveryIdeaView({
   const tell = useDiscoveryTell(environmentId, board.projectId);
   const ways = discoveryWayCounts(idea);
   const decisions = board.decisions.filter((decision) => decision.ideaId === idea.id);
+  const talk = board.talk.filter((line) => line.ideaId === idea.id);
   const ending = idea.ending;
   // Named only where the board has more than one goal to tell apart.
   const goal =
@@ -182,8 +183,13 @@ export function DiscoveryIdeaView({
             placeholder={gt`Say what to do next, push back or add a hunch. It goes to the thread working on this.`}
             label={gt`A note about this idea`}
             sendLabel={<T context="verb, sends a typed reply">Send</T>}
-            sentLabel={<T context="a typed reply was sent">Sent.</T>}
+            sentLabel={<T>Sent. The reply appears below.</T>}
           />
+          {talk.length === 0 ? null : (
+            <div className="mt-3 border-t pt-3">
+              <DiscoveryTalkList environmentId={environmentId} lines={talk} />
+            </div>
+          )}
         </section>
       )}
 

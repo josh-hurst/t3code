@@ -16,11 +16,17 @@ const climber = { threadId: ThreadId.make("climber"), model: "model-a" };
 const sameModel = { threadId: ThreadId.make("second"), model: "model-a" };
 const checker = { threadId: ThreadId.make("checker"), model: "model-b" };
 
-const sent = Ref.makeUnsafe<ReadonlyArray<{ readonly threadId: string; readonly text: string }>>(
-  [],
-);
+const sent = Ref.makeUnsafe<
+  ReadonlyArray<{ readonly threadId: string; readonly text: string; readonly messageId: string }>
+>([]);
+/** What a thread's transcript holds, for the replies the board reads back out of it. */
+const transcript = Ref.makeUnsafe<ReadonlyArray<Record<string, unknown>>>([]);
 
 const settled = Ref.makeUnsafe<ReadonlyArray<string>>([]);
+/** Side chats the board forked, which the thread store then knows as threads. */
+const forks = Ref.makeUnsafe<ReadonlyArray<{ readonly source: string; readonly target: string }>>(
+  [],
+);
 const launched = Ref.makeUnsafe<ReadonlyArray<{ readonly title: string; readonly text: string }>>(
   [],
 );
@@ -41,6 +47,22 @@ const layer = DiscoveryBoard.layer.pipe(
       getThreadShell: (threadId) => {
         const shell = (model: string, parentThreadId: string | null) =>
           ({ modelSelection: { model }, lineage: { parentThreadId } }) as never;
+        const forked = Ref.getUnsafe(forks).find((fork) => fork.target === threadId);
+        if (forked !== undefined) {
+          return Effect.succeed({
+            id: threadId,
+            projectId,
+            title: "Side chat",
+            modelSelection: { model: "model-a" },
+            lineage: {
+              parentThreadId: forked.source,
+              relationshipToParent: "fork",
+              sideChat: true,
+            },
+            archivedAt: null,
+            activeRunId: null,
+          } as never);
+        }
         return Effect.succeed(
           threadId === "old-climb"
             ? shell("model-a", null)
@@ -65,14 +87,25 @@ const layer = DiscoveryBoard.layer.pipe(
         );
       },
       listAppOwnedChildThreadIds: () => Effect.succeed([]),
+      dispatch: (command) =>
+        (command.type === "thread.fork"
+          ? Ref.update(forks, (all) => [
+              ...all,
+              { source: command.sourceThreadId, target: command.targetThreadId },
+            ])
+          : Effect.void
+        ).pipe(Effect.as({ sequence: 1 } as never)),
       settleThread: (input) =>
         Ref.update(settled, (all) => [...all, input.threadId]).pipe(
           Effect.as({ settlesWhenTurnEnds: true } as const),
         ),
+      getProjectThreadRecords: () =>
+        Effect.map(Ref.get(transcript), (messages) => ({ messages }) as never),
       sendToThread: (input) =>
-        Ref.update(sent, (all) => [...all, { threadId: input.threadId, text: input.text }]).pipe(
-          Effect.as({ threadId: input.threadId } as never),
-        ),
+        Ref.update(sent, (all) => [
+          ...all,
+          { threadId: input.threadId, text: input.text, messageId: input.messageId },
+        ]).pipe(Effect.as({ threadId: input.threadId } as never)),
     }),
   ),
   Layer.provide(SecureRandom.layerWebCrypto),
@@ -632,10 +665,9 @@ describe("DiscoveryBoard", () => {
       assert.equal(misfiled.notes.length, 1);
 
       yield* board.tellLead({ projectId, goalId: "math", text: "Try the small case." });
-      assert.deepEqual((yield* Ref.get(sent)).at(-1), {
-        threadId: "climber",
-        text: "Try the small case.",
-      });
+      const small = (yield* Ref.get(sent)).at(-1);
+      assert.equal(small?.threadId, "climber");
+      assert.equal(small?.text, "Try the small case.");
 
       // An import writes a goal for the old threads without joining or leading it.
       const afterImport = yield* board.writeBrief({
@@ -810,6 +842,135 @@ describe("DiscoveryBoard", () => {
       yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, headline: "4 of 8 fixed" });
       yield* stopped("night-deputy");
       assert.equal(yield* told, running);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("shows a thread's reply where the owner asked", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      const asker = { threadId: ThreadId.make("night-asker"), model: "model-a" };
+      yield* board.writeBrief({
+        projectId,
+        caller: asker,
+        name: "Talk",
+        goal: "Answer on the board.",
+      });
+      yield* board.writeIdea({ projectId, caller: asker, ideaId, name: "Scorer", ways: [] });
+      const { id } = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: asker,
+        ideaId,
+        question: "Repair it or shelve it?",
+        options: ["Repair", "Shelve"],
+        leadsTo: ["Three hours on this computer.", "The climb stops."],
+        why: "The fault is narrow.",
+      });
+      const [asked] = (yield* board.read(projectId)).decisions;
+      assert.deepEqual(asked?.leadsTo, ["Three hours on this computer.", "The climb stops."]);
+      assert.equal(asked?.why, "The fault is narrow.");
+
+      // A question that does not explain itself is refused before it reaches the owner.
+      assert.include(
+        DiscoveryBoard.discoveryAskUnclear({ options: ["Repair", "Shelve"] }),
+        "optionNotes",
+      );
+      assert.include(
+        DiscoveryBoard.discoveryAskUnclear({
+          options: ["Repair", "Shelve"],
+          optionNotes: ["Three hours.", "It stops."],
+        }),
+        "why",
+      );
+      assert.isUndefined(
+        DiscoveryBoard.discoveryAskUnclear({
+          options: ["Repair", "Shelve"],
+          optionNotes: ["Three hours.", "It stops."],
+          why: "The fault is narrow.",
+        }),
+      );
+
+      // Asking about it opens a side chat off the goal's lead, told the whole question, and
+      // leaves the question open.
+      yield* board.tellLead({ projectId, decisionId: id, text: "Are you sure about shelving?" });
+      const chat = (yield* Ref.get(forks)).at(-1);
+      assert.equal(chat?.source, "night-asker");
+      const question = (yield* Ref.get(sent)).at(-1);
+      assert.equal(question?.threadId, chat?.target);
+      assert.include(question?.text, "Are you sure about shelving?");
+      assert.include(question?.text, "Three hours on this computer.");
+      const waiting = (yield* board.read(projectId)).talk[0];
+      assert.equal(waiting?.decisionId, id);
+      assert.isUndefined(waiting?.reply);
+
+      const ended = (runId: string) =>
+        board.threadStopped({
+          threadId: ThreadId.make(chat?.target ?? ""),
+          runId: RunId.make(runId),
+          outcome: "completed",
+        });
+      yield* Ref.set(transcript, [
+        { id: "before", runId: "run:earlier", role: "assistant", text: "Something older." },
+        { id: question?.messageId, runId: "run:answer", role: "user", text: question?.text },
+        { id: "working", runId: "run:answer", role: "assistant", text: "Reading the audit." },
+        { id: "answer", runId: "run:answer", role: "assistant", text: "No. Repair is cheaper." },
+      ]);
+      // A run that ended before the owner's words reached the thread does not answer them.
+      yield* ended("run:earlier");
+      assert.isUndefined((yield* board.read(projectId)).talk[0]?.reply);
+      yield* ended("run:answer");
+      const answered = yield* board.read(projectId);
+      assert.equal(answered.talk[0]?.reply, "No. Repair is cheaper.");
+      assert.isDefined(answered.talk[0]?.repliedAt);
+      assert.equal(answered.decisions.length, 1);
+      // The chat reported to nobody: it is the owner talking, not work on the goal.
+      assert.equal((yield* Ref.get(sent)).at(-1)?.messageId, question?.messageId);
+
+      // A second question goes on in the same chat, as the owner's own words.
+      yield* board.tellLead({ projectId, decisionId: id, text: "And the cost?" });
+      assert.equal(
+        (yield* Ref.get(forks)).filter((fork) => fork.source === "night-asker").length,
+        1,
+      );
+      const more = (yield* Ref.get(sent)).at(-1);
+      assert.equal(more?.threadId, chat?.target);
+      assert.equal(more?.text, "And the cost?");
+
+      // A note about the idea is kept the same way, filed under the idea.
+      yield* board.tellLead({ projectId, ideaId, text: "Try the cheap fix first." });
+      const noted = (yield* board.read(projectId)).talk.find((line) => line.ideaId === ideaId);
+      assert.equal(noted?.text, "Try the cheap fix first.");
+
+      // An unexplained question asked again with its options explained is one question, still
+      // answered to the thread that first asked it.
+      const worker = { threadId: ThreadId.make("night-worker"), model: "model-a" };
+      const other = DiscoveryIdeaId.make("other-idea");
+      yield* board.writeIdea({ projectId, caller: worker, ideaId: other, name: "Other", ways: [] });
+      const bare = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: worker,
+        ideaId: other,
+        question: "Third repair?",
+        options: ["Go", "Stop"],
+      });
+      const explained = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: asker,
+        ideaId: other,
+        question: "Run a third repair of the scorer or stop here?",
+        options: ["Repair", "Stop"],
+        leadsTo: ["One more night.", "The idea is shelved."],
+        why: "Two faults are left.",
+      });
+      assert.equal(explained.id, bare.id);
+      const about = (yield* board.read(projectId)).decisions.filter(
+        (decision) => decision.ideaId === other,
+      );
+      assert.equal(about.length, 1);
+      assert.equal(about[0]?.question, "Run a third repair of the scorer or stop here?");
+      assert.equal(about[0]?.threadId, worker.threadId);
     }).pipe(Effect.provide(layer)),
   );
 });

@@ -243,7 +243,7 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
 const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
   ...shared,
   description:
-    "Put something in front of the owner on the Discovery board, or record a choice made for them. `decision`: a question only the owner can settle, such as a change of goal, anything sent in their name, or a big jump in spend; `text` is the question in one sentence, with 2 to 4 `options` that become buttons (a few words each), the one you recommend first, and `ifNothing`, what you do meanwhile. The owner answers from the board without opening your thread, so the question must stand on its own; background goes in `note`. Keep working: the answer arrives as a message. `errand`: something only the owner can do, such as fetch a paywalled file. `decided`: a choice you made in their place, with the reason in `note`. Decide everything else yourself.",
+    "Put something in front of the owner on the Discovery board, or record a choice made for them. `decision`: a question only the owner can settle, such as a change of goal, anything sent in their name, or a big jump in spend; `text` is the question in one sentence, with 2 to 4 `options` that become buttons (a few words each), the one you recommend first, `optionNotes` (what each option leads to), `why` (why you recommend the first) and `ifNothing`, what you do meanwhile. The owner answers from the board without opening your thread and has not read it, so the question must explain itself in plain words, with no code names: what happened goes in `note`. If the owner asks about the question from the board, your reply in the thread is shown to them under it. Keep working: the answer arrives as a message. `errand`: something only the owner can do, such as fetch a paywalled file. `decided`: a choice you made in their place, with the reason in `note`. Decide everything else yourself.",
   parameters: Schema.Struct({
     kind: Schema.Literals(["decision", "errand", "decided"]),
     text: Text.annotate({
@@ -253,6 +253,16 @@ const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
     options: Schema.optionalKey(
       Schema.Array(Text).annotate({
         description: `Button labels, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.option} characters at most each. Longer is refused. The first is shown as your recommendation, so do not write "recommended" in it.`,
+      }),
+    ),
+    optionNotes: Schema.optionalKey(
+      Schema.Array(Text).annotate({
+        description: `Required for a \`decision\`. One line for each option, in the same order, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.optionNote} characters at most each: what happens next if the owner picks it, what it costs in time and money, and what is given up. Shown beside the button.`,
+      }),
+    ),
+    why: Schema.optionalKey(
+      Text.annotate({
+        description: `Required for a \`decision\`. Why you recommend the first option over the others, in one or two plain sentences, ${DiscoveryBoard.DISCOVERY_ASK_LIMITS.why} characters at most.`,
       }),
     ),
     ifNothing: Schema.optionalKey(Text),

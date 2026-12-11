@@ -5,8 +5,6 @@ import {
   discoveryCloudRows,
   discoveryIdeasByGoal,
   discoveryIdeasInPlay,
-  discoveryPlannedIdeaIds,
-  discoveryWaitingIdeas,
 } from "./discoveryBoard.logic";
 
 const record = (
@@ -79,39 +77,6 @@ describe("discoveryIdeasByGoal", () => {
       ["patents", ["a"]],
       [undefined, ["b", "c"]],
     ]);
-  });
-});
-
-describe("discoveryWaitingIdeas", () => {
-  it("lists ideas that wait on the owner with no question to answer", () => {
-    const idea = (id: string, status: string) => ({ id, status }) as never;
-    const waiting = discoveryWaitingIdeas({
-      ideas: [
-        idea("asked", "waiting_on_you"),
-        idea("silent", "waiting_on_you"),
-        idea("busy", "slow"),
-      ],
-      decisions: [{ ideaId: "asked" } as never],
-    });
-    expect(waiting.map((entry) => entry.id)).toEqual(["silent"]);
-  });
-});
-
-describe("discoveryPlannedIdeaIds", () => {
-  it("counts an idea only under the goal whose plan names it", () => {
-    const planned = discoveryPlannedIdeaIds({
-      goals: [
-        {
-          id: "g1",
-          plan: {
-            next: [{ text: "a", ideaId: "mine" }, { text: "b", ideaId: "theirs" }, { text: "c" }],
-          },
-        } as never,
-        { id: "g2" } as never,
-      ],
-      ideas: [{ id: "mine", goalId: "g1" } as never, { id: "theirs", goalId: "g2" } as never],
-    });
-    expect([...planned]).toEqual(["mine"]);
   });
 });
 

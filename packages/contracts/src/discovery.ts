@@ -130,6 +130,10 @@ export const DiscoveryDecision = Schema.Struct({
   detail: Schema.optionalKey(Schema.String),
   /** The first is the one the asker recommends. */
   options: Schema.Array(Schema.String),
+  /** What choosing each option leads to, in the order of `options`. */
+  leadsTo: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Why the asker recommends the first option. */
+  why: Schema.optionalKey(Schema.String),
   /** What the asker does when the owner never answers. */
   ifNothing: Schema.optionalKey(Schema.String),
   threadId: Schema.optionalKey(ThreadId),
@@ -157,6 +161,25 @@ export const DiscoveryDecided = Schema.Struct({
   at: IsoDateTime,
 });
 export type DiscoveryDecided = typeof DiscoveryDecided.Type;
+
+/**
+ * Something the owner wrote from the board, and what the thread it went to said back. The board
+ * takes the reply from the end of the run the words started, so the owner reads it where they
+ * asked and does not open the thread.
+ */
+export const DiscoveryTalk = Schema.Struct({
+  id: Schema.String,
+  /** What it was written about: a question, an idea, or a goal as a whole. */
+  decisionId: Schema.optionalKey(Schema.String),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  goalId: Schema.optionalKey(DiscoveryGoalId),
+  text: Schema.String,
+  threadId: ThreadId,
+  askedAt: IsoDateTime,
+  reply: Schema.optionalKey(Schema.String),
+  repliedAt: Schema.optionalKey(IsoDateTime),
+});
+export type DiscoveryTalk = typeof DiscoveryTalk.Type;
 
 /** Rented machines an agent launched for the work, recorded by the agent that launched them. */
 export const DiscoveryCompute = Schema.Struct({
@@ -320,6 +343,8 @@ export const DiscoveryBoard = Schema.Struct({
   decided: Schema.Array(DiscoveryDecided),
   /** Running first, then those stopped in the last day so a stop can be undone. */
   compute: Schema.Array(DiscoveryCompute),
+  /** What the owner wrote from the board in the last days and the replies, oldest first. */
+  talk: Schema.Array(DiscoveryTalk),
   ended: DiscoveryEndedCounts,
 });
 export type DiscoveryBoard = typeof DiscoveryBoard.Type;
@@ -386,14 +411,16 @@ export const DiscoveryListEndedResult = Schema.Struct({
 export type DiscoveryListEndedResult = typeof DiscoveryListEndedResult.Type;
 
 /**
- * The owner's words about one idea, or about a goal as a whole. One of the two is named. With
- * `tidy` and a goal, the board's own request to rewrite that goal's badly written ideas is sent
- * in place of `text`.
+ * The owner's words about one idea, about a goal as a whole, or about an open question before
+ * answering it. One of the three is named. With `tidy` and a goal, the board's own request to
+ * rewrite that goal's badly written ideas is sent in place of `text`.
  */
 export const DiscoveryTellLeadInput = Schema.Struct({
   projectId: ProjectId,
   goalId: Schema.optionalKey(DiscoveryGoalId),
   ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  /** An open question the owner asks about. It stays open; the answer comes back to the board. */
+  decisionId: Schema.optionalKey(Schema.String),
   text: Schema.optionalKey(OwnerNote),
   tidy: Schema.optionalKey(Schema.Boolean),
   /** One move of the goal's plan, by its place in `next`, answered or written about. */

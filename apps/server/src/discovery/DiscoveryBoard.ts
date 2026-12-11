@@ -36,6 +36,7 @@ import {
   type DiscoverySetEnabledInput,
   type DiscoverySetErrandInput,
   type DiscoverySetIdeaInput,
+  type DiscoveryTalk,
   type DiscoveryTellLeadInput,
   type DiscoveryWaySource,
   type ProjectId,
@@ -102,8 +103,12 @@ const StoredDecision = Schema.Struct({
   question: Schema.String,
   detail: Schema.optionalKey(Schema.String),
   options: Schema.Array(Schema.String),
+  leadsTo: Schema.optionalKey(Schema.Array(Schema.String)),
+  why: Schema.optionalKey(Schema.String),
   ifNothing: Schema.optionalKey(Schema.String),
   threadId: Schema.optionalKey(ThreadId),
+  /** The side chat off the goal's lead in which the owner talks the question through. */
+  chatThreadId: Schema.optionalKey(ThreadId),
   /** A stop the rules held for the owner: the last option ends the idea this way. */
   stop: Schema.optionalKey(StoredEnding),
   answer: Schema.optionalKey(
@@ -115,6 +120,17 @@ const StoredDecision = Schema.Struct({
   ),
 });
 type StoredDecision = typeof StoredDecision.Type;
+
+const StoredTalk = Schema.Struct({
+  decisionId: Schema.optionalKey(Schema.String),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  goalId: Schema.optionalKey(DiscoveryGoalId),
+  text: Schema.String,
+  threadId: ThreadId,
+  /** The message that carried the words: the run it is in is the one that answers them. */
+  messageId: MessageId,
+  reply: Schema.optionalKey(Schema.String),
+});
 
 const StoredErrand = Schema.Struct({
   text: Schema.String,
@@ -147,6 +163,9 @@ const BriefJson = Schema.fromJsonString(DiscoveryBrief);
 const decodeBrief = Schema.decodeUnknownOption(BriefJson);
 const encodeBrief = Schema.encodeSync(BriefJson);
 const encodeDrive = Schema.encodeSync(Schema.fromJsonString(DiscoveryDrive));
+const TalkJson = Schema.fromJsonString(StoredTalk);
+const decodeTalk = Schema.decodeUnknownOption(TalkJson);
+const encodeTalk = Schema.encodeSync(TalkJson);
 const DecisionJson = Schema.fromJsonString(StoredDecision);
 const decodeDecision = Schema.decodeUnknownOption(DecisionJson);
 const encodeDecision = Schema.encodeSync(DecisionJson);
@@ -182,7 +201,46 @@ export const DISCOVERY_TILE_LIMITS = {
 const ABOUT_MAX = 800;
 
 /** A question is read at a glance and its options are buttons. The agent tool states the same. */
-export const DISCOVERY_ASK_LIMITS = { text: 160, option: 40 } as const;
+export const DISCOVERY_ASK_LIMITS = { text: 160, option: 40, optionNote: 140, why: 240 } as const;
+const STOP_LEADS_TO = [
+  "The agent keeps working the ways that are open or were never tried.",
+  "The idea goes to the shelf, and you can reopen it from there.",
+] as const;
+const STOP_WHY =
+  "A way counts as run dry only after three attempts, and this idea still has one short of that.";
+const TALK_DAYS = 7;
+const TALK_REPLY_MAX = 4_000;
+const TALK_SCAN_MESSAGES = 200;
+
+/**
+ * Why a question for the owner is refused when it does not explain itself. The owner answers from
+ * the board, so what an option leads to and why one is recommended have to be on the question.
+ */
+export function discoveryAskUnclear(input: {
+  readonly options?: ReadonlyArray<string> | undefined;
+  readonly optionNotes?: ReadonlyArray<string> | undefined;
+  readonly why?: string | undefined;
+}): string | undefined {
+  const options = input.options ?? [];
+  if (options.length < 2) {
+    return "A question needs 2 to 4 `options`, a few words each, the one you recommend first.";
+  }
+  const notes = (input.optionNotes ?? []).map((note) => note.trim());
+  if (notes.length !== options.length || notes.some((note) => note === "")) {
+    return `The owner answers from the board and cannot ask you what a button means. Send \`optionNotes\`: one line for each of the ${options.length} options, in the same order, in plain words: what happens next if it is chosen, what it costs in time and money, and what is given up.`;
+  }
+  const long = notes.filter((note) => Array.from(note).length > DISCOVERY_ASK_LIMITS.optionNote);
+  if (long.length > 0) {
+    return `Each line of \`optionNotes\` is at most ${DISCOVERY_ASK_LIMITS.optionNote} characters. Too long: ${long.map((note) => `"${note}"`).join(", ")}.`;
+  }
+  const why = input.why?.trim() ?? "";
+  if (why === "") {
+    return "Send `why`: one or two plain sentences on why you recommend the first option over the others. The owner should not have to open your thread to learn it.";
+  }
+  return Array.from(why).length > DISCOVERY_ASK_LIMITS.why
+    ? `\`why\` is at most ${DISCOVERY_ASK_LIMITS.why} characters.`
+    : undefined;
+}
 
 /**
  * Why an item for the owner is refused, when it is too long to read at a glance. Refused and not
@@ -322,7 +380,7 @@ function tidyRequest(input: {
       "- `brief.finish`: what reaching the end is called, two or three words such as `Problem solved` or `Patent filed`.",
     ].join("\n"),
     "2. Write the goal's plan: call `t3_discovery_board` with `plan`. `standing` is one or two sentences on where the goal is now. `next` is what you would do next, most important first, each naming the `ideaId` it is about. The owner sees the ideas it names as being pursued and every other idea as set aside, so name all that are in play and none that are not. End ideas that are dead with `end`.",
-    "3. Where the next move is the owner's call, ask it with `t3_discovery_ask` `decision`, naming the `ideaId`: one sentence, and 2 to 4 `options` as buttons with the one you recommend first. The owner answers with a click and does not open this thread, so do not ask in your reply.",
+    "3. Where the next move is the owner's call, ask it with `t3_discovery_ask` `decision`, naming the `ideaId`: one sentence, 2 to 4 `options` as buttons with the one you recommend first, `optionNotes` saying what each leads to, and `why` you recommend the first. The owner answers with a click and does not open this thread, so do not ask in your reply. Ask a question that is already open again when it lacks `optionNotes` or `why`.",
     ...(input.ideas.length === 0
       ? []
       : [
@@ -384,6 +442,51 @@ const deputyBrief = (goal: DiscoveryGoal) =>
       "- The lead passes you the owner's direction with the same tool. It comes before your own plan.",
     ].join("\n"),
     "Start by reading the board with `t3_discovery_board`. The lead has been asked to send you how the work is run here.",
+  ].join("\n\n");
+
+/**
+ * What opens the side chat in which the owner talks an open question through with the goal's
+ * lead: the whole question, since the lead may not have seen it, and how to answer.
+ */
+const chatOpening = (input: {
+  readonly goal: DiscoveryGoal | undefined;
+  readonly idea: { readonly name: string } | undefined;
+  readonly decision: {
+    readonly question: string;
+    readonly detail?: string | undefined;
+    readonly options: ReadonlyArray<string>;
+    readonly leadsTo?: ReadonlyArray<string> | undefined;
+    readonly why?: string | undefined;
+    readonly ifNothing?: string | undefined;
+    readonly ideaId?: string | undefined;
+    readonly threadId?: string | undefined;
+  };
+  readonly words: string;
+}) =>
+  [
+    `Discovery board: the owner wants to talk through an open question${input.goal === undefined ? "" : ` on "${input.goal.name}"`} before answering it. This is a side chat off the lead thread: nothing said here reaches that thread, and the question stays open until the owner answers it on the board.`,
+    [
+      `The question${input.idea === undefined ? "" : `, about "${input.idea.name}"${input.decision.ideaId === undefined ? "" : ` (idea \`${input.decision.ideaId}\`)`}`}: "${input.decision.question}"`,
+      ...(input.decision.detail === undefined ? [] : [`What happened: ${input.decision.detail}`]),
+      "The choices, the first being the one recommended:",
+      ...input.decision.options.map(
+        (option, index) =>
+          `${index + 1}. ${option}${input.decision.leadsTo?.[index] === undefined ? "" : `: ${input.decision.leadsTo[index]}`}`,
+      ),
+      ...(input.decision.why === undefined
+        ? []
+        : [`Why the first is recommended: ${input.decision.why}`]),
+      ...(input.decision.ifNothing === undefined
+        ? []
+        : [`If the owner does nothing: ${input.decision.ifNothing}`]),
+      ...(input.decision.threadId === undefined
+        ? []
+        : [
+            `Asked by thread \`${input.decision.threadId}\`; read it with \`t3_thread_read\` if you need what is behind the question.`,
+          ]),
+    ].join("\n"),
+    "Answer the owner in plain words and keep it short, with your own view where they ask for one. The board shows them the last message of each of your runs here as your reply, so it has to make sense on its own. Do not start work, answer the question for them or change the board from this chat.",
+    `The owner asks:\n\n${input.words}`,
   ].join("\n\n");
 
 /** Sent to a goal's lead when the board starts its deputy. */
@@ -700,6 +803,9 @@ export type DiscoveryAsk =
       readonly question: string;
       readonly detail?: string | undefined;
       readonly options: ReadonlyArray<string>;
+      /** What each option leads to, in the order of `options`. */
+      readonly leadsTo?: ReadonlyArray<string> | undefined;
+      readonly why?: string | undefined;
       readonly ifNothing?: string | undefined;
     }
   | {
@@ -1054,6 +1160,9 @@ const make = Effect.gen(function* () {
   ) {
     const row = yield* boardRow(projectId);
     const dayAgo = DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 1 }));
+    const talkSince = DateTime.formatIso(
+      DateTime.subtract(yield* DateTime.now, { days: TALK_DAYS }),
+    );
     const ideaRows = yield* sql<IdeaRow>`
         SELECT idea_id AS id, payload_json AS payload, created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -1076,6 +1185,7 @@ const make = Effect.gen(function* () {
           OR (kind = 'errand' AND (closed_at IS NULL OR closed_at > ${dayAgo}))
           OR (kind = 'decided' AND created_at > ${dayAgo})
           OR (kind = 'compute' AND (closed_at IS NULL OR closed_at > ${dayAgo}))
+          OR (kind = 'talk' AND created_at > ${talkSince})
         )
         ORDER BY created_at DESC, item_id
       `;
@@ -1096,11 +1206,12 @@ const make = Effect.gen(function* () {
     const errands: Array<DiscoveryErrand> = [];
     const decided: Array<DiscoveryDecided> = [];
     const compute: Array<DiscoveryCompute> = [];
+    const talk: Array<DiscoveryTalk> = [];
     for (const item of itemRows) {
       if (item.kind === "decision") {
         const stored = decodeDecision(item.payload);
         if (Option.isNone(stored)) continue;
-        const { stop: _stop, answer: _answer, ...shown } = stored.value;
+        const { stop: _stop, answer: _answer, chatThreadId: _chat, ...shown } = stored.value;
         decisions.push({ ...shown, id: item.id, askedAt: item.createdAt });
       } else if (item.kind === "errand") {
         const stored = decodeErrand(item.payload);
@@ -1124,6 +1235,16 @@ const make = Effect.gen(function* () {
           startedAt: item.createdAt,
           ...(item.closedAt === null ? {} : { stoppedAt: item.closedAt }),
         });
+      } else if (item.kind === "talk") {
+        const stored = decodeTalk(item.payload);
+        if (Option.isNone(stored)) continue;
+        const { messageId: _messageId, ...shown } = stored.value;
+        talk.push({
+          ...shown,
+          id: item.id,
+          askedAt: item.createdAt,
+          ...(item.closedAt === null ? {} : { repliedAt: item.closedAt }),
+        });
       }
     }
     return {
@@ -1145,6 +1266,7 @@ const make = Effect.gen(function* () {
         (left, right) =>
           Number(left.stoppedAt !== undefined) - Number(right.stoppedAt !== undefined),
       ),
+      talk: talk.toReversed(),
       ended,
     } satisfies Board;
   }, storage);
@@ -1252,7 +1374,7 @@ const make = Effect.gen(function* () {
 
   const insertItem = Effect.fnUntraced(function* (
     projectId: ProjectId,
-    kind: "decision" | "errand" | "decided" | "compute",
+    kind: "decision" | "errand" | "decided" | "compute" | "talk",
     payload: string,
   ) {
     const id = yield* random.uuidV4();
@@ -1311,7 +1433,87 @@ const make = Effect.gen(function* () {
       createdBy: "user",
       creationSource: "server",
     });
+    return MessageId.make(identity);
   });
+  /**
+   * Keeps what the owner wrote from the board, so the reply of the thread it went to can be shown
+   * where they wrote it.
+   */
+  const recordTalk = (input: {
+    readonly projectId: ProjectId;
+    readonly about:
+      | { readonly decisionId: string }
+      | { readonly ideaId: DiscoveryIdeaId }
+      | { readonly goalId: string };
+    readonly text: string;
+    readonly threadId: ThreadId;
+    readonly messageId: MessageId;
+  }) =>
+    insertItem(
+      input.projectId,
+      "talk",
+      encodeTalk({
+        ...("goalId" in input.about
+          ? { goalId: DiscoveryGoalId.make(input.about.goalId) }
+          : input.about),
+        text: input.text,
+        threadId: input.threadId,
+        messageId: input.messageId,
+      }),
+    );
+
+  /**
+   * A run ended: what the owner wrote into it from the board gets the run's last words as its
+   * reply. Words still queued for a later run wait for that one.
+   */
+  const captureReplies = Effect.fnUntraced(
+    function* (projectId: ProjectId, threadId: ThreadId, runId: RunId) {
+      const waiting = yield* sql<{ readonly id: string; readonly payload: string }>`
+        SELECT item_id AS id, payload_json AS payload FROM tide_discovery_items
+        WHERE project_id = ${projectId} AND kind = 'talk' AND closed_at IS NULL
+          AND json_extract(payload_json, '$.threadId') = ${threadId}
+      `;
+      if (waiting.length === 0) return;
+      const { messages } = yield* threads.getProjectThreadRecords(
+        { projectId, threadId },
+        ["messages"],
+        {
+          recentMessageLimit: TALK_SCAN_MESSAGES,
+        },
+      );
+      let answered = false;
+      for (const row of waiting) {
+        const stored = Option.getOrUndefined(decodeTalk(row.payload));
+        if (stored === undefined) continue;
+        const asked = messages.findIndex((message) => message.id === stored.messageId);
+        if (asked === -1 || messages[asked]?.runId !== runId) continue;
+        const reply = messages
+          .slice(asked + 1)
+          .findLast(
+            (message) =>
+              message.runId === runId && message.role === "assistant" && message.text.trim() !== "",
+          )?.text;
+        yield* sql`
+          UPDATE tide_discovery_items SET closed_at = ${yield* nowIso},
+            payload_json = ${encodeTalk({
+              ...stored,
+              ...(reply === undefined
+                ? {}
+                : { reply: Array.from(reply.trim()).slice(0, TALK_REPLY_MAX).join("") }),
+            })}
+          WHERE project_id = ${projectId} AND item_id = ${row.id}
+        `;
+        answered = true;
+      }
+      if (answered) yield* changed(projectId);
+    },
+    (effect, _projectId, threadId) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("discovery.board.capture-reply-failed", { threadId, cause }),
+        ),
+      ),
+  );
   /** An answer is kept even when its thread is gone; the agent reads it from the board instead. */
   const sendQuietly = (input: Parameters<typeof send>[0]) =>
     send(input).pipe(
@@ -1855,6 +2057,8 @@ const make = Effect.gen(function* () {
                       question: `${name}: let the agent stop?`,
                       detail: `${reason} ${early}`,
                       options: STOP_OPTIONS,
+                      leadsTo: STOP_LEADS_TO,
+                      why: STOP_WHY,
                       ...(input.caller === undefined ? {} : { threadId: input.caller.threadId }),
                       stop: heldStop,
                     }),
@@ -2154,27 +2358,47 @@ const make = Effect.gen(function* () {
             .filter((option) => option.length > 0);
           const detail = clipOptional(input.detail, 600);
           const ifNothing = clipOptional(input.ifNothing, 200);
-          // The same question asked again replaces the open one instead of stacking up.
-          const open = yield* sql<{ readonly id: string; readonly payload: string }>`
+          const why = clipOptional(input.why, DISCOVERY_ASK_LIMITS.why);
+          // Kept only when there is one line for each button that is shown.
+          const leadsTo =
+            options.length >= 2 && input.leadsTo?.length === options.length
+              ? input.leadsTo.map((note) => clip(note, DISCOVERY_ASK_LIMITS.optionNote))
+              : undefined;
+          // The same question asked again replaces the open one instead of stacking up. So does
+          // a question that explains its options, asked about an idea whose open question does
+          // not: that is the unexplained one asked again in other words.
+          const rows = yield* sql<{ readonly id: string; readonly payload: string }>`
             SELECT item_id AS id, payload_json AS payload FROM tide_discovery_items
             WHERE project_id = ${input.projectId} AND kind = 'decision' AND closed_at IS NULL
+            ORDER BY created_at, item_id
           `;
-          const same = open.find((row) => {
-            const stored = decodeDecision(row.payload);
-            return (
-              Option.isSome(stored) &&
-              stored.value.stop === undefined &&
-              stored.value.ideaId === input.ideaId &&
-              sameName(stored.value.question, question)
-            );
+          const open = rows.flatMap((row) => {
+            const stored = Option.getOrUndefined(decodeDecision(row.payload));
+            return stored === undefined ||
+              stored.stop !== undefined ||
+              stored.ideaId !== input.ideaId
+              ? []
+              : [{ id: row.id, stored }];
           });
+          const reworded =
+            input.ideaId === undefined || leadsTo === undefined || why === undefined
+              ? undefined
+              : open.find(({ stored }) => stored.leadsTo === undefined || stored.why === undefined);
+          const same = open.find(({ stored }) => sameName(stored.question, question)) ?? reworded;
+          // A reworded question is still answered to the thread that first asked it.
+          const answeredTo =
+            same !== undefined && same === reworded ? (same.stored.threadId ?? threadId) : threadId;
+          const chatThreadId = same?.stored.chatThreadId;
           const payload = encodeDecision({
             ...idea,
             question,
             ...(detail === undefined ? {} : { detail }),
             options: options.length >= 2 ? options : ["Yes", "No"],
+            ...(leadsTo === undefined ? {} : { leadsTo }),
+            ...(why === undefined ? {} : { why }),
             ...(ifNothing === undefined ? {} : { ifNothing }),
-            ...(threadId === undefined ? {} : { threadId }),
+            ...(answeredTo === undefined ? {} : { threadId: answeredTo }),
+            ...(chatThreadId === undefined ? {} : { chatThreadId }),
           });
           if (same === undefined) return yield* insertItem(input.projectId, "decision", payload);
           yield* sql`
@@ -2522,6 +2746,88 @@ const make = Effect.gen(function* () {
           ? undefined
           : Option.getOrUndefined(yield* loadIdea(input.projectId, input.ideaId).pipe(storage));
       const goal = goals.find((known) => known.id === (idea?.goalId ?? input.goalId));
+      if (input.decisionId !== undefined) {
+        const words = input.text?.trim() ?? "";
+        const [row] = yield* sql<{ readonly payload: string }>`
+          SELECT payload_json AS payload FROM tide_discovery_items
+          WHERE project_id = ${input.projectId} AND item_id = ${input.decisionId}
+            AND kind = 'decision' AND closed_at IS NULL
+        `.pipe(storage);
+        const decision =
+          row === undefined ? undefined : Option.getOrUndefined(decodeDecision(row.payload));
+        if (decision === undefined || words === "") {
+          return yield* new DiscoveryError({ reason: "not_found" });
+        }
+        const about =
+          decision.ideaId === undefined
+            ? undefined
+            : Option.getOrUndefined(
+                yield* loadIdea(input.projectId, decision.ideaId).pipe(storage),
+              );
+        const asked = goals.find((known) => known.id === about?.goalId);
+        const lead =
+          asked === undefined ? undefined : yield* leadOf(input.projectId, asked).pipe(storage);
+        const failed = (cause: unknown) =>
+          Effect.logWarning("discovery.board.tell-lead-failed", { cause }).pipe(
+            Effect.andThen(Effect.fail(new DiscoveryError({ reason: "send_failed" }))),
+          );
+        // The owner talks a question through with the goal's lead, in a side chat that has the
+        // lead's context and leaves its own conversation alone. One chat a question.
+        const open =
+          decision.chatThreadId === undefined
+            ? null
+            : yield* threads
+                .getThreadShell(decision.chatThreadId)
+                .pipe(Effect.orElseSucceed(() => null));
+        const chat =
+          open !== null && open.archivedAt === null
+            ? open.id
+            : lead === undefined
+              ? undefined
+              : yield* Effect.gen(function* () {
+                  const target = ThreadId.make(yield* random.uuidV4());
+                  yield* threads.dispatch({
+                    type: "thread.fork",
+                    commandId: CommandId.make(`discovery:chat:${target}`),
+                    createdBy: "user",
+                    creationSource: "server",
+                    sourceThreadId: lead,
+                    targetThreadId: target,
+                    sourcePoint: { type: "latest_stable" },
+                    sideChat: true,
+                    title: clip(`About: ${decision.question}`, 80),
+                  });
+                  yield* sql`
+                    UPDATE tide_discovery_items
+                    SET payload_json = json_set(payload_json, '$.chatThreadId', ${target})
+                    WHERE project_id = ${input.projectId} AND item_id = ${input.decisionId}
+                  `;
+                  return target;
+                }).pipe(Effect.catchCause(failed));
+        // A goal with no lead yet: the thread that asked answers for its own question.
+        const threadId = chat ?? decision.threadId;
+        if (threadId === undefined) return yield* new DiscoveryError({ reason: "no_lead_thread" });
+        const first = chat !== undefined && chat !== decision.chatThreadId;
+        const messageId = yield* send({
+          projectId: input.projectId,
+          threadId,
+          text:
+            chat === undefined
+              ? `Discovery board: before answering your question "${decision.question}", the owner asks:\n\n${words}\n\nAnswer in this thread, in plain words, and keep it short. The board shows your reply to the owner under the question, so it has to make sense to someone who has not read this thread. The question stays open: do not act as if it were answered.`
+              : first
+                ? chatOpening({ goal: asked, idea: about, decision, words })
+                : words,
+        }).pipe(Effect.catchCause(failed));
+        yield* recordTalk({
+          projectId: input.projectId,
+          about: { decisionId: input.decisionId },
+          text: words,
+          threadId,
+          messageId,
+        }).pipe(storage);
+        yield* changed(input.projectId);
+        return;
+      }
       if (input.ideaId !== undefined ? idea === undefined : goal === undefined) {
         return yield* new DiscoveryError({ reason: "not_found" });
       }
@@ -2604,7 +2910,7 @@ const make = Effect.gen(function* () {
                 ? input.text
                 : `Discovery board: the owner wrote about "${idea.name}" (idea \`${input.ideaId}\`):\n\n${input.text}`;
       if (text === undefined) return;
-      yield* send({
+      const messageId = yield* send({
         projectId: input.projectId,
         threadId,
         text,
@@ -2615,6 +2921,19 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
+      // The owner's own words get the thread's reply shown where they were written.
+      if (input.text !== undefined && input.tidy !== true && input.move?.answer === undefined) {
+        yield* recordTalk({
+          projectId: input.projectId,
+          about:
+            input.ideaId !== undefined
+              ? { ideaId: input.ideaId }
+              : { goalId: goal?.id ?? input.goalId ?? "" },
+          text: input.text,
+          threadId,
+          messageId,
+        }).pipe(storage);
+      }
       if (move !== undefined && goal !== undefined && input.move !== undefined) {
         const at = input.move.index;
         yield* markMoves({
@@ -2733,7 +3052,20 @@ const make = Effect.gen(function* () {
     return {
       board,
       yourGoalId: yourGoalId ?? null,
-      notes: led === undefined ? [] : leadNotes(led, board.ideas),
+      notes: [
+        ...(led === undefined ? [] : leadNotes(led, board.ideas)),
+        ...board.decisions
+          .filter(
+            (decision) =>
+              caller !== undefined &&
+              decision.threadId === caller.threadId &&
+              (decision.leadsTo === undefined || decision.why === undefined),
+          )
+          .map(
+            (decision) =>
+              `Your open question "${decision.question}" does not say what each option leads to or why you recommend the first, so the owner has to open your thread to answer it. Ask it again with \`t3_discovery_ask\`: the same \`text\` and \`options\`, plus \`optionNotes\` and \`why\`. It replaces the open one.`,
+          ),
+      ],
       ended: endedRows.flatMap((row) => {
         const ending = Option.getOrUndefined(decodeIdea(row.payload));
         if (ending?.ending === undefined) return [];
@@ -2792,6 +3124,7 @@ const make = Effect.gen(function* () {
       if (shell === null) return;
       const projectId = shell.projectId;
       if ((yield* boardRow(projectId))?.enabled !== 1) return;
+      yield* captureReplies(projectId, input.threadId, input.runId);
       const goalId = yield* goalOfThread(projectId, input.threadId);
       const goal = (yield* goalRows(projectId)).find((known) => known.id === goalId);
       if (goal === undefined || goal.leadThreadId === null || goal.paused === true) return;
@@ -2800,9 +3133,11 @@ const make = Effect.gen(function* () {
       const ideas = (yield* read(projectId)).ideas.filter((idea) => idea.goalId === goal.id);
 
       if (input.threadId !== lead && input.threadId !== deputy) {
-        // A delegated task's result already goes to the thread that started it.
+        // A delegated task's result already goes to the thread that started it, and a side chat
+        // is the owner talking, not work on the goal.
         if (
           shell.lineage.relationshipToParent === "subagent" ||
+          shell.lineage.sideChat === true ||
           shell.delegatedFrom !== undefined
         ) {
           return;
