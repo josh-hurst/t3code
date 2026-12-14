@@ -1662,15 +1662,15 @@ const make = Effect.gen(function* () {
         if (pending?.active || (!manual && !pending?.due)) return;
         if (!(yield* isEnabled(projectId))) return;
         const board = yield* read(projectId);
-        const lead = yield* Effect.gen(function* () {
-          for (const goal of board.goals) {
-            if (!goal.leadThreadId || goal.paused) continue;
-            const candidate = yield* threads.getThreadShell(goal.leadThreadId);
-            if (candidate && candidate.archivedAt === null && candidate.deletedAt == null)
-              return candidate;
+        let lead;
+        for (const goal of board.goals) {
+          if (!goal.leadThreadId || goal.paused) continue;
+          const candidate = yield* threads.getThreadShell(goal.leadThreadId);
+          if (candidate && candidate.archivedAt === null && candidate.deletedAt == null) {
+            lead = candidate;
+            break;
           }
-          return undefined;
-        });
+        }
         if (!lead) {
           if (manual) return yield* new DiscoveryError({ reason: "no_lead_thread" });
           return;
@@ -3828,7 +3828,12 @@ const make = Effect.gen(function* () {
           projectId: input.projectId,
           threadId,
           text: `Discovery board: "${idea.name}" (idea \`${input.ideaId}\`). ${MISSING_QUESTION} Include a recommendation, the reason and the consequences of each option. Do not start work or treat this request as an answer.`,
-        }).pipe(Effect.mapError(() => new DiscoveryError({ reason: "send_failed" })));
+        }).pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning("discovery.board.tidy-failed", { threadId, cause }),
+          ),
+          Effect.mapError(() => new DiscoveryError({ reason: "send_failed" })),
+        );
         return;
       }
       const text =

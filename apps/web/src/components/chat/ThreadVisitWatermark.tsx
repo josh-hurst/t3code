@@ -9,6 +9,7 @@ import { Atom } from "effect/reactivity";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";
 import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
+import { windowLooking } from "../../lib/windowLooking";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useUiStateStore } from "../../uiStateStore";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -50,10 +51,13 @@ function threadVisitTrackerFor(view: Window) {
     visit: threadEnvironment.visit,
     markLocalVisit: (ref, visitedAt) =>
       useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
-    looking: {
-      current: isViewed,
-      subscribe: (onChange) => subscribeDocumentActivity(onChange, view),
-    },
+    looking:
+      view === window
+        ? windowLooking
+        : {
+            current: isViewed,
+            subscribe: (onChange) => subscribeDocumentActivity(onChange, view),
+          },
   });
   threadVisitTrackers.set(view, tracker);
   return tracker;

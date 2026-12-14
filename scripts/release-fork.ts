@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- The fork release CLI runs system tools and reports build progress.
 // Stages signed macOS (Apple silicon and Intel) and unsigned Windows fork builds
 // for testing before publication.
 //   vp run release:fork [--install] [--arch x64]

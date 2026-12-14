@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - native ONNX inference runs in an isolated killable child process.
+// oxlint-disable effecttsgo/node-builtin-import -- native ONNX inference runs in an isolated killable child process.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
 import * as NodeSea from "node:sea";

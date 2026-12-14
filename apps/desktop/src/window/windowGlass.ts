@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Reads the Windows build number synchronously at window creation.
 import * as NodeOS from "node:os";
 
 import type * as Electron from "electron";

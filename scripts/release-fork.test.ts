@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- The release tests use temporary fixtures on disk.
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";

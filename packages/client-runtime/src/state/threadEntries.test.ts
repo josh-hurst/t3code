@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- A test lays commits out on local calendar days.
+// oxlint-disable effecttsgo/global-date -- A test lays commits out on local calendar days.
 import {
   EnvironmentId,
   MessageId,

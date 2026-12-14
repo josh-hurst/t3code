@@ -107,6 +107,11 @@ const make = Effect.gen(function* () {
         }),
       ).pipe(
         Effect.timeout(Duration.seconds(45)),
+        Effect.tapError((cause) =>
+          Effect.logWarning("discovery.exchange.transfer-failed", {
+            reason: typeof cause === "string" ? cause : cause._tag,
+          }),
+        ),
         Effect.mapError(
           () =>
             new OrchestratorMcpFailure({

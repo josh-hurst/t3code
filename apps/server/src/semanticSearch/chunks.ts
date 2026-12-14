@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - SHA-256 content hashes for chunk deduplication.
+// oxlint-disable effecttsgo/node-builtin-import -- SHA-256 content hashes for chunk deduplication.
 import * as NodeCrypto from "node:crypto";
 import type {
   IsoDateTime,

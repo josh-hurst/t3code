@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This entry point starts the Node HTTP listener and reads systemd credentials.
+// oxlint-disable effecttsgo/node-builtin-import -- This entry point starts the Node HTTP listener and reads systemd credentials.
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";

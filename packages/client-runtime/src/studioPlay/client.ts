@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off - This browser and WebView transport runs without an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- This browser and WebView transport runs without an Effect runtime.
 
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";

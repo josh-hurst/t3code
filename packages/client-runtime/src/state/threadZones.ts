@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Trail day groups use local calendar boundaries.
+// oxlint-disable effecttsgo/global-date -- Trail day groups use local calendar boundaries.
 import {
   autoSettlePostponedUntil,
   isThreadSetAside,

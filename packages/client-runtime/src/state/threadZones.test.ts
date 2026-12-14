@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Tests exercise local calendar day boundaries.
+// oxlint-disable effecttsgo/global-date -- Tests exercise local calendar day boundaries.
 import {
   EnvironmentId,
   MessageId,
