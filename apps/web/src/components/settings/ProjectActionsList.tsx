@@ -21,6 +21,7 @@ import { shortcutLabelForCommand } from "../../keybindings";
 import { commandForProjectScript } from "../../projectScripts";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { textDirection } from "../../textDirection";
 import { ScriptIcon } from "../projectScriptEditor";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
@@ -163,7 +164,9 @@ function KeepRunningActionRow({
       title={
         <span className="flex min-w-0 items-center gap-2">
           <ScriptIcon icon={script.icon} className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate">{script.name}</span>
+          <span dir={textDirection(script.name)} className="min-w-0 truncate">
+            {script.name}
+          </span>
           <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
             <T>keep running</T>
           </span>
@@ -288,7 +291,9 @@ export function ProjectActionsList({
         title={
           <span className="flex min-w-0 items-center gap-2">
             <ScriptIcon icon={script.icon} className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 truncate">{script.name}</span>
+            <span dir={textDirection(script.name)} className="min-w-0 truncate">
+              {script.name}
+            </span>
             {isKeepRunningProjectScript(script) ? (
               <span className="shrink-0 rounded-sm border border-border/60 px-1.5 py-px text-2xs font-normal text-muted-foreground">
                 <T>keep running</T>

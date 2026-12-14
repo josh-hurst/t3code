@@ -423,9 +423,9 @@ export function decodeScanCache(
     }
     // Keep history for deleted rollouts, but re-parse incompatible reducer state:
     // v13 1h cache writes, v14 Codex ledgers, v15 rewound Codex counters,
-    // v17 Claude attribution, v18 time-keyed Grok turns, v19 Grok modelCalls.
+    // v17 time-keyed Grok turns, v18 Grok modelCalls, v19 Claude thinking tokens.
     const legacy =
-      (entry.p === "claude" && version < 17) ||
+      (entry.p === "claude" && version < 19) ||
       (entry.p === "grok" && version < 19) ||
       (format.state !== undefined &&
         (version < 6 ||

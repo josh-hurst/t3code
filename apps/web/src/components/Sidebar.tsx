@@ -3163,15 +3163,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const from = folderOf(activeId);
     const to = folderOf(overId);
     if (from === undefined || to === undefined || from === to) return;
-    const keysOf = (group: SidebarProjectSnapshot) =>
-      group.memberProjects.map((member) => member.physicalProjectKey);
     // The folders shown set the order; projects without one follow them.
     const shown = new Set(projectFolders?.map((folder) => folder.group.projectKey));
     const order = [
       ...(projectFolders ?? []).map((folder) => folder.group),
       ...projectGroups.filter((group) => !shown.has(group.projectKey)),
     ];
-    reorderProjects(order.flatMap(keysOf), keysOf(from.group), keysOf(to.group));
+    reorderProjects(order, order.indexOf(from.group), order.indexOf(to.group));
     if (projectSortOrder !== "manual") {
       void updateClientSettings({ sidebarProjectSortOrder: "manual" });
     }

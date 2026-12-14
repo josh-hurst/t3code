@@ -36,7 +36,7 @@ import * as ThreadEntryStore from "./ThreadEntryStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadRegroupService from "./ThreadRegroupService.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 const projectId = ProjectId.make("project:thread-regroup");

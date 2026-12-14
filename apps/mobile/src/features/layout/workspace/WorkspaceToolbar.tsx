@@ -25,6 +25,7 @@ import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { workspaceListFilterIcon } from "./WorkspaceListHeader.types";
 import { useHomeListFilter } from "../../home/useHomeListFilter";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
+import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
 
 const SEARCH_LABELS = {
   threads: msg("Search threads"),
@@ -55,6 +56,7 @@ export function WorkspaceToolbar(props: {
   const { layout, togglePrimarySidebar } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const searchRef = useRef<SearchBarCommands>(null);
+  const openPullRequestReference = useOpenPullRequestReference();
   const settingsMenu = useSettingsEnvironmentMenu();
   const homeFilter = useHomeListFilter();
   // The Settings list takes the selected tab's place, so search follows it.
@@ -221,6 +223,10 @@ export function WorkspaceToolbar(props: {
                   onBlur: () => workspace.dispatch({ type: "expand", tab: selectedTab }),
                   onSearchButtonPress: () => {
                     if (selectedTab === "threads") searchHistory.remember(tab.query);
+                    if (selectedTab === "pullRequests" && openPullRequestReference(tab.query)) {
+                      workspace.dispatch({ type: "query", query: "", tab: selectedTab });
+                      searchRef.current?.setText("");
+                    }
                     searchRef.current?.blur();
                   },
                   onChangeText: ({ nativeEvent }) => {

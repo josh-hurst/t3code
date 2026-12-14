@@ -13,7 +13,6 @@ it("records from the chosen microphone, cancels an unanswered prompt, and stops 
     {
       getMicrophoneId: async () => "blue-yeti",
       onLevel: vi.fn(),
-      onDurationLimit: vi.fn(),
       onError: vi.fn(),
     },
     async () => ({ locale: "en", transcribe: async () => "" }),
@@ -73,7 +72,6 @@ it("waits for desktop call muting before recording and releases it on stop or ca
       getMicrophoneId: () => "",
       setDictationRecording: setRecording,
       onLevel: () => {},
-      onDurationLimit: () => {},
       onError: () => {},
     },
     async () => ({ locale: "en", transcribe: async () => "" }),
@@ -94,7 +92,7 @@ it("waits for desktop call muting before recording and releases it on stop or ca
     const recording = new AbortController();
     await capture.transcriber.prepare({ signal: recording.signal });
     await capture.recorder.prepareToRecordAsync(recording.signal);
-    capture.recorder.record({ forDuration: 60 });
+    capture.recorder.record();
     await capture.recorder.stop();
     recording.abort();
     expect(setRecording.mock.calls).toEqual([[true], [false], [true], [false]]);

@@ -1,4 +1,6 @@
 import { useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { useMemo } from "react";
 
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
@@ -24,7 +26,10 @@ export function useHomeListFilter(threads = NO_THREADS, onSelectThreads?: () => 
   const m = useMessages();
   const projects = useProjects();
   const { environments: workspaceEnvironments } = useWorkspaceState();
-  const environments = homeListFilterEnvironments(workspaceEnvironments);
+  const environments = homeListFilterEnvironments(
+    workspaceEnvironments,
+    useAtomValue(threadListEnvironmentsAtom).machineByEnvironmentId,
+  );
   const availableEnvironmentIds = useMemo(
     () => new Set(environments.map((environment) => environment.environmentId)),
     [environments],

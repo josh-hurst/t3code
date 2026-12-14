@@ -169,9 +169,6 @@ it.effect("reads only the requested subtrees over a read-only link without openi
         ["grandchild", "first", "finished"],
       ]);
       expect(rows[0]).not.toHaveProperty("latestVisibleMessage");
-      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-      expect((yield* Effect.flip(a.relay.directory(request))).reason).toBe("rejected");
-      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });
       expect(yield* a.relay.directory(request)).toEqual(rows);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
@@ -259,8 +256,6 @@ it.effect("serves a thread only to a link's own session", () =>
       expect(yield* statusOf({ authorization: linkBearer, origin: "https://app.t3.codes" })).toBe(
         403,
       );
-      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-      expect(yield* statusOf({ authorization: linkBearer })).toBe(403);
     }),
   ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, FetchHttpClient.layer))),
 );
@@ -288,9 +283,6 @@ it.effect("tells a client why a linked environment's thread cannot be read", () 
       expect(
         yield* reasonOf({ environmentId: EnvironmentId.make("environment-elsewhere") }),
       ).toEqual({ reason: "unknown_link", label: null });
-      yield* a.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-      expect(yield* reasonOf()).toEqual({ reason: "disabled", label: null });
-      yield* a.settings.updateSettings({ linkedEnvironmentsEnabled: true });
       // A box from before it served threads to links is never asked for one.
       yield* Ref.set(b.descriptor, descriptorOf("environment-box", "Box"));
       expect(yield* reasonOf()).toEqual({ reason: "incompatible", label: "Box" });

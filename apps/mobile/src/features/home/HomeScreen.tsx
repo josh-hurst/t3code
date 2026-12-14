@@ -1153,7 +1153,13 @@ export function HomeScreen(props: HomeScreenProps) {
                         : olderSettledShelf.failed
                           ? { state: "failed" as const }
                           : {})}
-                      onPress={() => showMoreOlderSettled(olderSettledShelf, showMoreSettled)}
+                      onPress={() =>
+                        showMoreOlderSettled(
+                          olderSettledShelf,
+                          olderSettledShelf.failed,
+                          showMoreSettled,
+                        )
+                      }
                     />
                   ) : null
                 }

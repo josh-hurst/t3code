@@ -37,6 +37,7 @@ type Options = NativeStackNavigationOptions & {
   readonly unstable_navigationItemStyle?: "editor" | "navigator";
   readonly unstable_headerMinimizationBehavior?: StackHeaderMinimizationBehaviorIOS;
   readonly headerSubtitle?: string;
+  readonly headerTitleMenu?: StackHeaderMenuIOS;
   readonly unstable_headerSubtitle?: string;
   readonly headerSubtitleStyle?: { color?: string; fontSize?: number; fontFamily?: string };
   readonly unstable_headerCenterItems?: () => NativeStackHeaderItem[];
@@ -329,6 +330,7 @@ export function V5StackHeader(props: {
         subtitle={options.unstable_headerSubtitle ?? options.headerSubtitle}
         backButtonHidden={options.headerBackVisible === false}
         ios={{
+          titleMenu: options.headerTitleMenu,
           navigationItemStyle: options.unstable_navigationItemStyle,
           // Opt-ins apply only where the Duo is short: folded, or held landscape. The Duo
           // resolves `automatic` to minimize on scroll, so the tall unfolded display opts out.
@@ -368,9 +370,6 @@ export function V5StackHeader(props: {
           trailingItems: trailing,
           titleItem: isValidElement(titleElement)
             ? { id: "title", render: () => titleElement }
-            : undefined,
-          titleMenu: options.unstable_headerTitleMenu
-            ? convertMenu(options.unstable_headerTitleMenu, "title-menu")
             : undefined,
           largeTitleEnabled: options.headerLargeTitle,
           backButtonDisplayMode: options.headerBackButtonDisplayMode ?? "minimal",

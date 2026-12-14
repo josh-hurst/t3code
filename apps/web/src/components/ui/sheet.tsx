@@ -3,9 +3,9 @@ import { useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { cn } from "~/lib/utils";
-import { useAppWindow } from "~/lib/appWindow";
 import { Button } from "~/components/ui/button";
 import { ControlledOpenContext, renderRetainedPopup } from "~/components/ui/dialog";
+import { usePortalContainer } from "./portal-container";
 
 function Sheet<Payload>(props: SheetPrimitive.Root.Props<Payload>) {
   return (
@@ -15,14 +15,8 @@ function Sheet<Payload>(props: SheetPrimitive.Root.Props<Payload>) {
   );
 }
 
-function SheetPortal({ container, ...props }: SheetPrimitive.Portal.Props) {
-  const view = useAppWindow();
-  return (
-    <SheetPrimitive.Portal
-      container={container === undefined ? view.document.body : container}
-      {...props}
-    />
-  );
+function SheetPortal(props: SheetPrimitive.Portal.Props) {
+  return <SheetPrimitive.Portal container={usePortalContainer()} {...props} />;
 }
 
 function SheetBackdrop({ className, ...props }: SheetPrimitive.Backdrop.Props) {

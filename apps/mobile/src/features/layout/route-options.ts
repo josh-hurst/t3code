@@ -163,14 +163,17 @@ export function immersiveRoute(
      * MainActivity on every configuration change (withAndroidTabletOrientation).
      */
     readonly landscape?: boolean;
+    /** Keep the side rail and let the screen apply its own safe area. */
+    readonly spansRail?: boolean;
   } = {},
 ) {
   return {
     presentation: "fullScreenModal",
     headerShown: false,
     gestureEnabled: false,
-    ...(options.fullWidth
-      ? { sheetPrefersHorizontalBars: true, nativeContentInsetHorizontally: false }
+    ...(options.fullWidth ? { sheetPrefersHorizontalBars: true } : undefined),
+    ...(options.fullWidth || options.spansRail
+      ? { nativeContentInsetHorizontally: false }
       : undefined),
     ...(options.hideSystemBars
       ? { autoHideHomeIndicator: true, navigationBarHidden: true, statusBarHidden: true }
