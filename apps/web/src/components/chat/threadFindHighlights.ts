@@ -148,7 +148,10 @@ export function collectThreadFindRanges(container: HTMLElement, query: string): 
 
   for (const scope of container.querySelectorAll(THREAD_FIND_TEXT_SELECTOR)) {
     if (scope.parentElement?.closest(THREAD_FIND_TEXT_SELECTOR)) continue;
-    const rowId = scope.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id");
+    // Several agent messages can share one virtual row. Matches use each message's own entry id.
+    const rowId =
+      scope.closest("[data-thread-find-entry]")?.getAttribute("data-thread-find-entry") ??
+      scope.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id");
     if (!rowId) continue;
     for (const run of collectFindRuns(scope)) {
       for (const offset of findThreadSearchOccurrences(run.text, query)) {
@@ -293,6 +296,7 @@ export function useThreadFindHighlights(input: {
         "hidden",
         "data-thread-find-fold",
         "data-timeline-row-id",
+        "data-thread-find-entry",
         "data-thread-find-text",
         "data-thread-find-ignore",
       ],

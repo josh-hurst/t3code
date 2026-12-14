@@ -1,97 +1,114 @@
 # Discovery
 
-Discovery is a board for research projects: mathematics, science, any work where agents chase an open question instead of shipping a change. It answers four things at a glance: what is being pursued next, what needs you, how far along each idea is, and what happened to everything that stopped.
-
-Discovery is turned on per project. Projects without it work exactly as before.
+Discovery keeps the results, decisions and open questions for a research project together. Turn it on for the projects that need it. Your other projects keep their usual workflow.
 
 ## Turn it on
 
-Run **Open Discovery** from the command palette, pick the project, and press **Turn on Discovery for this project**. Once any project has a board, a telescope button in the sidebar footer opens it.
+Run **Open Discovery** from the command palette, pick the project, and press **Turn on Discovery for this project**. Choose the project under **Discovery** in the sidebar to open its board. Use **Rules** to turn Discovery off and return its conversations to the usual lists.
 
-Agents in that project's threads now have the board's tools. You do not need to explain them: tell an agent what you are after and what counts as worth the effort, and it writes the goal to the board. The first thread to do that becomes the goal's **lead thread**.
+Tell an agent what you are trying to find and what would count as success. The first thread to record the goal becomes its **lead**. You can start another goal from a separate thread in the same project. Each goal has its own lead, rules and plan.
 
-## Several goals on one board
+## Find a conversation
 
-A board can hold more than one goal, such as a mathematics problem and a patent search. Start each from its own thread: tell that thread what you are after, and it writes a separate goal with its own bar, standing rules and lead thread. Threads it starts work on the same goal without being told.
+Each Discovery project occupies one row. Expand the arrow for the lead, deputy and **All threads**. The project name opens the board. Select the request count to go straight to **Needs you**.
 
-The board groups its ideas under each goal, and each goal has its own box for talking to its lead. **For you to do** still collects everything in one place. An idea that no goal's threads took up is listed under **No goal**; ask an agent to file it under the right one.
+**Threads** includes active and finished research, side chats and older standalone assignments. Search by title, idea, role or model. To bring an older chat into the group, choose **Other chats**, open its menu and select **Group in Discovery**. To keep one in the usual list, select **Show in main sidebar**. **Use automatic grouping** undoes your choice. These choices are local to this device. They leave the work and its history alone.
 
-## Read the board
+## Catch up on results
 
-Each goal opens with a sentence or two on where it stands, written by the thread that runs it. Under that are its ideas, and everything about an idea is on its own card: how far along it is, what the goal does on it next, and anything it needs from you.
+Open **Updates** to see what changed. The board highlights one result per idea, with new results first. Pick a category to see the ideas behind its count. Select it again or use **Show all updates** to go back.
 
-An idea that needs you comes first, as a card the width of the board with the question inside it. The rest are tiles in the order the goal plans to work on them. Ideas the goal is holding, not pursuing, are counted in one line under the tiles, and **Show** lists them.
+| Category           | What it means                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Verified wins**  | The agent reported success and a different model recorded a check of the result after the latest attempt.                                            |
+| **Major advances** | A breakthrough removed a significant obstacle, or an agent reported reaching the target. The flag marks a result that still needs verification.      |
+| **Progress**       | A measure improved, a step was completed or an agent recorded a finding. Where possible, the board shows the previous and current measures together. |
+| **Blocked**        | Work has hit an obstacle. A **Setback** can mean a measurement failed or was excluded. Only **Needs you** asks for action.                           |
 
-**Ask for an update** sends the lead thread a request to write where the goal stands again, ask any open question with its options explained, and rewrite ideas that are wordy or that list no steps after the current one. It asks for records only, not research. Use it after importing old threads, or whenever the board looks out of date.
+A new result stays highlighted until you press **Mark all as seen** on this device or later work supersedes it. This clears the new markers for the whole project, including collapsed highlights. The category counts include earlier results. **No new highlights** means you’ve caught up.
 
-Each tile is one idea. Its name comes first, then a coloured status:
+The symbol beside the project marks its most significant unseen result. Choose the symbol to filter by that outcome. The trophy counts unseen verified wins. Use **Show all updates** to return to the full feed. If several projects have updates, **Open Discovery** in the command palette chooses the project with the most significant unread result.
 
-| Status                  | Meaning                                                            |
-| ----------------------- | ------------------------------------------------------------------ |
-| Waiting on you          | An agent asked you something and is holding until you answer.      |
-| Verified win            | The result holds, and a thread on a different model checked it.    |
-| Blocked                 | Stopped by something inside the work, such as a scorer that fails. |
-| Waiting on someone else | An outside person or service has to reply.                         |
-| Slow                    | Being worked on, with no recent gain.                              |
-| Getting closer          | The measure moved lately.                                          |
+**Latest activity** shows recent reports, attempts, setbacks, decisions and messages in time order. Repeated reports are grouped together. A retracted win or a resolved blocker stays in the history with a **Previous** label and drops out of the highlights. Select a result to see the idea, the evidence and what happens next. Close it to return to the same place. For work that predates the history, the board can show the current report and completed steps without treating them as new discoveries.
 
-Below that are the idea's steps from the first to the finish: the ones done, the step being worked on with its measure, and every step still ahead. Then what the result would be worth.
+## Handle what needs you
 
-The last two marks are the board's own, and no agent can tick them. **Checked by another model** is ticked once a thread on a different model has recorded a check. The goal's finish, such as **Problem solved**, is ticked only on a verified win. An idea that passed every test an agent set for it still shows both as open, so a tile never reads as nearly finished when the result has only been vetted.
+**Needs you** counts open questions, outstanding tasks and requests in a thread that require your input. The count changes as work comes in or gets resolved. A routine problem the deputy can handle stays with the deputy.
 
-The steps come from the goal's **stages**, which the lead writes once for each kind of idea the goal produces, along with what the finish is called. The last stage of each list is where an idea sits when its result is true but its measure has not reached the goal's bar yet. An agent only says which stage an idea is at, and the board lists the rest as work still ahead. When the lead rewrites the stages, every idea on them shows the new ones. A decision of yours is never a stage: the idea waits at the stage it is in. A tile says **Later steps not listed** when an agent listed its own steps and stopped at the current one although nobody has checked the result yet.
+- Read the recommended option, why the agent chose it and what each choice would do. Choose an option or write your own answer with **Something else**.
+- **Talk it through** opens a side chat with the lead’s context. You can ask for an explanation without answering or starting work. **Ask for options** requests the missing choices when an idea is waiting on you without a question.
+- If you already answered elsewhere, use **Already handled** and confirm to close the question without sending another instruction. An early stop that needs your decision still requires an answer.
+- **Possibly resolved** groups older questions from before agents could link a decision to a question. You’ll see the later decision on the same idea so you can judge whether it applies. These questions stay open for review and are excluded from the count. Choose **Original options** if you still want to answer. A current hold still takes priority.
+- A new question stays in **Needs you** while other work continues. If the agent has started new work on this goal since asking, check the names before opening **Original options**. This helps you avoid starting the same work twice. If you answered in chat, the agent can record the outcome against that specific question. A new plan or a separate decision won’t clear it.
+- Tick a task under **For you to do** when you finish it. You can undo this under **Recently completed**. Open a thread request to handle an approval or a question that requires the thread.
 
-Tiles are kept short on purpose. Open one for the idea's background, the result of each finished step and everything that was tried.
+## Follow an idea
 
-## Answer without opening a thread
+**Ideas** groups active work by goal. Search or filter by status. A tile shows the idea’s current step, latest measure and next move. Open it for the background, remaining steps, decisions, messages and attempts. You can send a suggestion straight from the idea.
 
-You should rarely need to open a thread. Everything that needs you is answered on the idea's own card:
+When a result has supporting evidence, open the idea to see what was tested, how large the change was, where it applies, whether it could be valuable and what else is worth trying. Each assessment can have its own source. A repeat can confirm a measurement while its real-world impact remains unknown.
 
-- A question comes with a button for each option, the one the agent recommends first. Beside each button is what choosing it leads to, and under the first is why the agent recommends it. Press one, or press **Something else** to type an answer the buttons do not cover. The answer goes to the thread behind the work, and the idea goes back to work.
-- **Talk it through** opens a chat about that question inside the card, for when you want an option explained or want to push back before you choose. It is a side chat with the lead's context, so it knows the work but does not fill the lead's thread, and it neither answers the question nor starts any work. The replies appear in the card.
-- An idea that is waiting on you with no question filed has **Go ahead**, which tells the agent to do what it recommended, and **Shelve it**.
-- Open any idea and write in its box to say what to do next, push back or add a hunch. It goes to the top-level thread that works on that idea, and the reply appears under the box.
-- **Talk to the lead** at the bottom of each goal sends a thought, a question or a rule to that goal's lead thread. What you wrote and what the lead said back stay there, in order.
+The lead sets the stages for each type of work. The last two marks track an independent check and the goal’s finish, such as **Problem solved**. Completing every planned step alone leaves these marks open. An idea that needs a decision stays at its current stage while it waits.
 
-**For you to do** lists things only you can do, such as sending a message to someone.
+The goal panel shows where things stand and what is **Up next**. On a narrow screen open **Goal and lead**. Choose a goal to see its plan or **Talk to the lead**. After importing older work, **Ask for an update** asks the lead to refresh the records, explain open choices and fill in missing steps without launching more research.
+
+## Check the next experiment
+
+With an administrative session, open **Missions** to see the assignment, latest observation, blocker and next test for each idea. Expand **Methods ruled out** to see what was tried. Open a worker or an idea to read more.
+
+With a paired research coordinator, **Still charged** shows the slots reserved for exploration, invention and persistence. A worker can report an end while its slot stays reserved until cleanup is confirmed. **Why these experiments?** compares the reservations with alternatives and explains skipped work. Reading or refreshing the snapshot never starts a job or changes priorities.
+
+If a managed experiment loses its supporting files, **Evidence withdrawn** keeps the original verdict visible in history. Dependent tests and credit wait for the original evidence to be restored and checked again.
 
 ## Leave it running
 
 A goal keeps working while you are away. You do not have to keep a thread open or check in.
 
-- You talk to a goal's **lead** thread. Once the goal has other threads, the board starts a **deputy** thread under the lead, on the lead's model, and links it beside the lead on the board.
-- When a thread on the goal finishes a run, the deputy is told, not the lead. It reads the result and decides what happens next: start the next thing itself, or bring it to the lead. The lead hears only what matters, so its thread stays readable.
+- You talk to a goal's **lead** thread. When the lead has work to hand out, the board starts a **deputy** thread under it, on the lead's model.
+- The deputy chooses experiments and starts workers as subagents. It takes significant findings, setbacks, changes of direction and decisions to the lead. Routine job receipts stay with the deputy.
+- Select the thread counts in the goal panel to see who is working on each machine. **Active** follows running work and requests down each branch. Choose **All** to expand earlier assignments, or search for a conversation to reveal its path. Select a row to open it on the right machine.
+- Counts include each conversation once, even in collapsed branches. **Finished** includes failed and interrupted runs. If a machine cannot confirm a status, the board lists it separately until you refresh or the connection recovers.
 - What you tell the lead that changes the work, the lead passes to the deputy.
 - When the goal stops while its plan still has a move that is not waiting on you, the board sends the deputy back to that move. A goal worked by its lead alone has no deputy, and the lead is sent back instead.
 - A question does not stop the rest. The agent files it on the idea's card and carries on with whatever does not depend on the answer. When you answer, the thread that asked is told and picks the work up again.
 
-What stays waiting is only what is yours: an idea that shows **Waiting on you**, and anything waiting on someone outside.
+If the goal is sent back twice and nothing new is recorded, the board leaves it alone and says so on the goal. New work lets the board try again.
 
-If the goal is sent back twice and nothing new is recorded, the board leaves it alone and says so on the goal, so a stuck agent cannot spend the night repeating itself. It is sent back again as soon as work is recorded.
+**Pause** stops the board from waking the goal’s threads and asks the lead and deputy to stop. **Resume** starts it again. A run that hits a usage limit or an error is not retried by the board. The computer has to stay awake.
 
-**Pause** on a goal stops the board from waking any of its threads and tells the lead and the deputy to stop; **Resume** starts it again. A run that hits a usage limit or an error is not retried by the board, and the computer has to stay awake.
+For a blind repeat, ask the deputy to start a fresh, scoped assignment containing only the frozen test and its inputs. T3 withholds the board, earlier thread context and T3 tools from this worker. A local blind worker can’t take follow-up messages. If the instructions change, ask the deputy for a fresh assignment.
+
+A worker can still read files that its provider can access. For a fully isolated test use a workspace containing only the allowed inputs. If the worker encounters an earlier answer, record the exposure and use a fresh worker for the repeat.
+
+For an independent check of a specific attempt, give the deputy a self-contained test and ask it to use a verifier on the board’s host. The verifier must use a different model. Its report needs the observation and a source. T3 checks the original assignment and run, and sets aside a result if the claim changed or the verifier saw an earlier answer. A refutation marks the idea blocked. A supporting check leaves the decision about the full goal open.
+
+## Get an independent review
+
+Open **Rules** and choose **Review now**. A fresh reviewer uses the first active lead’s model to examine results, open questions and the shelf across the project. It looks for missed opportunities, shared assumptions and tests worth trying. On large boards it gets a condensed view with a coverage count. If your project has a registered research coordinator, the reviewer can also see its read-only summary of experiments, independent checks and earlier rejections.
+
+The latest report goes directly to **Updates**. Expand it to read the recommendations or open the review thread. The last three reports are in **Rules**. A recommendation leaves your decisions, assignments and shelved ideas in place.
+
+To repeat the review after 10, 25 or 50 new results, choose an interval in **Rules**. Each review uses a model turn. Choose **Off** to stop future automatic reviews. Automatic reviews start off.
 
 ## How hard was it tried
 
-Open a tile to see every way the agents named for attacking the idea, how many attempts each got, and four numbers T3 Code counts itself: ways tried, attempts, threads and models that worked on it, and whether another model checked the result. Agents cannot write those numbers.
+Open a tile to see the approaches agents tried and the number of attempts for each. T3 Code counts the attempts, threads and models involved and tracks whether a different model checked the result.
 
-The board holds agents to a few rules:
-
-- Only a test or a cited source can kill an idea or close a way. A stop that is only argued for goes to the shelf as **Never tested**.
-- If an agent asks to stop while a way has had fewer than three attempts, or was named and never tried, the stop is not recorded. It becomes a question for you: **Push harder** or **Let it stop**.
-- A result shows as a win only after a thread on a different model records a check.
+Only a test or a cited source can rule out an idea or close an approach. If an agent asks to stop before trying a named approach three times, you may be asked to **Push harder** or **Let it stop**. An idea that was never tried stays on the shelf as **Never tested**.
 
 ## The shelf
 
-**Show** on the shelf strip lists everything that ended, with why, what would make it worth picking up again, and what it left behind. Filter by how it ended. Open an idea and press **Reopen** to put it back on the board; **Shelve** on an active idea moves it to the shelf.
+**Shelf** collects ideas that ended, why they stopped, what they left behind and what might make them worth trying again. Search the loaded ideas or filter by outcome. Open an idea and press **Reopen** to put it back on the board.
 
-When an idea ends, by your **Shelve** or by an agent, the threads that worked on it are settled. A thread that still works on another idea stays, and so do a goal's lead and deputy.
+Use **Shelve** on an active idea to move it to the shelf and clear its open questions. Later evidence can be attached while your hold stays in place. Use **Reopen** to release it. Unfinished tasks for that idea leave **Needs you** until you reopen it. If a test or a source rules out an idea, its earlier requests also wait on the shelf until you reopen it. You’ll still see new follow-up questions and requests about a win.
+
+When an idea ends, the threads that worked on it are settled. A thread that still works on another idea stays, and so do the goal’s lead and deputy.
 
 ## Import old threads
 
-Drag a thread from the sidebar onto the board, or select several and drag them together. They collect in a tray at the top. **Start import** opens a new thread in the project with the request written out: pick the model and send.
+Drag a thread from the sidebar onto the board, or select several and drag them together. They collect in a tray at the top. **Start import** opens a new thread in the project with the request filled in. Pick the model and send.
 
-The agent reads each thread and its sub-threads and records what it finds, one idea at a time, so the board fills while it works. Imported ideas are marked as such when you open them. Their ways and attempts are the reading agent's account of the old threads; which threads and models worked on an idea is still checked by T3 Code, and the thread that did the reading is not counted.
+The agent reads each thread and its sub-threads and records what it finds, one idea at a time, so the board fills while it works. Imported ideas are marked as such when you open them. The importing agent describes the approaches and attempts. T3 Code checks which threads and models worked on the idea and excludes the importing thread.
 
 - Each idea is filed under the goal it worked toward. If the board has no such goal, the agent adds it from what you wrote in the old threads. The goal's lead is the top-level thread that ran the old work, not the thread that did the import.
 - Where old work stopped on a call only you can make, the agent files that question so you can answer it from the board.
@@ -101,13 +118,9 @@ The agent reads each thread and its sub-threads and records what it finds, one i
 
 ## Computer and cloud
 
-The panel beside the board shows the CPU, memory and disk of the machine the agents run on. Under it, **Cloud** lists the rented machines agents say they launched: what each is for, what it costs an hour, what it has cost so far, and when its shutdown timer ends.
+Expand **Machines** in the goal panel for CPU, memory and disk usage on the host. You can also check what each rented machine is for, its hourly cost, what it has cost so far and when its shutdown timer ends.
 
-T3 Code also asks AWS what is running, using the AWS command line on the machine the agents run on, and shows where the two disagree:
-
-- a recorded machine AWS does not list, which usually means it ended and nobody marked it;
-- a machine recorded as stopped that AWS still lists;
-- machines running on AWS that no agent recorded on this board.
+T3 Code checks the host’s AWS command line for running machines. It flags machines that are missing from AWS, still running after being marked stopped or running without a record on this board.
 
 It reads one region, the one the AWS command line is set to, and never starts or stops a machine. **Mark stopped** only changes the record. Without the AWS command line, the panel shows what agents recorded and says it was not checked.
 

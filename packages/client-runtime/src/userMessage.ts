@@ -2,12 +2,16 @@ import {
   type ChatAttachment,
   type ChatFileAttachment,
   type GuestMessageAttribution,
+  isThreadMoveMessage,
+  type OrchestrationV2LinkedSender,
   type OrchestrationMessageContext,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2IdleCompaction,
   type OrchestrationV2UserMessageInputIntent,
+  type RunId,
   ScheduledTaskId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -16,7 +20,7 @@ import {
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
-import { msg } from "gt-i18n";
+import { msg, part, plural } from "gt-i18n";
 
 /** The working row while T3 Code's own compaction runs. */
 export const IDLE_COMPACTING_LABELS = {
@@ -119,8 +123,73 @@ export function resolveUserMessagePresentation(message: {
 }
 
 type GroupableUserMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
-  readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
+  readonly inputIntent?: OrchestrationV2UserMessageInputIntent | undefined;
 };
+
+export const AGENT_MESSAGES_LABEL = msg("Agent messages");
+export const agentSenderCount = (count: number) =>
+  msg`${plural({ count }, { one: part`${{ count }} agent`, other: part`${{ count }} agents` })}`;
+
+type TimelineMessage = GroupableUserMessage & {
+  readonly id: string;
+  readonly runId: RunId | null;
+  readonly senderThreadId?: ThreadId;
+  readonly linkedSender?: OrchestrationV2LinkedSender;
+};
+
+// A parent can send the assignment starting the run too. It stays in the conversation.
+export function isAgentUpdate(message: TimelineMessage): boolean {
+  return (
+    message.role === "user" &&
+    message.createdBy === "agent" &&
+    message.runId !== null &&
+    (message.senderThreadId !== undefined || message.linkedSender !== undefined) &&
+    message.inputIntent !== "turn_start" &&
+    message.inputIntent !== "queued_turn" &&
+    !isThreadMoveMessage(message) &&
+    resolveUserMessagePresentation(message).attribution === "agent"
+  );
+}
+
+export function groupAgentMessages<Row, Entry extends Row & { readonly message: TimelineMessage }>(
+  rows: Row[],
+  asMessage: (row: Row) => Entry | undefined,
+  renderGroup: (id: string, messages: readonly Entry[], senderCount: number) => Row[],
+  revealedMessageId?: string | null,
+): Row[] {
+  const byRun = new Map<RunId, Entry[]>();
+  for (const row of rows) {
+    const entry = asMessage(row);
+    if (!entry?.message.runId || !isAgentUpdate(entry.message)) continue;
+    const group = byRun.get(entry.message.runId);
+    if (group) group.push(entry);
+    else byRun.set(entry.message.runId, [entry]);
+  }
+
+  if (byRun.size === 0) return rows;
+  const replacements = new Map<Row, Row[] | null>();
+  for (const [runId, messages] of byRun) {
+    if (messages.length < 2 || messages.some(({ message }) => message.id === revealedMessageId))
+      continue;
+    const senders = new Set<string>();
+    for (const entry of messages) {
+      const { linkedSender, senderThreadId } = entry.message;
+      senders.add(
+        linkedSender ? `${linkedSender.environmentId}\0${linkedSender.threadId}` : senderThreadId!,
+      );
+      replacements.set(entry, null);
+    }
+    replacements.set(messages[0]!, renderGroup(`agent-messages:${runId}`, messages, senders.size));
+  }
+  if (replacements.size === 0) return rows;
+  const result: Row[] = [];
+  for (const row of rows) {
+    const replacement = replacements.get(row);
+    if (replacement === undefined) result.push(row);
+    else if (replacement) result.push(...replacement);
+  }
+  return result;
+}
 
 export function resolveUserMessageGrouping(
   message: GroupableUserMessage | undefined,

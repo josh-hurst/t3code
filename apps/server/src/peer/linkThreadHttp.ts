@@ -3,11 +3,15 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadStreamItem,
   PEER_LINK_THREAD_HISTORY_ROUTE,
+  PEER_LINK_THREAD_DIRECTORY_ROUTE,
+  PeerLinkDirectoryRoots,
+  type PeerLinkThreadDirectory,
   PEER_LINK_THREAD_ITEM_ROUTE,
   PEER_LINK_THREAD_STREAM_ROUTE,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -42,7 +46,7 @@ const refusal = (status: number, error: string) =>
  * Admits a peer link's session, as `/mcp` does: no browser origin, the link's own bearer, and the
  * Linked environments beta on here. Every access level may read, as each reads through `/mcp`.
  */
-const admitLink = Effect.gen(function* () {
+const admitPeer = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   if (request.headers.origin !== undefined) return refusal(403, "origin_not_allowed");
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
@@ -57,18 +61,8 @@ const admitLink = Effect.gen(function* () {
   if (client._tag === "None") return refusal(401, "unauthorized");
   if (!client.value.peerLink) return refusal(403, "not_a_link_session");
   if (!(yield* linksEnabled)) return refusal(403, "linked_environments_off");
-  const params = new URLSearchParams(request.url.split("?", 2)[1] ?? "");
-  const threadId = params.get("thread");
-  if (!threadId) return refusal(400, "invalid_request");
-  const threads = yield* ThreadManagement.ThreadManagementService;
-  const shell = yield* threads.getThreadShell(ThreadId.make(threadId)).pipe(Effect.option);
-  if (shell._tag === "None") return refusal(500, "thread_read_failed");
-  if (shell.value === null || shell.value.deletedAt !== null) {
-    return refusal(404, "thread_not_found");
-  }
   return {
-    threadId: shell.value.id,
-    params,
+    request,
     linkExpiresAt: client.value.linkExpiresAt,
     /** Completes once the link's session or the beta no longer admits it. */
     revoked: Effect.all([verify, linksEnabled]).pipe(
@@ -78,6 +72,20 @@ const admitLink = Effect.gen(function* () {
       }),
     ),
   };
+});
+
+const admitLink = Effect.gen(function* () {
+  const peer = yield* admitPeer;
+  if (HttpServerResponse.isHttpServerResponse(peer)) return peer;
+  const params = new URLSearchParams(peer.request.url.split("?", 2)[1] ?? "");
+  const threadId = params.get("thread");
+  if (!threadId) return refusal(400, "invalid_request");
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const shell = yield* threads.getThreadShell(ThreadId.make(threadId)).pipe(Effect.option);
+  if (shell._tag === "None") return refusal(500, "thread_read_failed");
+  if (shell.value === null || shell.value.deletedAt !== null)
+    return refusal(404, "thread_not_found");
+  return { ...peer, threadId: shell.value.id, params };
 });
 
 const withLinkExpiry = (
@@ -91,6 +99,71 @@ const withLinkExpiry = (
         McpInvocationContext.LINK_EXPIRES_AT_HEADER,
         DateTime.formatIso(linkExpiresAt),
       );
+
+// Read only identities, lineage and activity. Opening a transcript can itself
+// acknowledge delivery of a worker's result.
+const directoryRoute = HttpRouter.add(
+  "POST",
+  PEER_LINK_THREAD_DIRECTORY_ROUTE,
+  Effect.gen(function* () {
+    const peer = yield* admitPeer;
+    if (HttpServerResponse.isHttpServerResponse(peer)) return peer;
+    const ids = yield* peer.request.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(PeerLinkDirectoryRoots)),
+      Effect.option,
+    );
+    if (ids._tag === "None") return refusal(400, "invalid_request");
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const roster = yield* threads
+      .listProjectThreads({ includeSubagents: true })
+      .pipe(Effect.option);
+    if (roster._tag === "None") return refusal(500, "thread_read_failed");
+    const children = new Map<ThreadId, ThreadId[]>();
+    for (const t of roster.value) {
+      const p = t.lineage.parentThreadId;
+      if (!p || t.lineage.relationshipToParent !== "subagent" || t.lineage.sideChat) continue;
+      const list = children.get(p) ?? [];
+      list.push(t.id);
+      children.set(p, list);
+    }
+    const members = new Set(ids.value);
+    for (const parent of members) for (const id of children.get(parent) ?? []) members.add(id);
+    const snapshot = yield* threads
+      .getShellSnapshot({ location: "active", threadIds: [...members] })
+      .pipe(Effect.option);
+    if (snapshot._tag === "None") return refusal(500, "thread_read_failed");
+    const directory: PeerLinkThreadDirectory = snapshot.value.threads
+      .filter((t) => members.has(t.id) && !t.lineage.sideChat)
+      .map((t) => {
+        const parent = t.lineage.parentThreadId;
+        const status = t.activityRunStatus ?? t.status;
+        const waiting =
+          t.blockedOnThreadWait || backgroundWorkHoldsCompletion(t.pendingBackgroundTasks ?? []);
+        const active = ["preparing", "queued", "starting", "running", "waiting"].includes(status);
+        return {
+          id: t.id,
+          title: t.title,
+          updatedAt: DateTime.formatIso(t.updatedAt),
+          model: t.modelSelection.model,
+          ...(parent &&
+            t.lineage.relationshipToParent === "subagent" &&
+            members.has(parent) && { parentId: parent }),
+          status: waiting
+            ? "idle"
+            : active
+              ? "running"
+              : t.latestRunId || t.settledAt
+                ? "finished"
+                : "idle",
+          pending: t.pendingRuntimeRequest != null,
+        };
+      });
+    return withLinkExpiry(
+      HttpServerResponse.jsonUnsafe(directory, { headers: NO_STORE }),
+      peer.linkExpiresAt,
+    );
+  }),
+);
 
 // The owner's thread subscription with a bounded snapshot: the same items, in the same order.
 const streamRoute = HttpRouter.add(
@@ -165,4 +238,4 @@ const itemRoute = HttpRouter.add(
 );
 
 /** What an environment serves of its threads to the environments linked to it. */
-export const layer = Layer.mergeAll(streamRoute, historyRoute, itemRoute);
+export const layer = Layer.mergeAll(streamRoute, historyRoute, itemRoute, directoryRoute);

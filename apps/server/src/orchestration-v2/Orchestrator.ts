@@ -115,6 +115,7 @@ import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullR
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
+import { discoveryPacket } from "../discovery/DiscoveryAccess.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
 import { recordThreadOpen } from "@t3tools/shared/paletteSearch";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
@@ -8683,6 +8684,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
+    // A steer can be parked before the provider starts, then sent without another turn-start check.
+    if (projection.thread.forkedFrom?.type === "node" && projection.runs.length > 0) {
+      const first = projection.runs.find((run) => run.ordinal === 1);
+      const opening =
+        first && projection.messages.find((message) => message.id === first.userMessageId);
+      if (opening && discoveryPacket(opening.text)) {
+        return yield* new OrchestratorCommandRejectedError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause:
+            "A frozen Discovery assignment cannot take additional instructions. Start a fresh assignment.",
+        });
+      }
+    }
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (

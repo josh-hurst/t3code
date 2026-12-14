@@ -38,6 +38,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/http";
 
@@ -845,6 +846,7 @@ function layerTest(input: {
     ),
   );
   return Layer.mergeAll(
+    layerTestDatabase,
     layerTestStores,
     layerConfiguredEventSink,
     EffectOutbox.layer.pipe(Layer.provide(layerTestDatabase)),
@@ -866,6 +868,7 @@ function layerTest(input: {
           IdAllocator.layer,
           layerProviderEventIngestorTest,
           layerConfiguredMcpRegistry,
+          layerTestDatabase,
           layerTestStores,
           input.installationGateLayer ?? ProviderInstallationGate.layer,
           ThreadCommandExecutor.layer,
@@ -2464,6 +2467,46 @@ it.effect(
           }),
         ),
       );
+    }),
+);
+
+it.effect.each(["blind", "director", "worker", "ordinary"])(
+  "uses the opening assignment for MCP access after a follow-up (%s)",
+  (role) =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const mcpConfigs = yield* Ref.make<
+        ReadonlyArray<McpProviderSession.McpProviderSessionConfig | undefined>
+      >([]);
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const sink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const now = yield* DateTime.now;
+        const threadId = ThreadId.make("thread-packet");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* sink.write({
+          events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+        });
+        const text =
+          "Act as the research sub-agent for this task.\n\n[T3 Discovery: " + role + "]\nMeasure.";
+        yield* sql`
+        INSERT INTO orchestration_v2_projection_messages
+          (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+        VALUES
+          ('first', ${threadId}, 'user', 0, '2026-01-01', '2026-01-01', ${JSON.stringify({ text })}),
+          ('last', ${threadId}, 'user', 0, '2026-01-02', '2026-01-02', '{"text":"Continue"}')
+      `;
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        const [credential] = yield* Ref.get(mcpConfigs);
+        assert.lengthOf(yield* Ref.get(mcpConfigs), 1);
+        assert.equal(Boolean(credential?.authorizationHeader), role === "ordinary");
+        yield* manager.close(providerSessionId);
+      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000, mcpConfigs })));
     }),
 );
 

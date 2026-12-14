@@ -1,4 +1,10 @@
 import {
+  DiscoveryAssessment,
+  DiscoveryCollection,
+  DiscoveryTransfer,
+  DiscoveryTransferResult,
+  OrchestratorMcpEnvironmentTarget,
+  ProjectId,
   DiscoveryCompute,
   DiscoveryDecision,
   DiscoveryEndingHow,
@@ -10,14 +16,22 @@ import {
   DiscoveryStatus,
   DiscoveryStepState,
   DiscoveryWaySource,
+  DiscoveryUpdate,
   OrchestratorMcpFailure,
+  OrchestratorMcpDelegatedTaskStatus,
+  NodeId,
+  EnvironmentId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
+import * as Coordinator from "../../../discovery/DiscoveryCoordinator.ts";
+import * as DiscoveryExchange from "../../../discovery/DiscoveryExchange.ts";
 import * as DiscoveryBoard from "../../../discovery/DiscoveryBoard.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 // Longer text is cut to fit the board, so a long note costs no failed call.
@@ -42,6 +56,19 @@ const IdeaHeadline = Text.annotate({
 const IdeaDetail = Text.annotate({
   description: `One sentence on what is happening now, ${limits.detail} characters at most. Background goes in \`about\`.`,
 });
+const assessmentFields = {
+  assessment: Schema.optionalKey(
+    DiscoveryAssessment.annotate({
+      description:
+        "Update only changed dimensions. Give a short summary and evidence source per field. Separate validity (including exposure and independent verification), measured magnitude, real-world applicability, commercial value and remaining potential. Unknowns stay empty. This never marks a check or a win.",
+    }),
+  ),
+  clearAssessment: Schema.optionalKey(
+    Schema.Array(
+      Schema.Literals(["validity", "magnitude", "applicability", "commercial", "potential"]),
+    ),
+  ),
+};
 const IdeaSteps = Schema.Array(
   Schema.Struct({
     name: Text.annotate({
@@ -79,8 +106,11 @@ const shared = {
 const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
   ...shared,
   description:
-    "This thread's project is in Discovery mode: research here is recorded on its Discovery board, which the owner reads instead of your messages. Read the board before you start work, start or drop an idea, or repeat a way; it returns the board's goals with their rules (`yours: true` marks the goal this thread works on), every idea being worked on with the ways tried, what ended and why, the owner's answers, and `guide`, which says how the board is kept. Record the work itself with `t3_discovery_idea`: work that is not on the board does not exist for the owner. A board holds one goal per line of research. With `brief.paths`, a goal lists the stages its ideas go through, and each idea then shows the work it has left. With `brief`, set your goal's `name`, `goal`, bar, edge and standing rules from the owner's own words; when this thread has no goal yet, that starts a new one, and `goalId` joins or changes a listed goal instead. `lead: true` makes this thread the one the owner talks to about that goal. With `plan`, the goal's deputy, or its lead while it has none, says where the goal stands and what it would do next; write it again whenever that changes. Read `notes` in the result.",
+    "Read your Discovery goal before starting. Defaults to current ideas, recent results, questions and the last six endings. Use the last cursor as since for changes only. If delta is false replace your snapshot. Removed keys leave the view. Use ideaId for one complete idea and its questions, detail full for all options, paths, attempts and older endings, detail guide for instructions. Read the full question before acting on hasLaterChoice. With brief, set the owner's goal, rules and paths or join by goalId. The deputy keeps plan current. Record results via t3_discovery_idea.",
   parameters: Schema.Struct({
+    since: Schema.optionalKey(Schema.String),
+    ideaId: Schema.optionalKey(DiscoveryIdeaId),
+    detail: Schema.optionalKey(Schema.Literals(["full", "guide"])),
     plan: Schema.optionalKey(
       Schema.Struct({
         standing: Text.annotate({
@@ -99,7 +129,7 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
         }),
       }).annotate({
         description:
-          "The plan of the goal this thread is on (or of `brief.goalId`), replacing the last one. The owner reads it before anything else. The ideas it names are shown as being pursued and every other idea as set aside.",
+          "The plan of the goal this thread is on (or of `brief.goalId`), replacing the last one. The owner reads `standing` at the head of the goal and each move on the tile of the idea it names.",
       }),
     ),
     brief: Schema.optionalKey(
@@ -142,10 +172,29 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
     ),
   }),
   success: Schema.Struct({
-    guide: Schema.String,
+    role: Schema.Literals(["lead", "deputy", "member", "worker"]),
+    cursor: Schema.optionalKey(Schema.String),
+    delta: Schema.Boolean,
+    removed: Schema.Array(Schema.String),
+    guide: Schema.optionalKey(Schema.String),
+    updates: Schema.Array(DiscoveryUpdate),
     notes: Schema.Array(Schema.String),
     goals: Schema.Array(Schema.Struct({ ...DiscoveryGoal.fields, yours: Schema.Boolean })),
-    ideas: Schema.Array(DiscoveryIdea),
+    ideas: Schema.Array(
+      Schema.Union([
+        DiscoveryIdea,
+        Schema.Struct({
+          id: DiscoveryIdeaId,
+          name: Schema.String,
+          status: DiscoveryStatus,
+          updatedAt: DiscoveryIdea.fields.updatedAt,
+          goalId: DiscoveryIdea.fields.goalId,
+          headline: DiscoveryIdea.fields.headline,
+          detail: DiscoveryIdea.fields.detail,
+          checkedByOther: Schema.optionalKey(Schema.Boolean),
+        }),
+      ]),
+    ),
     ended: Schema.Array(
       Schema.Struct({
         id: DiscoveryIdeaId,
@@ -155,11 +204,25 @@ const DiscoveryBoardTool = Tool.make("t3_discovery_board", {
         reopenWhen: Schema.optionalKey(Schema.String),
       }),
     ),
-    decisions: Schema.Array(DiscoveryDecision),
+    decisions: Schema.Array(
+      Schema.Union([
+        DiscoveryDecision,
+        Schema.Struct({
+          id: Schema.String,
+          question: Schema.String,
+          askedAt: DiscoveryDecision.fields.askedAt,
+          ideaId: DiscoveryDecision.fields.ideaId,
+          heldStop: DiscoveryDecision.fields.heldStop,
+          hasLaterChoice: Schema.optionalKey(Schema.Boolean),
+        }),
+      ]),
+    ),
     answers: Schema.Array(
       Schema.Struct({
+        id: Schema.String,
         question: Schema.String,
         answer: Schema.String,
+        closedBy: Schema.optionalKey(ThreadId),
         note: Schema.optionalKey(Schema.String),
         ideaId: Schema.optionalKey(DiscoveryIdeaId),
       }),
@@ -181,6 +244,15 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
     'Record work on one Discovery idea each time something happens: a new idea, a finished stage, a moved score, an attempt. `ideaId` is a short slug every thread reuses for the same idea. `path` and `stage` say where the idea is on the path its goal lists. `attempt` is one try at a named `way`; set `closes` only when a test you ran or a source you can cite ended that way, never an argument. `ways` names approaches nobody tried yet. `check: true` says you independently checked the current result; a win needs one from a different model than the attempts. `end` asks to end the idea: `killed` needs `evidence: "test"`, `ruled_out` needs `"source"`, anything else is a request to shelve, and that goes to the owner while a way is open or untried. Read `notes` in the result: they say what the board did instead of what you asked.',
   parameters: Schema.Struct({
     ideaId: DiscoveryIdeaId,
+    resolves: Schema.optionalKey(
+      Schema.Struct({
+        ids: Schema.Array(Text).check(Schema.isMinLength(1)),
+        outcome: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+      }).annotate({
+        description:
+          "With a report that settles requests on this idea, include their exact decision or errand ids and the actual outcome. The report and closures save together. Never infer approval from activity. Excludes workers, evidence-only writes and held stops.",
+      }),
+    ),
     goalId: Schema.optionalKey(
       DiscoveryGoalId.annotate({
         description: "Only to file the idea under a goal other than this thread's own.",
@@ -188,8 +260,33 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
     ),
     name: Schema.optionalKey(IdeaName),
     about: Schema.optionalKey(IdeaAbout),
+    ...assessmentFields,
+    evidenceOutcome: Schema.optionalKey(
+      Schema.Literals(["failed_check", "target"]).annotate({
+        description:
+          "With evidenceOnly, use failed_check for a failed or excluded measurement with a sourced validity change. Use target for a reproduced score reaching the threshold with a sourced magnitude change. This never certifies a win.",
+      }),
+    ),
+    evidenceOnly: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Synchronize a sourced assessment to an existing idea in your goal. Keeps ownership, status, checks and any ending unchanged. Omit other edits.",
+      }),
+    ),
     status: Schema.optionalKey(DiscoveryStatus),
     headline: Schema.optionalKey(IdeaHeadline),
+    finding: Schema.optionalKey(
+      Text.annotate({
+        description:
+          "With an attempt or independent check only. State the new result, evidence and limits in one sentence (200 characters), even if work is now waiting. Omit launches, plans, retries and unchanged results.",
+      }),
+    ),
+    breakthrough: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "True only with a finding that removes a major obstacle. Name that obstacle and what is now possible in finding. For an incremental improvement use closer. For the whole target use barMet. A win requires a check by a different model.",
+      }),
+    ),
     detail: Schema.optionalKey(IdeaDetail),
     path: Schema.optionalKey(IdeaPath),
     stage: Schema.optionalKey(IdeaStage),
@@ -217,7 +314,12 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
         note: Schema.optionalKey(Text),
       }),
     ),
-    check: Schema.optionalKey(Schema.Boolean),
+    check: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          'The checker records this itself. Include status "win" only if an independent check confirms the full goal. If the check disproves the result use "blocked" and describe the failure.',
+      }),
+    ),
     barMet: Schema.optionalKey(
       Schema.Boolean.annotate({
         description:
@@ -243,7 +345,7 @@ const DiscoveryIdeaTool = Tool.make("t3_discovery_idea", {
 const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
   ...shared,
   description:
-    "Put something in front of the owner on the Discovery board, or record a choice made for them. `decision`: a question only the owner can settle, such as a change of goal, anything sent in their name, or a big jump in spend; `text` is the question in one sentence, with 2 to 4 `options` that become buttons (a few words each), the one you recommend first, `optionNotes` (what each option leads to), `why` (why you recommend the first) and `ifNothing`, what you do meanwhile. The owner answers from the board without opening your thread and has not read it, so the question must explain itself in plain words, with no code names: what happened goes in `note`. If the owner asks about the question from the board, your reply in the thread is shown to them under it. Keep working: the answer arrives as a message. `errand`: something only the owner can do, such as fetch a paywalled file. `decided`: a choice you made in their place, with the reason in `note`. Decide everything else yourself.",
+    "Put something in front of the owner on the Discovery board, or record a choice made for them. `decision`: a question only the owner can settle, such as a change of goal, anything sent in their name, or a big jump in spend; `text` is the question in one sentence, with 2 to 4 `options` that become buttons (a few words each), the one you recommend first, `optionNotes` (what each option leads to), `why` (why you recommend the first) and `ifNothing`, what you do meanwhile. The owner answers from the board without opening your thread and has not read it, so the question must explain itself in plain words, with no code names: what happened goes in `note`. If the owner asks about the question from the board, your reply in the thread is shown to them under it. Keep working: the answer arrives as a message. `errand`: something only the owner can do, such as fetch a paywalled file. `decided`: record an actual choice or superseded request with the reason in `note`. Link settled questions and errands in `answers`. Decide everything else yourself.",
   parameters: Schema.Struct({
     kind: Schema.Literals(["decision", "errand", "decided"]),
     text: Text.annotate({
@@ -267,6 +369,18 @@ const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
     ),
     ifNothing: Schema.optionalKey(Text),
     ideaId: Schema.optionalKey(DiscoveryIdeaId),
+    replaces: Schema.optionalKey(
+      Text.annotate({
+        description:
+          "Only with decision. To rephrase an open question on this idea, supply its id. A different question stays separate.",
+      }),
+    ),
+    answers: Schema.optionalKey(
+      Schema.Union([Text, Schema.Array(Text)]).annotate({
+        description:
+          "Only with decided. Supply the exact id or ids of open decisions or errands settled together on one idea. Record the outcome in text. Use [] for a separate choice. Leave held stops and uncertain requests open.",
+      }),
+    ),
   }),
   success: Schema.Struct({ id: Schema.String }),
 })
@@ -277,13 +391,17 @@ const DiscoveryAskTool = Tool.make("t3_discovery_ask", {
 const DiscoveryTellTool = Tool.make("t3_discovery_tell", {
   ...shared,
   description:
-    "Send a message along your Discovery goal's chain: the owner talks to the goal's lead, the lead to its deputy, and the deputy runs the goal's other threads. From the lead it goes to the deputy: use it for whatever the owner said that changes the work, and for how the work is run here when the deputy is new; if the goal has no deputy yet, this starts one. From the deputy it goes to the lead: use it only for what the owner would want to hear or what needs the lead's call, such as a result at the goal's bar, a check that failed for good, a line of work ending, or the goal coming to a stop. A thread finishing a routine step is not that. From any other thread on the goal it goes to the deputy, or to the lead while there is none. The reader has not seen your thread, so the message must stand on its own. A question for the owner goes on the board with `t3_discovery_ask`, not here.",
+    "The lead sends direction to its deputy, starting it when needed. Workers report to the deputy. To interrupt the lead specify reason only for a consequential decision, finding, decisive setback or strategy change and include evidence and your recommendation. Routine work, progress reports, receipts and resource checks stay with the deputy. Ask the owner via t3_discovery_ask.",
   parameters: Schema.Struct({
+    reason: Schema.optionalKey(Schema.Literals(["decision", "finding", "setback", "strategy"])),
     text: Schema.String.check(Schema.isMaxLength(8_000)).annotate({
       description: "The message, in full. 8,000 characters at most.",
     }),
   }),
-  success: Schema.Struct({ sentTo: Schema.Literals(["lead", "deputy"]), threadId: ThreadId }),
+  success: Schema.Union([
+    Schema.Struct({ sentTo: Schema.Literals(["lead", "deputy"]), threadId: ThreadId }),
+    Schema.Struct({ sentTo: Schema.Literal("nobody"), note: Schema.String }),
+  ]),
 })
   .annotate(Tool.Title, "Discovery message")
   .annotate(Tool.Destructive, false)
@@ -322,6 +440,7 @@ const DiscoveryImportTool = Tool.make("t3_discovery_import", {
     ),
     name: IdeaName,
     about: Schema.optionalKey(IdeaAbout),
+    ...assessmentFields,
     status: Schema.optionalKey(DiscoveryStatus),
     headline: Schema.optionalKey(IdeaHeadline),
     detail: Schema.optionalKey(IdeaDetail),
@@ -367,6 +486,62 @@ const DiscoveryImportTool = Tool.make("t3_discovery_import", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDiscoveryOff);
 
+const DispatchTool = Tool.make("t3_discovery_dispatch", {
+  ...shared,
+  dependencies: [
+    ...shared.dependencies,
+    OrchestratorMcpService.OrchestratorMcpService,
+    Coordinator.DiscoveryCoordinator,
+    DiscoveryExchange.DiscoveryExchange,
+    PeerForwarding.PeerForwarding,
+  ],
+  description:
+    "Deputy only. For a paired project use managed true, jobs empty and only the notified task ids in completed. The coordinator runs one approved event and returns a short report. For a registered collection-only return, omit managed, leave jobs empty and specify collection with one notified legacy completion or a simulator run and boot with no completions. Otherwise supply fresh scoped jobs with explicit models, reuse request ids after transport loss, or collect notified completions separately with jobs empty. For an independent check on this host, use verifier with one idea id, a different model and only the frozen test. Collection records a supported or refuted result, never a win. Do not poll.",
+  parameters: Schema.Struct({
+    ...Coordinator.Batch.fields,
+    managed: Schema.optionalKey(Schema.Boolean),
+    collection: Schema.optionalKey(DiscoveryCollection),
+  }),
+  success: Schema.Struct({
+    report: Schema.optionalKey(Coordinator.Report),
+    collection: Schema.optionalKey(
+      Schema.Literals(["imported", "already_imported", "comparison_required"]),
+    ),
+    receipts: Schema.Array(
+      Schema.Struct({
+        clientRequestId: Schema.String,
+        taskId: Schema.optionalKey(NodeId),
+        threadId: Schema.optionalKey(ThreadId),
+        environmentId: Schema.optionalKey(EnvironmentId),
+        status: Schema.optionalKey(OrchestratorMcpDelegatedTaskStatus),
+        model: Schema.optionalKey(Schema.String),
+        executedModel: Schema.optionalKey(Schema.String),
+        attestation: Schema.optionalKey(Schema.Literals(["clean", "exposed", "missing"])),
+        verification: Schema.optionalKey(Coordinator.Verification),
+        held: Schema.optionalKey(Schema.Boolean),
+        error: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+})
+  .annotate(Tool.Title, "Dispatch Discovery work")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileDiscoveryOff);
+
+const ExchangeTool = Tool.make("t3_discovery_exchange", {
+  ...shared,
+  dependencies: [...shared.dependencies, DiscoveryExchange.DiscoveryExchange],
+  description:
+    "Move one approved research packet using the paired linked host's transfer adapter. Use only through the project dispatcher. Never change project scripts to transport files.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    projectId: ProjectId,
+    transfer: DiscoveryTransfer,
+  }),
+  success: DiscoveryTransferResult,
+})
+  .annotate(Tool.Title, "Transfer Discovery work")
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.discoveryOrLinked);
+
 export const DiscoveryToolkit = Toolkit.make(
   DiscoveryBoardTool,
   DiscoveryIdeaTool,
@@ -374,4 +549,6 @@ export const DiscoveryToolkit = Toolkit.make(
   DiscoveryTellTool,
   DiscoveryComputeTool,
   DiscoveryImportTool,
+  DispatchTool,
+  ExchangeTool,
 );

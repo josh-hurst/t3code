@@ -1236,6 +1236,87 @@ const SENDER_THREAD_ID = ThreadId.make("thread-sender");
 const AGENT_MESSAGE = "Review finished\n\nThe migration drops the index before backfilling it.";
 
 describe("MessagesTimeline agent messages", () => {
+  it("keeps work together across agent updates and splits it at my own steer", async () => {
+    setup();
+    const runId = RunId.make("tools");
+    const agent = {
+      runId,
+      createdBy: "agent",
+      senderThreadId: SENDER_THREAD_ID,
+      inputIntent: "steer",
+    } as const;
+    const command = (id: string) => work(id, { runId, tone: "tool", label: "Ran command" });
+    await using screen = await renderTimeline([
+      message("Check this", { runId, inputIntent: "turn_start" }),
+      command("first"),
+      message("Checking export", agent, "a"),
+      command("second"),
+      message("Check import too", { runId, inputIntent: "steer" }, "mine"),
+      command("third"),
+      message("Checking import", agent, "b"),
+      command("fourth"),
+      message("Both passed", { runId, role: "assistant" }, "final"),
+    ]);
+    expect(screen.text().match(/Continued/g)).toHaveLength(1);
+    expect(screen.text()).toContain("Check import too");
+    expect(screen.text()).toContain("Both passed");
+  });
+
+  it("keeps one expandable group per run across replies, steers and late arrivals", async () => {
+    setup();
+    const runId = RunId.make("run");
+    const agent = {
+      runId,
+      createdBy: "agent",
+      inputIntent: "steer",
+      senderThreadId: SENDER_THREAD_ID,
+    } as const;
+    const entries = [
+      message("First report", agent, "a"),
+      message("Please check the importer", { runId, inputIntent: "steer" }, "mine"),
+      message("I found a mismatch", { runId, role: "assistant" }, "lead"),
+      message(
+        AGENT_MESSAGE,
+        {
+          createdBy: "agent",
+          inputIntent: "steer",
+          runId,
+          linkedSender: {
+            environmentId: EnvironmentId.make("linked"),
+            threadId: SENDER_THREAD_ID,
+            title: "Release lead",
+          },
+        },
+        "b",
+      ),
+      message("Later run", { ...agent, runId: RunId.make("other") }, "c"),
+    ];
+    await using screen = await renderTimeline(entries);
+    const group = () => screen.button(/^Agent messages/);
+    expect(screen.buttons(/^Agent messages/)).toHaveLength(1);
+    expect(group().textContent).toContain("2 agents");
+    expect(screen.text()).not.toContain("First report");
+    expect(screen.text()).toContain("Please check the importer");
+    expect(screen.text()).toContain("I found a mismatch");
+    expect(screen.text()).toContain("Later run");
+    await click(group());
+    expect(screen.text()).toContain("First report");
+    await click(screen.button(/^Release lead/));
+    expect(screen.text()).toContain("drops the index");
+    await screen.rerender(
+      <MessagesTimeline
+        {...baseProps()}
+        timelineEntries={[...entries, message("Third report", agent, "d")]}
+      />,
+    );
+    expect(group().textContent).toContain("3");
+    expect(group().textContent).toContain("2 agents");
+    expect(screen.text()).toContain("Third report");
+    expect(screen.text()).toContain("drops the index");
+    await click(group());
+    expect(screen.text()).not.toContain("Third report");
+  });
+
   it("folds a message from another agent into a one-line preview", async () => {
     setup();
     const onOpenThread = vi.fn();
@@ -1279,20 +1360,30 @@ describe("MessagesTimeline agent messages", () => {
 
   it("reveals a find match inside a folded agent message", async () => {
     setup();
+    const runId = RunId.make("agent-run");
     const text = `${"Checked the next file.\n\n".repeat(16)}The migration drops the index.`;
     await using screen = await renderTimeline(
-      [message(text, { createdBy: "agent", senderThreadId: SENDER_THREAD_ID })],
+      [
+        message(
+          "First update",
+          { createdBy: "agent", runId, senderThreadId: SENDER_THREAD_ID },
+          "first",
+        ),
+        message(text, { createdBy: "agent", runId, senderThreadId: SENDER_THREAD_ID }),
+      ],
       {
         findExpanded: true,
         findQuery: "drops the index",
-        activeFindMatch: { entryId: "entry-message-1", runId: null, occurrence: 0 },
+        activeFindMatch: { entryId: "entry-message-1", runId, occurrence: 0 },
       },
     );
     await vi.waitFor(() =>
-      expect(screen.button(/^Agent/).getAttribute("aria-expanded")).toBe("true"),
+      expect(screen.button(/Checked the next file/).getAttribute("aria-expanded")).toBe("true"),
     );
+    expect(screen.button(/^Agent messages/).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.button(/First update/).getAttribute("aria-expanded")).toBe("false");
     const { range } = collectThreadFindRanges(screen.container, "drops the index")[0]!;
-    const body = screen.container.querySelector("[data-user-message-body]")!;
+    const body = range.startContainer.parentElement!.closest("[data-user-message-body]")!;
     expect(range.getBoundingClientRect().height).toBeGreaterThan(0);
     expect(range.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       body.getBoundingClientRect().bottom,

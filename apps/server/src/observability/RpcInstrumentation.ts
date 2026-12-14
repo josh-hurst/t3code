@@ -305,6 +305,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.studioPlayStart]: "studio-play",
   [WS_METHODS.studioPlayStop]: "studio-play",
   [WS_METHODS.discoveryBoards]: "discovery",
+  [WS_METHODS.discoveryMissions]: "discovery",
+  [WS_METHODS.discoveryDirectory]: "discovery",
   [WS_METHODS.discoverySubscribeBoard]: "discovery",
   [WS_METHODS.discoveryListEnded]: "discovery",
   [WS_METHODS.discoverySetEnabled]: "discovery",

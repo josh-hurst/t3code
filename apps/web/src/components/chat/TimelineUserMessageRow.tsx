@@ -13,7 +13,11 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import {
+  AGENT_MESSAGES_LABEL,
+  agentSenderCount,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentMachines } from "../../state/environments";
@@ -38,6 +42,7 @@ import {
   ArrowRightIcon,
   CalendarClockIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   DownloadIcon,
   EyeIcon,
   type LucideIcon,
@@ -87,7 +92,11 @@ import type { ChatMarkdownContextReference } from "../ChatMarkdown";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import {
+  formatChatTimestampTooltip,
+  formatDayAwareTimestamp,
+  formatShortTimestamp,
+} from "../../timestampFormat";
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
@@ -263,6 +272,61 @@ function UserVideoAttachment({
     </div>
   ) : (
     player
+  );
+}
+
+export function AgentMessageGroup({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "agent-messages" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const m = useMessages();
+  const entries = ctx.workGroupViewState.expandedEntries;
+  const [expanded, setExpanded] = useState(() => entries.has(row.id));
+  const revealRef = findRevealRef(() => setExpanded(true));
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        data-scroll-anchor-ignore
+        className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        onClick={() => {
+          ctx.onToggleWorkEntry(row.id);
+          if (expanded) entries.delete(row.id);
+          else entries.add(row.id);
+          setExpanded(!expanded);
+        }}
+      >
+        <MessagesSquareIcon className="size-4 shrink-0" />
+        <span>{m(AGENT_MESSAGES_LABEL)}</span>
+        <span className="rounded-md bg-muted px-1.5 text-xs leading-5 tabular-nums">
+          {row.messages.length}
+        </span>
+        <span className="h-px flex-1 bg-border" />
+        <span className="shrink-0 text-xs">{m(agentSenderCount(row.senderCount))}</span>
+        <ChevronRightIcon
+          className={cn("size-3.5 shrink-0 transition-transform", expanded && "rotate-90")}
+        />
+      </button>
+      {expanded || ctx.findActive ? (
+        <div
+          hidden={!expanded}
+          ref={revealRef}
+          className={cn(
+            "mt-1 divide-y divide-border/60 rounded-lg border",
+            !ctx.findActive && "max-h-60 overflow-y-auto",
+          )}
+        >
+          {row.messages.map((message) => (
+            <div key={message.id} data-thread-find-entry={message.id}>
+              <UserTimelineRow row={message} inGroup />
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -456,33 +520,49 @@ export function FoldedMessageHeader(props: {
   /** A generic label (not a thread title) never truncates, whatever its length in the UI language. */
   fitLabel?: boolean;
   summary: string;
+  groupTimestamp?: string | undefined;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const Icon = props.icon;
+  const grouped = props.groupTimestamp !== undefined;
+  const Chevron = grouped ? ChevronRightIcon : ChevronDownIcon;
   return (
     <button
       type="button"
       aria-expanded={props.expanded}
       data-scroll-anchor-ignore
       onClick={props.onToggle}
-      className="flex w-full min-w-0 items-center gap-1.5 rounded-2xl px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-ring"
+      className={cn(
+        "flex w-full min-w-0 items-center gap-1.5 px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-ring",
+        grouped ? "hover:bg-muted/40 focus-visible:-outline-offset-2" : "rounded-2xl",
+      )}
     >
-      <Icon className="size-4 shrink-0 stroke-2 text-muted-foreground" />
+      {grouped ? null : <Icon className="size-4 shrink-0 stroke-2 text-muted-foreground" />}
       <span
         className={cn(
           "shrink-0 text-muted-foreground",
           props.fitLabel !== true && "max-w-1/2 truncate",
+          grouped && "max-w-2/5 truncate font-medium text-foreground",
         )}
       >
         {props.label}
       </span>
       {/* Mentioned macOS paths can be NFD; compose them like the chips in the body. */}
-      <span className="min-w-0 flex-1 truncate">{props.summary.normalize("NFC")}</span>
-      <ChevronDownIcon
+      <span className={cn("min-w-0 flex-1 truncate", grouped && "text-muted-foreground")}>
+        <span className={grouped && props.expanded ? "sr-only" : undefined}>
+          {props.summary.normalize("NFC")}
+        </span>
+      </span>
+      {grouped && !props.expanded ? (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {props.groupTimestamp}
+        </span>
+      ) : null}
+      <Chevron
         className={cn(
           "size-3.5 shrink-0 text-muted-foreground transition-transform",
-          props.expanded && "rotate-180",
+          props.expanded && (grouped ? "rotate-90" : "rotate-180"),
         )}
       />
     </button>
@@ -507,7 +587,13 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function UserTimelineRow({
+  row,
+  inGroup = false,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+  inGroup?: boolean;
+}) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   const m = useMessages();
@@ -981,7 +1067,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <GuestMessageName name={userMessage.guestName} />
         </div>
       ) : null}
-      {(row.message.inputIntent === "steer" ||
+      {!inGroup &&
+      (row.message.inputIntent === "steer" ||
         row.message.inputIntent === "promoted_queued_to_steer") &&
       !row.continuesSteer ? (
         <UserMessageIntentMarker
@@ -1009,6 +1096,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           folded && expanded && "w-full",
+          inGroup && "w-full max-w-full rounded-none bg-transparent text-foreground",
         )}
         data-user-message-bubble=""
       >
@@ -1028,6 +1116,9 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             label={senderLabel}
             fitLabel={!senderTitle}
             summary={foldSummary}
+            groupTimestamp={
+              inGroup ? formatShortTimestamp(row.message.createdAt, ctx.timestampFormat) : undefined
+            }
             expanded={expanded}
             onToggle={() => setExpanded((value) => !value)}
           />
@@ -1040,7 +1131,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             dir={markdownProseDirection(resolvedContext.text)}
             className={cn(
               folded && "px-3 pb-3",
-              folded && !ctx.findActive && "max-h-96 overflow-auto",
+              folded && !inGroup && !ctx.findActive && "max-h-96 overflow-auto",
             )}
           >
             {!mediaAboveText && mediaBlock}

@@ -2441,7 +2441,7 @@ code {
 }
 
 :where(.chat-markdown[data-bionic-reading] > *) {
-  color: color-mix(in srgb, currentColor 80%, transparent);
+  color: color-mix(in srgb, currentColor 92%, transparent);
 }
 
 :where(.chat-markdown[data-bionic-reading])

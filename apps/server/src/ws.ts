@@ -4418,6 +4418,9 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.studioPlayStop]: (_input) => studioPlay.stop,
         [WS_METHODS.discoveryBoards]: (_input) => discovery.boards,
+        [WS_METHODS.discoveryMissions]: (input) => discovery.missions(input.projectId),
+        [WS_METHODS.discoveryDirectory]: (input) =>
+          discovery.directory(input.projectId, input.linkedOnly),
         [WS_METHODS.discoverySubscribeBoard]: (input) => discovery.changes(input.projectId),
         [WS_METHODS.discoveryListEnded]: (input) => discovery.listEnded(input),
         [WS_METHODS.discoverySetEnabled]: (input) => discovery.setEnabled(input),

@@ -5,6 +5,8 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
+  AuthAdministrativeClientScopes,
+  AuthStandardClientScopes,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProviderDriverKind,
@@ -373,6 +375,39 @@ it.effect("pairs a client with a linked environment only for one that may hand o
       "unsupported",
     );
     expect(asked).toBe(1);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("keeps mission choices and queue receipts in the administrative session", () =>
+  Effect.gen(function* () {
+    const tag = WS_METHODS.discoveryMissions;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (key): key is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof tag> => key !== tag,
+      ),
+    );
+    let reads = 0;
+    const handler = group.toLayerHandler(tag, () =>
+      Effect.sync(() => {
+        reads++;
+        return { source: "unpaired" as const };
+      }),
+    );
+    const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handler, RpcAuthorization.layer(scopes))),
+      );
+    const params = { projectId: ProjectId.make("research") };
+    for (const scopes of [[AuthOrchestrationReadScope] as const, AuthStandardClientScopes]) {
+      const client = yield* clientWith(scopes);
+      expect(yield* client[tag](params).pipe(Effect.flip)).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+      });
+    }
+    expect(reads).toBe(0);
+    const owner = yield* clientWith(AuthAdministrativeClientScopes);
+    expect(yield* owner[tag](params)).toEqual({ source: "unpaired" });
+    expect(reads).toBe(1);
   }).pipe(Effect.scoped),
 );
 

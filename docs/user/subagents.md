@@ -13,6 +13,8 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 
 ## Follow and manage subagents
 
+When two or more messages arrive from other agents during a turn, open **Agent messages** to read them in order. Your own messages and the lead's replies stay in the conversation. On web and desktop, Find opens the matching message for you.
+
 - **Inspect**: Click a subagent card in the conversation or open **Agents** in the thread to view its timeline.
 - **Side panel vs. main view**: On web and desktop, subagents open as a tab in the right panel by default (`Cmd`/`Ctrl`-click or middle-click opens in the main view). Change the default in **Settings → Chat → Open subagents and side chats in**.
 - **Stopping & archiving**: Pressing **Stop** on a parent thread also stops its delegated subagents. Wait for or cancel active delegated tasks before archiving the parent thread.

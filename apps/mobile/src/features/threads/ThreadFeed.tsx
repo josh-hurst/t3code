@@ -2331,6 +2331,26 @@ function renderFeedEntry(
     );
   }
 
+  if (entry.type === "agent-messages") {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: entry.expanded }}
+        onPress={() => props.onToggleWorkGroup(entry.id, entry.id)}
+        className="min-h-11 flex-row items-center gap-2 rounded-md px-1 active:bg-subtle"
+      >
+        <SymbolView name="bubble.left.and.bubble.right" size={14} tintColor={iconSubtleColor} />
+        <Text className="min-w-0 flex-1 text-sm text-foreground-muted">{entry.summary}</Text>
+        <ThreadDisclosureChevron
+          expanded={entry.expanded}
+          collapsedDirection="right"
+          size={12}
+          tintColor={iconSubtleColor}
+        />
+      </Pressable>
+    );
+  }
+
   if (entry.type === "work-toggle") {
     return (
       <ThreadWorkGroupToggle

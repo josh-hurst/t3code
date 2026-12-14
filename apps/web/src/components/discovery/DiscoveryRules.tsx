@@ -6,6 +6,7 @@ import { Fragment } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { Button } from "../ui/button";
+import { DiscoveryReviewSettings } from "./DiscoveryReview";
 import { DiscoverySectionHeading } from "./DiscoveryBoardView";
 
 /** What every agent in the project is told, and what agents decided without asking. */
@@ -25,6 +26,11 @@ export function DiscoveryRules({
   const now = Date.parse(`${useNowMinute()}:00Z`);
   return (
     <div className="flex flex-col gap-4">
+      <DiscoveryReviewSettings
+        environmentId={environmentId}
+        board={board}
+        canOperate={canOperate}
+      />
       {board.goals.length === 0 ? (
         <section>
           <DiscoverySectionHeading title={<T>Given to every agent that reads the board</T>} />

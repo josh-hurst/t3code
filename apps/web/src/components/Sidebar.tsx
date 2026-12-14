@@ -310,6 +310,7 @@ import {
 } from "./ui/combobox";
 import { resolveVerticalListNavigationKey } from "./ui/listNavigationKeys";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
+import { SidebarDiscovery, useDiscoveryGroups } from "./sidebar/SidebarDiscovery";
 import { SidebarChromeFooter } from "./sidebar/SidebarChrome";
 import { SidebarNewThreadButton } from "./sidebar/SidebarNewThreadButton";
 import {
@@ -531,6 +532,10 @@ function resolveDraggedOrders(input: {
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly discoveryHistory: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly history: readonly string[];
+  }>;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
@@ -735,6 +740,10 @@ function useSidebarThreads(input: {
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
+  const groupedHistory = input.discoveryHistory.reduce((sum, { environmentId, history }) => {
+    const before = olderSettledShelf.environments.get(environmentId)?.older?.before;
+    return before ? sum + history.filter((at) => at < before).length : sum;
+  }, 0);
   const shelves = deriveThreadListShelves({
     workingThreads,
     snoozedThreads,
@@ -746,7 +755,10 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
+    unloadedSettledCount: Math.max(
+      0,
+      olderSettledShelf.unloadedCount(partition.visibleThreads) - groupedHistory,
+    ),
   });
   useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
   const { settledCount, hiddenSettledCount } = shelves;
@@ -1531,11 +1543,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
+  const discovery = useDiscoveryGroups(threads, projects);
+  const visibleThreads = isSearchingThreads ? threads : discovery.ordinary;
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
-      ? threads
-      : threads.map((thread) =>
+      ? visibleThreads
+      : visibleThreads.map((thread) =>
           promotingDraftThreadKeys.includes(threadShellKey(thread))
             ? asLaunchingThread(thread)
             : thread,
@@ -1661,6 +1675,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       })
     : chosenScopeProjectKeys;
+  const researchProjects = discovery.groups.filter(
+    (group) => scopedProjectKeys === null || scopedProjectKeys.has(group.key),
+  );
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1904,6 +1921,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
+    discoveryHistory: isSearchingThreads ? [] : researchProjects,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -1930,7 +1948,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           : scopedProjectGroups
         : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)) &&
+      !group.memberProjectRefs.every((member) =>
+        researchProjects.some(
+          (entry) =>
+            entry.project.id === member.projectId && entry.environmentId === member.environmentId,
+        ),
+      ),
   });
 
   const setThreadGroups = useSetThreadGroups();
@@ -2903,6 +2927,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
     !isSearchingThreads &&
+    researchProjects.length === 0 &&
     !hasProjectFolders &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
@@ -4769,6 +4794,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {!isSearchingThreads && researchProjects.length > 0 ? (
+            <SidebarDiscovery
+              groups={researchProjects}
+              labels={environmentLabelById}
+              active={routeThreadRef}
+            />
+          ) : null}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext

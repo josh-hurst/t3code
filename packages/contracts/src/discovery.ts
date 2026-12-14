@@ -1,6 +1,39 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
+
+const DiscoveryChunk = Schema.String.check(
+  Schema.isMaxLength(16000),
+  Schema.isPattern(/^[A-Za-z0-9+/]+={0,2}$/),
+);
+const DiscoveryTransferId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/));
+
+export const DiscoveryCollection = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("legacy"), packet: DiscoveryTransferId }),
+  Schema.Struct({
+    kind: Schema.Literal("simulator"),
+    run: DiscoveryTransferId,
+    boot: DiscoveryTransferId,
+  }),
+]);
+export type DiscoveryCollection = typeof DiscoveryCollection.Type;
+
+/** Only packet names, offsets and bytes travel over the link. The recipient chooses its own adapter. */
+export const DiscoveryTransfer = Schema.Struct({
+  packet: DiscoveryTransferId,
+  transferId: DiscoveryTransferId,
+  operation: Schema.Literals(["put", "stage", "probe", "receive", "get", "collect"]),
+  offset: NonNegativeInt,
+  data: Schema.optionalKey(DiscoveryChunk),
+});
+export type DiscoveryTransfer = typeof DiscoveryTransfer.Type;
+
+export const DiscoveryTransferResult = Schema.Struct({
+  size: NonNegativeInt,
+  data: Schema.optionalKey(DiscoveryChunk),
+  digest: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
+});
+export type DiscoveryTransferResult = typeof DiscoveryTransferResult.Type;
 
 /** An agent-chosen slug, so the same idea is written to under the same id by every thread. */
 export const DiscoveryIdeaId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/));
@@ -70,6 +103,7 @@ export const DiscoveryEndingHow = Schema.Literals([
 export type DiscoveryEndingHow = typeof DiscoveryEndingHow.Type;
 
 export const DiscoveryEnding = Schema.Struct({
+  ownerHeld: Schema.optionalKey(Schema.Boolean),
   how: DiscoveryEndingHow,
   reason: Schema.String,
   reopenWhen: Schema.optionalKey(Schema.String),
@@ -87,6 +121,24 @@ export const DiscoveryEffort = Schema.Struct({
   checkedByOther: Schema.Boolean,
 });
 export type DiscoveryEffort = typeof DiscoveryEffort.Type;
+
+const AssessmentEntry = Schema.Struct({
+  summary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
+  source: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(300))),
+});
+
+/** Independent assessments. No entry certifies a check, declares a win, or authorizes work. */
+export const DiscoveryAssessment = Schema.Struct({
+  validity: Schema.optionalKey(AssessmentEntry),
+  magnitude: Schema.optionalKey(AssessmentEntry),
+  applicability: Schema.optionalKey(AssessmentEntry),
+  commercial: Schema.optionalKey(AssessmentEntry),
+  potential: Schema.optionalKey(AssessmentEntry),
+});
+export type DiscoveryAssessment = typeof DiscoveryAssessment.Type;
+
+export const DiscoveryEvidenceOutcome = Schema.Literals(["failed_check", "target", "withdrawn"]);
+export type DiscoveryEvidenceOutcome = typeof DiscoveryEvidenceOutcome.Type;
 
 export const DiscoveryIdea = Schema.Struct({
   id: DiscoveryIdeaId,
@@ -108,6 +160,9 @@ export const DiscoveryIdea = Schema.Struct({
   detail: Schema.optionalKey(Schema.String),
   steps: Schema.Array(DiscoveryStep),
   payoff: Schema.optionalKey(DiscoveryPayoff),
+  assessment: Schema.optionalKey(DiscoveryAssessment),
+  /** Historical verdicts stay intact while the source can no longer support them. */
+  withdrawn: Schema.optionalKey(Schema.String),
   ways: Schema.Array(DiscoveryWay),
   ending: Schema.optionalKey(DiscoveryEnding),
   effort: DiscoveryEffort,
@@ -138,8 +193,32 @@ export const DiscoveryDecision = Schema.Struct({
   ifNothing: Schema.optionalKey(Schema.String),
   threadId: Schema.optionalKey(ThreadId),
   askedAt: IsoDateTime,
+  /** A request to stop early still requires an explicit choice. */
+  heldStop: Schema.optionalKey(Schema.Boolean),
+  /** A choice on the same idea recorded before answers were linked to individual questions. */
+  laterChoice: Schema.optionalKey(Schema.String),
 });
 export type DiscoveryDecision = typeof DiscoveryDecision.Type;
+
+/** Context for checking a possible duplicate launch. It never settles the question. */
+export function discoveryStartsSinceQuestion(
+  ideas: ReadonlyArray<DiscoveryIdea>,
+  question: DiscoveryDecision,
+) {
+  if (!question.threadId || !question.ideaId || question.heldStop || question.laterChoice)
+    return [];
+  const source = ideas.find((idea) => idea.id === question.ideaId);
+  if (!source?.goalId || source.status === "waiting_on_you") return [];
+  return ideas.filter(
+    (idea) =>
+      idea.goalId === source.goalId &&
+      idea.id !== source.id &&
+      idea.threadId === question.threadId &&
+      idea.createdAt > question.askedAt &&
+      !idea.imported &&
+      idea.effort.attempts > 0,
+  );
+}
 
 export const DiscoveryErrand = Schema.Struct({
   id: Schema.String,
@@ -240,8 +319,8 @@ export const discoveryPathStages = (path: DiscoveryPath): ReadonlyArray<string> 
   path.bar === undefined ? path.steps : [...path.steps, path.bar];
 
 /**
- * What a goal's lead would do next, which the owner reads before anything else on the board. The
- * ideas it names are the ones being pursued; the rest are shown as set aside.
+ * Where a goal stands and what its lead would do next. The standing heads the goal on the board,
+ * and each move is shown on the tile of the idea it names.
  */
 export const DiscoveryPlan = Schema.Struct({
   /** Where the goal stands, in a sentence or two. */
@@ -329,9 +408,77 @@ export const DiscoveryEndedCounts = Schema.Struct({
 });
 export type DiscoveryEndedCounts = typeof DiscoveryEndedCounts.Type;
 
+/**
+ * A change to the work as it was recorded, kept so the owner can see what happened without asking.
+ * A finding is a reported intermediate result, independent of whether the work is now waiting.
+ * A check alone is not a win. It can have a negative verdict.
+ */
+export const DiscoveryUpdate = Schema.Struct({
+  sequence: NonNegativeInt,
+  at: IsoDateTime,
+  ideaId: DiscoveryIdeaId,
+  name: Schema.String,
+  kind: Schema.Literals([
+    "win",
+    "target",
+    "breakthrough",
+    "finding",
+    "evidence",
+    "failed_check",
+    "withdrawn",
+    "step",
+    "gain",
+    "check",
+    "attempt",
+    "blocked",
+    "unblocked",
+    "setback",
+    "ended",
+    "reopened",
+    "opened",
+  ]),
+  /** A stage name or the agent's actual report, paired only with a comparable previous one. */
+  before: Schema.optionalKey(Schema.String),
+  after: Schema.optionalKey(Schema.String),
+  note: Schema.optionalKey(Schema.String),
+  /** The original outcome on an ending or a follow-up to that ending. */
+  how: Schema.optionalKey(DiscoveryEndingHow),
+  /** Kept in the chronology after a verdict, reversal or recovery displaced this result. */
+  superseded: Schema.optionalKey(Schema.Boolean),
+});
+export type DiscoveryUpdate = typeof DiscoveryUpdate.Type;
+
+/** A question the owner answered, kept a few days so the board can say what they chose. */
+export const DiscoveryAnswered = Schema.Struct({
+  id: Schema.String,
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  question: Schema.String,
+  /** The option they picked, or the words they typed. */
+  answer: Schema.String,
+  at: IsoDateTime,
+});
+export type DiscoveryAnswered = typeof DiscoveryAnswered.Type;
+
+export const DiscoveryReviewCadence = Schema.Literals([0, 10, 25, 50]);
+export const DiscoveryDirector = Schema.Struct({
+  every: DiscoveryReviewCadence,
+  progress: NonNegativeInt,
+  active: Schema.optionalKey(ThreadId),
+  failed: Schema.optionalKey(Schema.Boolean),
+  reports: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      at: IsoDateTime,
+      text: Schema.String,
+    }),
+  ),
+});
+export type DiscoveryDirector = typeof DiscoveryDirector.Type;
+
 export const DiscoveryBoard = Schema.Struct({
   projectId: ProjectId,
   enabled: Schema.Boolean,
+  director: Schema.optionalKey(DiscoveryDirector),
   /** Oldest first. */
   goals: Schema.Array(DiscoveryGoal),
   /** Ideas being worked on, sorted by `DISCOVERY_STATUSES`. */
@@ -345,6 +492,10 @@ export const DiscoveryBoard = Schema.Struct({
   compute: Schema.Array(DiscoveryCompute),
   /** What the owner wrote from the board in the last days and the replies, oldest first. */
   talk: Schema.Array(DiscoveryTalk),
+  /** Newest first. Older hosts supply only the current state. */
+  updates: Schema.optionalKey(Schema.Array(DiscoveryUpdate)),
+  /** The last days' answers, newest first. Older hosts leave it out. */
+  answered: Schema.optionalKey(Schema.Array(DiscoveryAnswered)),
   ended: DiscoveryEndedCounts,
 });
 export type DiscoveryBoard = typeof DiscoveryBoard.Type;
@@ -352,14 +503,144 @@ export type DiscoveryBoard = typeof DiscoveryBoard.Type;
 export const DiscoveryProjectInput = Schema.Struct({ projectId: ProjectId });
 export type DiscoveryProjectInput = typeof DiscoveryProjectInput.Type;
 
+export const DiscoveryNavigation = Schema.Struct({
+  projectId: ProjectId,
+  leads: Schema.Array(ThreadId),
+  deputies: Schema.Array(ThreadId),
+  /** Standalone conversations and roots. Children inherit membership locally. */
+  roots: Schema.Array(ThreadId),
+  /** The History counter includes old conversations even when their shells aren't loaded. */
+  settledRoots: Schema.optionalKey(Schema.Array(Schema.Struct({ id: ThreadId, at: IsoDateTime }))),
+  total: NonNegativeInt,
+});
+export type DiscoveryNavigation = typeof DiscoveryNavigation.Type;
+
+const DiscoveryThreadStatus = Schema.Literals(["running", "finished", "idle", "unknown"]);
+export const DiscoveryThread = Schema.Struct({
+  id: ThreadId,
+  external: Schema.optionalKey(Schema.Boolean),
+  goalId: Schema.optionalKey(DiscoveryGoalId),
+  status: Schema.optionalKey(DiscoveryThreadStatus),
+  title: Schema.String,
+  updatedAt: IsoDateTime,
+  settled: Schema.optionalKey(Schema.Boolean),
+  model: Schema.optionalKey(Schema.String),
+  role: Schema.Literals(["lead", "deputy", "worker", "standalone", "side_chat", "director"]),
+  ideaIds: Schema.Array(DiscoveryIdeaId),
+  parentId: Schema.optionalKey(ThreadId),
+});
+export type DiscoveryThread = typeof DiscoveryThread.Type;
+export const DiscoveryLinkedThread = Schema.Struct({
+  ...DiscoveryThread.fields,
+  environmentId: EnvironmentId,
+  machine: Schema.String,
+  parentId: ThreadId,
+  parentEnvironmentId: Schema.optionalKey(EnvironmentId),
+  pending: Schema.optionalKey(Schema.Boolean),
+  status: DiscoveryThreadStatus,
+});
+export type DiscoveryLinkedThread = typeof DiscoveryLinkedThread.Type;
+export const DiscoveryDirectory = Schema.Struct({
+  threads: Schema.Array(DiscoveryThread),
+  linked: Schema.optionalKey(Schema.Array(DiscoveryLinkedThread)),
+});
+export type DiscoveryDirectory = typeof DiscoveryDirectory.Type;
+
+const MissionStrategy = Schema.Literals(["exploration", "invention", "persistence"]);
+const MissionText = Schema.String.check(Schema.isMaxLength(500));
+
+export const DiscoveryMissionJob = Schema.Struct({
+  key: MissionText,
+  strategy: MissionStrategy,
+  state: Schema.Literals([
+    "offered",
+    "draining",
+    "running",
+    "uncertain",
+    "completed",
+    "failed",
+    "interrupted",
+    "cancelled",
+    "excluded",
+  ]),
+  charged: Schema.Boolean,
+  ideaIds: Schema.Array(DiscoveryIdeaId),
+  model: MissionText,
+  role: Schema.Literals(["blind", "worker", "verifier"]),
+  at: IsoDateTime,
+  taskId: Schema.optionalKey(MissionText),
+  runId: Schema.optionalKey(MissionText),
+  threadId: Schema.optionalKey(ThreadId),
+  environmentId: Schema.optionalKey(EnvironmentId),
+  evidence: Schema.optionalKey(MissionText),
+  withdrawn: Schema.optionalKey(MissionText),
+  blocker: Schema.optionalKey(MissionText),
+});
+export type DiscoveryMissionJob = typeof DiscoveryMissionJob.Type;
+
+/** A proposal can differ from the reservation. It carries no authority to start a task. */
+export const DiscoveryMissionChoice = Schema.Struct({
+  key: MissionText,
+  actual: Schema.Literals(["reserved", "skipped", "held"]),
+  proposal: Schema.Literals(["hold", "diagnose", "wait", "prefer", "continue"]),
+  reason: MissionText,
+  skipped: Schema.optionalKey(MissionText),
+});
+export type DiscoveryMissionChoice = typeof DiscoveryMissionChoice.Type;
+
+export const DiscoveryMissions = Schema.Union([
+  Schema.Struct({ source: Schema.Literals(["unpaired", "unavailable"]) }),
+  Schema.Struct({
+    source: Schema.Literal("paired"),
+    asOf: IsoDateTime,
+    paused: Schema.Boolean,
+    total: NonNegativeInt,
+    unconfirmed: Schema.optionalKey(NonNegativeInt),
+    capacity: Schema.Array(
+      Schema.Struct({
+        strategy: MissionStrategy,
+        charged: NonNegativeInt,
+        limit: NonNegativeInt,
+      }),
+    ),
+    jobs: Schema.Array(DiscoveryMissionJob),
+    decisions: Schema.Array(
+      Schema.Struct({
+        at: IsoDateTime,
+        total: NonNegativeInt,
+        options: Schema.Array(DiscoveryMissionChoice),
+        otherCharges: Schema.Record(Schema.String, NonNegativeInt),
+      }),
+    ),
+    holds: Schema.Array(Schema.Struct({ key: MissionText, reason: MissionText })),
+  }),
+]);
+export type DiscoveryMissions = typeof DiscoveryMissions.Type;
+
 export const DiscoveryBoardsResult = Schema.Struct({
+  navigation: Schema.optionalKey(Schema.Array(DiscoveryNavigation)),
   /** Projects whose board is on. */
   projectIds: Schema.Array(ProjectId),
+  /** Latest still-relevant result per board, so the sidebar need not subscribe to the work. */
+  highlights: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        projectId: ProjectId,
+        win: NonNegativeInt,
+        wins: Schema.optionalKey(Schema.Array(NonNegativeInt)),
+        breakthrough: Schema.optionalKey(NonNegativeInt),
+        blocked: Schema.optionalKey(NonNegativeInt),
+        progress: NonNegativeInt,
+      }),
+    ),
+  ),
 });
 export type DiscoveryBoardsResult = typeof DiscoveryBoardsResult.Type;
 
 export const DiscoverySetEnabledInput = Schema.Struct({
   projectId: ProjectId,
+  reviewEvery: Schema.optionalKey(DiscoveryReviewCadence),
+  reviewNow: Schema.optionalKey(Schema.Boolean),
   enabled: Schema.Boolean,
 });
 export type DiscoverySetEnabledInput = typeof DiscoverySetEnabledInput.Type;
@@ -369,6 +650,12 @@ const OwnerNote = Schema.String.check(Schema.isMaxLength(8_000));
 export const DiscoveryAnswerDecisionInput = Schema.Struct({
   projectId: ProjectId,
   decisionId: Schema.String,
+  /** The owner already dealt with it elsewhere. Close it without sending work again. */
+  handled: Schema.optionalKey(Schema.Boolean),
+  /** A revised question can keep its id and option labels while changing the consequences. */
+  expectedAskedAt: Schema.optionalKey(IsoDateTime),
+  /** Reject a click if an agent replaced the button in the meantime. */
+  expectedOption: Schema.optionalKey(Schema.String),
   /** Index into the decision's `options`. Absent when the owner typed a reply instead. */
   option: Schema.optionalKey(NonNegativeInt),
   note: Schema.optionalKey(OwnerNote),
@@ -378,6 +665,7 @@ export type DiscoveryAnswerDecisionInput = typeof DiscoveryAnswerDecisionInput.T
 export const DiscoverySetErrandInput = Schema.Struct({
   projectId: ProjectId,
   errandId: Schema.String,
+  expectedCreatedAt: Schema.optionalKey(IsoDateTime),
   done: Schema.Boolean,
 });
 export type DiscoverySetErrandInput = typeof DiscoverySetErrandInput.Type;
@@ -400,6 +688,7 @@ export type DiscoverySetIdeaInput = typeof DiscoverySetIdeaInput.Type;
 export const DiscoveryListEndedInput = Schema.Struct({
   projectId: ProjectId,
   how: Schema.optionalKey(DiscoveryEndingHow),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
 });
 export type DiscoveryListEndedInput = typeof DiscoveryListEndedInput.Type;
 
@@ -441,6 +730,7 @@ export const DiscoveryFailureReason = Schema.Literals([
   "not_found",
   "no_lead_thread",
   "goal_required",
+  "request_link_required",
   "send_failed",
   "storage",
 ]);
@@ -456,6 +746,8 @@ export class DiscoveryError extends Schema.TaggedError<DiscoveryError>()("Discov
       not_found: "That item is no longer on the board.",
       no_lead_thread: "No thread has worked on this yet, so there is nowhere to send it.",
       goal_required: "A new goal needs its goal text.",
+      request_link_required:
+        "There are open requests here. Read the board and pass their exact ids in answers if settled, or [] for a separate choice. Leave uncertain requests and held stops open.",
       send_failed: "The message could not be sent to the thread.",
       storage: "The Discovery board could not be read or saved.",
     }[this.reason];

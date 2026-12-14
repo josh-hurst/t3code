@@ -43,7 +43,10 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 import * as PeerThreadRelay from "./PeerThreadRelay.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
-const box = descriptorOf("environment-box", "Box", { linkThreadStream: true });
+const box = descriptorOf("environment-box", "Box", {
+  linkThreadStream: true,
+  linkThreadDirectory: true,
+});
 const boxThread = ThreadId.make("thread:box");
 const boxItem = TurnItemId.make("item:box");
 const input = { environmentId: box.environmentId, threadId: boxThread };
@@ -70,7 +73,39 @@ const archived = (sequence: number): OrchestrationV2StoredEvent => ({
 const serveBox = Effect.gen(function* () {
   const live = yield* Queue.unbounded<OrchestrationV2StoredEvent, Cause.Done>();
   const closed = yield* Deferred.make<void>();
+  const nested = (id: string, parent: ThreadId) => ({
+    ...liveThreadShell(ThreadId.make(id)),
+    lineage: {
+      rootThreadId: boxThread,
+      parentThreadId: parent,
+      relationshipToParent: "subagent" as const,
+    },
+  });
+  const first = nested("first", boxThread);
+  const roster = [
+    { ...boxShell, blockedOnThreadWait: true },
+    first,
+    nested("sibling", boxThread),
+    {
+      ...nested("grandchild", first.id),
+      status: "completed" as const,
+      settledAt: boxShell.updatedAt,
+    },
+    {
+      ...nested("fork", boxThread),
+      lineage: { ...first.lineage, relationshipToParent: "fork" as const },
+    },
+    liveThreadShell(ThreadId.make("other")),
+  ];
   const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
+    listProjectThreads: () => Effect.succeed(roster),
+    getShellSnapshot: (options) =>
+      Effect.succeed({
+        snapshotSequence: 7,
+        schemaVersion: 1,
+        archivedThreads: [],
+        threads: roster.filter((t) => options?.threadIds?.includes(t.id)),
+      }),
     getThreadShell: (threadId) => Effect.succeed(threadId === boxThread ? boxShell : null),
     ensureLegacyTranscript: () => Effect.void,
     getThreadSnapshotWindow: () =>
@@ -117,6 +152,29 @@ const makeLaptop = Effect.gen(function* () {
 
 const encodeStreamItem = Schema.encodeSync(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadStreamItem)),
+);
+
+it.effect("reads only the requested subtrees over a read-only link without opening results", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveBox;
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "read-only");
+      const request = { environmentId: box.environmentId, roots: [boxThread] };
+      const rows = yield* a.relay.directory(request);
+      expect(rows.map((r) => [r.id, r.parentId, r.status])).toEqual([
+        [boxThread, undefined, "idle"],
+        ["first", boxThread, "running"],
+        ["sibling", boxThread, "running"],
+        ["grandchild", "first", "finished"],
+      ]);
+      expect(rows[0]).not.toHaveProperty("latestVisibleMessage");
+      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: false });
+      expect((yield* Effect.flip(a.relay.directory(request))).reason).toBe("rejected");
+      yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });
+      expect(yield* a.relay.directory(request)).toEqual(rows);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect("relays a linked thread's snapshot and live items, and stops when the client does", () =>

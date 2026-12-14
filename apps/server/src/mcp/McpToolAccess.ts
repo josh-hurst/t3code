@@ -368,6 +368,8 @@ export const writesEnvironment = <P, A, E, R>(
      * everything already here as it was.
      */
     readonly linkedCallers?: "allowed";
+    /** Reserve internal peer operations for server-to-server calls. */
+    readonly allowForward?: (params: P) => boolean;
   },
 ) => {
   const check = orchestratingCaller.pipe(
@@ -383,10 +385,17 @@ export const writesEnvironment = <P, A, E, R>(
   return declare(
     (params: P) => check.pipe(Effect.flatMap(() => handle(params, check))),
     // Linked work never reaches a link at all; that is checked as the call goes.
-    () =>
-      orchestratingCaller.pipe(
-        Effect.tap((caller) => assertFullAccess(caller, fullAccessRequired)),
-      ),
+    (params) =>
+      options?.allowForward?.(params) === false
+        ? Effect.fail(
+            new OrchestratorMcpFailure({
+              code: "capability_denied",
+              message: "This operation is reserved for the paired service.",
+            }),
+          )
+        : orchestratingCaller.pipe(
+            Effect.tap((caller) => assertFullAccess(caller, fullAccessRequired)),
+          ),
   );
 };
 

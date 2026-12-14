@@ -1,4 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { discoveryMembers } from "@t3tools/client-runtime/state/discovery";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { DiscoveryBoard, DiscoveryIdea } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -8,12 +9,15 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { isElectron } from "~/env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { discoveryEnvironment, useDiscoveryBoardRefs } from "../../state/discovery";
-import { readThreadShell, useProjects } from "../../state/entities";
+import {
+  discoveryEnvironment,
+  useDiscoveryBoardRefs,
+  useDiscoveryPlacement,
+} from "../../state/discovery";
+import { readThreadShell, useProjects, useQuietThreadShells } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { threadContextDropTargetProps, useThreadContextDrop } from "../chat/threadContextDrag";
-import { ThreadDetailsMachineLoad } from "../chat/ThreadDetailsMachineLoad";
 import { Button } from "../ui/button";
 import {
   Empty,
@@ -33,9 +37,9 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { DiscoveryBoardView } from "./DiscoveryBoardView";
-import { DiscoveryCloudSection } from "./DiscoveryCloud";
-import { DiscoveryEndedList } from "./DiscoveryEndedList";
+import { discoveryActions, discoveryRequests } from "./discoveryBoard.logic";
+import { DiscoveryBoardView, type DiscoveryView } from "./DiscoveryBoardView";
+import { Dialog, DialogPopup } from "../ui/dialog";
 import { DiscoveryIdeaView } from "./DiscoveryIdeaView";
 import { DiscoveryImportTray, type DiscoveryImportThread } from "./DiscoveryImport";
 import { DiscoveryRules } from "./DiscoveryRules";
@@ -44,7 +48,9 @@ export interface DiscoverySearch {
   readonly env?: string | undefined;
   readonly project?: string | undefined;
   readonly idea?: string | undefined;
-  readonly view?: "shelf" | "rules" | undefined;
+  readonly q?: string | undefined;
+  readonly filter?: string | undefined;
+  readonly view?: DiscoveryView | "rules" | undefined;
 }
 
 const projectKey = (project: Pick<EnvironmentProject, "environmentId" | "id">) =>
@@ -80,11 +86,13 @@ function CrumbButton({
 function OpenedIdea({
   project,
   board,
+  requests,
   ideaId,
   canOperate,
 }: {
   readonly project: EnvironmentProject;
   readonly board: DiscoveryBoard;
+  readonly requests: ReturnType<typeof discoveryRequests>;
   readonly ideaId: string;
   readonly canOperate: boolean;
 }) {
@@ -94,7 +102,7 @@ function OpenedIdea({
     active === undefined
       ? discoveryEnvironment.ended({
           environmentId: project.environmentId,
-          input: { projectId: project.id },
+          input: { projectId: project.id, ideaId },
         })
       : null,
     m,
@@ -114,9 +122,11 @@ function OpenedIdea({
   }
   return (
     <DiscoveryIdeaView
+      cwd={project.workspaceRoot}
       environmentId={project.environmentId}
       board={board}
       idea={idea}
+      requests={requests}
       canOperate={canOperate}
     />
   );
@@ -129,7 +139,7 @@ function DiscoveryProjectBoard({
 }: {
   readonly project: EnvironmentProject;
   readonly search: DiscoverySearch;
-  readonly go: (next: Pick<DiscoverySearch, "idea" | "view">) => void;
+  readonly go: (next: Pick<DiscoverySearch, "idea" | "view" | "filter">) => void;
 }) {
   const m = useMessages();
   const { environmentId } = project;
@@ -178,14 +188,24 @@ function DiscoveryProjectBoard({
     );
   }
   return (
-    <DiscoveryBoardBody
-      project={project}
-      data={board.data}
-      search={search}
-      go={go}
-      canOperate={canOperate}
-      onTurnOff={() => void turn(false)}
-    />
+    <>
+      {board.error ? (
+        <p
+          className="m-0 border-b bg-warning/10 px-4 py-2 text-xs text-warning-foreground"
+          role="status"
+        >
+          {board.error}
+        </p>
+      ) : null}
+      <DiscoveryBoardBody
+        project={project}
+        data={board.data}
+        search={search}
+        go={go}
+        canOperate={canOperate && board.error === null}
+        onTurnOff={() => void turn(false)}
+      />
+    </>
   );
 }
 
@@ -201,13 +221,28 @@ function DiscoveryBoardBody({
   readonly project: EnvironmentProject;
   readonly data: DiscoveryBoard;
   readonly search: DiscoverySearch;
-  readonly go: (next: Pick<DiscoverySearch, "idea" | "view">) => void;
+  readonly go: (next: Pick<DiscoverySearch, "idea" | "view" | "filter">) => void;
   readonly canOperate: boolean;
   readonly onTurnOff: () => void;
 }) {
   const gt = useGT();
   const { environmentId } = project;
+  const threads = useQuietThreadShells().filter(
+    (thread) =>
+      thread.environmentId === environmentId &&
+      thread.projectId === project.id &&
+      thread.archivedAt === null,
+  );
+  const { placement } = useDiscoveryPlacement();
+  const directory = useDiscoveryBoardRefs().find(
+    (b) => b.environmentId === environmentId && b.projectId === project.id,
+  )?.navigation;
+  const members = discoveryMembers(directory?.roots ?? [], threads, (id) =>
+    placement(environmentId, project.id, id),
+  );
+  const requests = discoveryRequests(data, threads, members);
   const dropRef = useRef<HTMLDivElement>(null);
+  const ideaRef = useRef<HTMLDivElement>(null);
   const [importing, setImporting] = useState<ReadonlyArray<DiscoveryImportThread>>([]);
   useThreadContextDrop(dropRef, environmentId, project.id, (refs) => {
     const here = refs.filter((ref) => ref.environmentId === environmentId);
@@ -235,69 +270,68 @@ function DiscoveryBoardBody({
     <div
       ref={dropRef}
       {...threadContextDropTargetProps()}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both data-[thread-context-over]:ring-2 data-[thread-context-over]:ring-primary/70 data-[thread-context-over]:ring-inset"
+      className="@container/page min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both data-[thread-context-over]:ring-2 data-[thread-context-over]:ring-primary/70 data-[thread-context-over]:ring-inset"
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 lg:flex-row lg:items-start">
-        <div className="@container/discovery flex min-w-0 flex-1 flex-col gap-4 text-row-title">
-          {importing.length === 0 ? null : (
-            <DiscoveryImportTray
-              environmentId={environmentId}
-              projectId={project.id}
-              threads={importing}
-              canOperate={canOperate}
-              onChange={setImporting}
-            />
-          )}
-          {search.idea !== undefined ? (
-            <OpenedIdea
-              key={search.idea}
-              project={project}
-              board={data}
-              ideaId={search.idea}
-              canOperate={canOperate}
-            />
-          ) : search.view === "shelf" ? (
-            <DiscoveryEndedList
-              environmentId={environmentId}
-              board={data}
-              onOpenIdea={(idea) => go({ idea })}
-            />
-          ) : search.view === "rules" ? (
-            <DiscoveryRules
-              environmentId={environmentId}
-              board={data}
-              canOperate={canOperate}
-              onTurnOff={onTurnOff}
-            />
-          ) : (
-            <DiscoveryBoardView
-              environmentId={environmentId}
-              board={data}
-              canOperate={canOperate}
-              onOpenIdea={(idea) => go({ idea })}
-              onOpenShelf={() => go({ view: "shelf" })}
-            />
-          )}
-        </div>
-        <aside
-          aria-label={gt`Computer and cloud machines`}
-          className="shrink-0 overflow-hidden rounded-xl border bg-popover shadow-lg lg:sticky lg:top-4 lg:w-72"
-        >
-          {/* Hidden until the first sample arrives, so the heading never sits over nothing. */}
-          <div className="border-b border-border/65 [&:not(:has(section))]:hidden">
-            <h2 className="m-0 px-4.5 pt-3 text-xs font-semibold">
-              <T context="heading over the CPU, memory and disk of the machine the agents run on">
-                Computer
-              </T>
-            </h2>
-            <ThreadDetailsMachineLoad environmentId={environmentId} />
-          </div>
-          <DiscoveryCloudSection
+      <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 p-3 text-row-title @md/page:p-4 @6xl/page:px-6">
+        {importing.length === 0 ? null : (
+          <DiscoveryImportTray
+            environmentId={environmentId}
+            projectId={project.id}
+            threads={importing}
+            canOperate={canOperate}
+            onChange={setImporting}
+          />
+        )}
+        {search.view === "rules" ? (
+          <DiscoveryRules
             environmentId={environmentId}
             board={data}
             canOperate={canOperate}
+            onTurnOff={onTurnOff}
           />
-        </aside>
+        ) : (
+          <DiscoveryBoardView
+            key={projectKey(project)}
+            members={members}
+            threads={threads}
+            actions={discoveryActions(data, requests)}
+            environmentId={environmentId}
+            board={data}
+            canOperate={canOperate}
+            view={search.view ?? "updates"}
+            outcome={search.filter}
+            onOutcome={(filter) => go({ filter })}
+            onView={(view) => {
+              dropRef.current?.scrollTo({ top: 0 });
+              go({ view: view === "updates" ? undefined : view });
+            }}
+            onOpenIdea={(idea) => go({ idea, view: search.view, filter: search.filter })}
+          />
+        )}
+        <Dialog
+          open={search.idea !== undefined}
+          onOpenChange={(open) => {
+            if (!open) go({ view: search.view, filter: search.filter });
+          }}
+        >
+          <DialogPopup
+            ref={ideaRef}
+            initialFocus={ideaRef}
+            className="max-w-3xl"
+            aria-label={gt`Idea`}
+          >
+            {search.idea === undefined ? null : (
+              <OpenedIdea
+                key={search.idea}
+                project={project}
+                board={data}
+                ideaId={search.idea}
+                requests={requests}
+                canOperate={canOperate}
+              />
+            )}
+          </DialogPopup>
+        </Dialog>
       </div>
     </div>
   );
@@ -329,9 +363,17 @@ export function DiscoveryPage() {
       (board) => board.environmentId === project.environmentId && board.projectId === project.id,
     );
   const at = (target: EnvironmentProject) => ({ env: target.environmentId, project: target.id });
-  const go = (next: DiscoverySearch) => void navigate({ to: "/discovery", search: next });
+  const go = (next: DiscoverySearch) =>
+    void navigate({
+      to: "/discovery",
+      search:
+        next.view === "threads" && next.env === search.env && next.project === search.project
+          ? { ...next, q: search.q, filter: search.filter }
+          : next,
+      replace: search.idea !== undefined,
+    });
   const here = project === null ? {} : at(project);
-  const inner = search.idea !== undefined || search.view === "shelf" || search.view === "rules";
+  const inner = search.view === "rules";
 
   return (
     <SidebarInset
@@ -352,25 +394,7 @@ export function DiscoveryPage() {
                 </h1>
               )}
             </WorkspaceBreadcrumbItem>
-            {search.view === "shelf" ? (
-              <>
-                <WorkspaceBreadcrumbSeparator>
-                  <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
-                </WorkspaceBreadcrumbSeparator>
-                <WorkspaceBreadcrumbItem current={search.idea === undefined}>
-                  {search.idea === undefined ? (
-                    <h1 className="truncate">
-                      <T>Shelved and closed</T>
-                    </h1>
-                  ) : (
-                    <CrumbButton onClick={() => go({ ...here, view: "shelf" })}>
-                      <T>Shelved and closed</T>
-                    </CrumbButton>
-                  )}
-                </WorkspaceBreadcrumbItem>
-              </>
-            ) : null}
-            {search.view === "rules" && search.idea === undefined ? (
+            {inner ? (
               <>
                 <WorkspaceBreadcrumbSeparator>
                   <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
@@ -382,20 +406,6 @@ export function DiscoveryPage() {
                 </WorkspaceBreadcrumbItem>
               </>
             ) : null}
-            {search.idea === undefined ? null : (
-              <>
-                <WorkspaceBreadcrumbSeparator>
-                  <WorkspaceBreadcrumbText>/</WorkspaceBreadcrumbText>
-                </WorkspaceBreadcrumbSeparator>
-                <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-                  <h1 className="min-w-0">
-                    <WorkspaceBreadcrumbText>
-                      <T context="one line of research on the board">Idea</T>
-                    </WorkspaceBreadcrumbText>
-                  </h1>
-                </WorkspaceBreadcrumbItem>
-              </>
-            )}
           </WorkspaceBreadcrumb>
           {project === null || projects.length < 2 ? null : (
             <Select
@@ -405,7 +415,11 @@ export function DiscoveryPage() {
                 if (picked !== undefined) go(at(picked));
               }}
             >
-              <SelectTrigger size="sm" className="w-auto max-w-72" aria-label={gt`Project`}>
+              <SelectTrigger
+                size="sm"
+                className="w-auto max-w-[min(18rem,42vw)]"
+                aria-label={gt`Project`}
+              >
                 <SelectValue>{project.title}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
@@ -432,14 +446,7 @@ export function DiscoveryPage() {
             key={projectKey(project)}
             project={project}
             search={search}
-            go={(next) =>
-              go({
-                ...here,
-                ...next,
-                // An idea opened from the shelf goes back to the shelf.
-                ...(next.idea !== undefined && search.view === "shelf" ? { view: "shelf" } : {}),
-              })
-            }
+            go={(next) => go({ ...here, ...next })}
           />
         )}
       </div>

@@ -86,7 +86,14 @@ import {
 import * as DateTime from "effect/DateTime";
 import { mFallback, msg, plural, part, type M, type Msg } from "gt-i18n";
 import { runStopReasonLabel } from "../contractLabels.ts";
-import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "../userMessage.ts";
+import {
+  AGENT_MESSAGES_LABEL,
+  agentSenderCount,
+  groupAgentMessages,
+  isAgentUpdate,
+  IDLE_COMPACTION_TITLES,
+  IDLE_COMPACTING_LABELS,
+} from "../userMessage.ts";
 
 export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
@@ -224,6 +231,14 @@ export function feedEntryHistoryEndOrdinal(entry: ThreadFeedEntry): number | und
 
 type ThreadFeedEntryContent =
   | Extract<RawThreadFeedEntry, { type: "message" | "html-render" | "sent-message" | "mcp-app" }>
+  | {
+      readonly type: "agent-messages";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId;
+      readonly expanded: boolean;
+      readonly summary: string;
+    }
   | {
       readonly type: "activity-group";
       readonly id: string;
@@ -1371,7 +1386,11 @@ export function messageFoldRunId(
   for (const entry of feed) {
     if (entry.type === "message" && entry.message.role === "user") {
       if (entry.id === entryId) return null;
-      if (isSteerMessage(entry.message) && entry.message.runId != null) {
+      if (
+        isSteerMessage(entry.message) &&
+        entry.message.runId != null &&
+        !isAgentUpdate(entry.message)
+      ) {
         lastSteerIdByRunId.set(entry.message.runId, entry.id);
       }
       runlessKey = entry.message.runId == null ? RunId.make(`runless:${entry.id}`) : null;
@@ -1493,7 +1512,10 @@ interface FeedRunGroup {
 }
 
 /** Groups each run's output under the run it folds with. Also returns the last prompt's runless key. */
-function groupFeedEntriesByRun(feed: ReadonlyArray<ThreadFeedEntry>): {
+function groupFeedEntriesByRun(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  purpose: "work" | "replies" = "work",
+): {
   groupsByRunId: Map<RunId, FeedRunGroup>;
   runlessKey: RunId | null;
 } {
@@ -1515,6 +1537,7 @@ function groupFeedEntriesByRun(feed: ReadonlyArray<ThreadFeedEntry>): {
   let pendingUserBoundary: string | null = null;
   for (const [index, entry] of feed.entries()) {
     if (entry.type === "message" && entry.message.role === "user") {
+      if (purpose === "work" && isAgentUpdate(entry.message)) continue;
       const steerGroup =
         isSteerMessage(entry.message) && entry.message.runId != null
           ? groupsByRunId.get(entry.message.runId)
@@ -1568,7 +1591,7 @@ function deriveFeedFoldRetainedAssistantIds(
   feed: ReadonlyArray<ThreadFeedEntry>,
 ): ReadonlySet<string> {
   const retained = new Set<string>();
-  for (const group of groupFeedEntriesByRun(feed).groupsByRunId.values()) {
+  for (const group of groupFeedEntriesByRun(feed, "replies").groupsByRunId.values()) {
     if (feedRunGroupIsStreaming(group)) continue;
     const steerIndexes = new Set(group.steerSegments.map((segment) => segment.startIndex));
     const replies: TurnFoldReplyEntry[] = [];
@@ -2461,7 +2484,26 @@ export function deriveThreadFeedPresentation(
       firstEntryByRun,
     };
   }
-  return result;
+  // Keep the cache indexed by the original messages, even when a later steer joins a group.
+  return groupAgentMessages(
+    result,
+    (entry) => (entry.type === "message" ? entry : undefined),
+    (id, messages, senderCount) => {
+      const first = messages[0]!;
+      const expanded = expandedWorkGroupIds.has(id);
+      const header: ThreadFeedEntry = {
+        type: "agent-messages",
+        id,
+        createdAt: first.createdAt,
+        runId: first.message.runId!,
+        historyEndOrdinal: feedEntryHistoryEndOrdinal(first),
+        expanded,
+        summary: `${resolve(AGENT_MESSAGES_LABEL)} (${messages.length}) · ${resolve(agentSenderCount(senderCount))}`,
+      };
+      return expanded ? [header, ...messages] : [header];
+    },
+    revealedMessageId,
+  );
 }
 
 const continuedWorkLogRows = new WeakMap<ThreadFeedEntry, ThreadFeedEntry>();

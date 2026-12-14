@@ -9,7 +9,11 @@ import {
   worktreeSetupAgentStarted,
   worktreeSetupSettledTurn,
 } from "@t3tools/client-runtime/worktree-setup";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import {
+  groupAgentMessages,
+  isAgentUpdate,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
 import {
   isLiveSubagentTurnItem,
   waitingOnSubagentsLabel,
@@ -567,6 +571,13 @@ function timelineEntryHistoryOrdinal(entry: TimelineEntry | undefined): number |
 }
 
 type MessagesTimelineRowContent =
+  | {
+      kind: "agent-messages";
+      id: string;
+      createdAt: string;
+      messages: ReadonlyArray<Extract<MessagesTimelineRow, { kind: "message" }>>;
+      senderCount: number;
+    }
   | {
       kind: "worktree-setup";
       id: string;
@@ -1204,17 +1215,10 @@ interface TurnGroup {
   steerSegments: Array<{ startIndex: number; steer: TimelineEntry }>;
 }
 
-/**
- * Groups each turn's output under the run it folds with. `foldRunId` picks the
- * entries that take part. Also returns the last prompt's runless key.
- */
+/** Every steer can mark a finished reply. Only user steering splits the visible work log. */
 function groupTimelineEntriesByTurn(
   timelineEntries: ReadonlyArray<TimelineEntry>,
-  foldRunId: (
-    entry: TimelineEntry,
-    runlessKey: RunId | null,
-    responseKey: RunId | null,
-  ) => RunId | null = timelineEntryFoldRunId,
+  purpose: "work" | "replies" = "work",
 ): { groupsByRunId: Map<RunId, TurnGroup>; runlessKey: RunId | null } {
   const promptIndexByRunId = new Map<RunId, number>();
   for (const [index, entry] of timelineEntries.entries()) {
@@ -1239,6 +1243,7 @@ function groupTimelineEntriesByTurn(
       continue;
     }
     if (entry.kind === "message" && timelineEntryIsSteer(entry)) {
+      if (purpose === "work" && isAgentUpdate(entry.message)) continue;
       const steerRunId = entry.message.runId ?? responseKey;
       const group = steerRunId === null ? undefined : groupsByRunId.get(steerRunId);
       if (group !== undefined && group.entries.length > 0) {
@@ -1250,7 +1255,12 @@ function groupTimelineEntriesByTurn(
       }
       continue;
     }
-    const ownRunId = foldRunId(entry, runlessKey, responseKey);
+    // Cards and events that never fold still count as work when choosing replies.
+    const ownRunId =
+      timelineEntryFoldRunId(entry, runlessKey) ??
+      (purpose === "replies" && entry.kind !== "work" && entry.kind !== "message"
+        ? responseKey
+        : null);
     if (!ownRunId) {
       continue;
     }
@@ -1287,13 +1297,7 @@ function turnGroupIsStreaming(group: TurnGroup): boolean {
 function deriveFoldRetainedAssistantEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
 ): ReadonlySet<string> {
-  // Cards and events that never fold are still work in the response they sit in.
-  const { groupsByRunId } = groupTimelineEntriesByTurn(
-    timelineEntries,
-    (entry, runlessKey, responseKey) =>
-      timelineEntryFoldRunId(entry, runlessKey) ??
-      (entry.kind === "work" || entry.kind === "message" ? null : responseKey),
-  );
+  const { groupsByRunId } = groupTimelineEntriesByTurn(timelineEntries, "replies");
   const retained = new Set<string>();
   for (const group of groupsByRunId.values()) {
     if (turnGroupIsStreaming(group)) continue;
@@ -2704,8 +2708,23 @@ export function deriveMessagesTimelineRows(
     }
   }
 
-  const result = attachTrailingToolGroupsToAssistant(
+  const projected = attachTrailingToolGroupsToAssistant(
     attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
+  );
+  const result = groupAgentMessages(
+    projected,
+    (row) => (row.kind === "message" ? row : undefined),
+    (id, messages, senderCount): MessagesTimelineRow[] => [
+      {
+        kind: "agent-messages",
+        id,
+        createdAt: messages[0]!.createdAt,
+        historyEndOrdinal: messages[0]!.projectedItem?.item.ordinal,
+        messages,
+        senderCount,
+      },
+    ],
+    input.revealedMessageId,
   );
   return result.map((row, index) => {
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
@@ -3188,6 +3207,13 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       );
     }
 
+    case "agent-messages": {
+      const other = b as typeof a;
+      return (
+        a.messages.length === other.messages.length &&
+        a.messages.every((row, index) => isRowUnchanged(row, other.messages[index]!))
+      );
+    }
     case "message": {
       const bm = b as typeof a;
       return (

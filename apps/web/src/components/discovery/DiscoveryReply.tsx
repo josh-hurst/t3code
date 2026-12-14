@@ -195,7 +195,7 @@ export function useDiscoveryTell(environmentId: EnvironmentId, projectId: Projec
           readonly move?: { readonly index: number; readonly answer?: "go" | "not_now" };
           readonly hold?: boolean;
         }
-      | { readonly ideaId: string }
+      | { readonly ideaId: string; readonly tidy?: true }
       | { readonly decisionId: string },
     text?: string,
   ): Promise<string | null> => {

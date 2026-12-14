@@ -16,6 +16,7 @@ import ForkMigration0007 from "./ForkMigrations/007_TideThreadStays.ts";
 import ForkMigration0008 from "./ForkMigrations/008_TideThreadSearchEmbeddings.ts";
 import ForkMigration0009 from "./ForkMigrations/009_TideDiscovery.ts";
 import ForkMigration0010 from "./ForkMigrations/010_TideDiscoveryGoals.ts";
+import ForkMigration0011 from "./ForkMigrations/011_TideDiscoveryUpdates.ts";
 
 const FORK_MIGRATIONS_TABLE = "t3_fork_migrations";
 
@@ -30,6 +31,7 @@ const forkMigrationEntries = [
   [8, "TideThreadSearchEmbeddings", ForkMigration0008],
   [9, "TideDiscovery", ForkMigration0009],
   [10, "TideDiscoveryGoals", ForkMigration0010],
+  [11, "TideDiscoveryUpdates", ForkMigration0011],
 ] as const;
 
 export const forkMigrationManifest = forkMigrationEntries.map(([id, name]) => [id, name] as const);

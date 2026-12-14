@@ -451,6 +451,14 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Record", "Recording", "Recorded", "Discovery cloud machines"],
     "discovery-board",
   ),
+  t3_discovery_exchange: tool(
+    ["Transfer", "Transferring", "Transferred", "Discovery packet"],
+    "discovery-board",
+  ),
+  t3_discovery_dispatch: tool(
+    ["Dispatch", "Dispatching", "Dispatched", "Discovery work"],
+    "discovery-board",
+  ),
   t3_discovery_import: tool(
     ["Import", "Importing", "Imported", "a Discovery idea"],
     "discovery-board",

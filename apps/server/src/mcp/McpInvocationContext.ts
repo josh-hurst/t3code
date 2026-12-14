@@ -294,6 +294,8 @@ export const hiddenWhileDiscoveryOff = (): boolean => {
   return scope?.discovery === true;
 };
 
+export const discoveryOrLinked = () => hiddenWhileDiscoveryOff() || linkedCallersOnly();
+
 /** `McpSchema.EnabledWhen` for tools that act on the thread's forge, hidden where it has none. */
 export const hiddenWithoutForge = (): boolean => {
   const fiber = Fiber.getCurrent();

@@ -4,6 +4,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
   CheckpointScopeId,
+  ChatAttachmentId,
+  ComposerContextId,
   CommandId,
   ContextHandoffId,
   ContextTransferId,
@@ -528,6 +530,7 @@ it.each([
 
 function makeLocalCommandHarness(input: {
   readonly text: string;
+  readonly native?: boolean;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
   readonly steeringRestart?: boolean;
@@ -1248,7 +1251,7 @@ function makeLocalCommandHarness(input: {
           startTurn(ProviderAdapter.resumeTurnInput(input)),
   };
   const open = vi.fn(() =>
-    input.sideChat !== undefined
+    input.native || input.sideChat !== undefined
       ? Effect.succeed(sideChatSession as never)
       : input.interruptOpen === true
         ? Effect.interrupt
@@ -1284,7 +1287,7 @@ function makeLocalCommandHarness(input: {
       input: RunExecutionService.RunExecutionServiceV2StartRootRunInput,
     ) => Effect.Effect<void, RunExecutionService.RunExecutionServiceV2Error>
   >((runInput) =>
-    input.sideChat !== undefined
+    input.native || input.sideChat !== undefined
       ? (runInput.resume
           ? runInput.session.resumeTurn!({
               ...runInput,
@@ -2216,6 +2219,126 @@ effectIt.effect.each([
     );
     expect(source).toBe(input.source);
   }),
+);
+
+effectIt.effect(
+  "restricts a frozen measurement to its packet and refuses imported side chat history",
+  () =>
+    Effect.gen(function* () {
+      const text = "[T3 Discovery: blind]\nMeasure from the frozen inputs.";
+      const fresh = makeLocalCommandHarness({ text, native: true });
+      yield* fresh.start;
+      const sent = fresh.startTurn.mock.calls[0]?.[0].message.text;
+      expect(sent).toContain("BLIND: EXPOSED");
+      expect(sent).not.toContain("t3_discovery_board");
+      const verifier = makeLocalCommandHarness({
+        text: "[T3 Discovery: verifier] Measure.",
+        native: true,
+      });
+      yield* verifier.start;
+      const request = verifier.startTurn.mock.calls[0]?.[0].message.text;
+      expect(request).toContain("CHECK: INCONCLUSIVE");
+      expect(request).not.toContain("t3_discovery_board");
+      const contaminated = makeLocalCommandHarness({ text, sideChat: { contextRun: "current" } });
+      yield* contaminated.start;
+      expect(contaminated.settledRuns).toEqual(["failed"]);
+      expect(contaminated.startTurn).not.toHaveBeenCalled();
+      expect(contaminated.forkThread).not.toHaveBeenCalled();
+    }),
+);
+
+effectIt.effect.each(["run fork", "provider fork", "attachment", "context", "output"] as const)(
+  "rejects a Discovery packet with a %s before opening a provider",
+  (extra) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "[T3 Discovery: blind]\nMeasure.",
+        native: true,
+      });
+      const state = harness.projection();
+      const message = state.messages[0]!;
+      switch (extra) {
+        case "run fork":
+          harness.setProjection({
+            ...state,
+            thread: {
+              ...state.thread,
+              forkedFrom: {
+                type: "run",
+                threadId: ThreadId.make("parent"),
+                runId: RunId.make("source"),
+              },
+            },
+          });
+          break;
+        case "provider fork":
+          harness.setProjection({
+            ...state,
+            providerThreads: [
+              {
+                ...state.providerThreads[0]!,
+                forkedFrom: { providerThreadId: ProviderThreadId.make("parent") },
+              },
+            ],
+          });
+          break;
+        case "attachment":
+          harness.setProjection({
+            ...state,
+            messages: [
+              {
+                ...message,
+                attachments: [
+                  {
+                    type: "image",
+                    id: ChatAttachmentId.make("prior"),
+                    name: "prior.png",
+                    mimeType: "image/png",
+                    sizeBytes: 4,
+                  },
+                ],
+              },
+            ],
+          });
+          break;
+        case "context":
+          harness.setProjection({
+            ...state,
+            messages: [
+              {
+                ...message,
+                context: {
+                  version: 1,
+                  records: [
+                    {
+                      version: 1,
+                      kind: "terminal",
+                      contextId: ComposerContextId.make("prior"),
+                      label: "prior",
+                      terminalId: "terminal",
+                      terminalLabel: "Terminal",
+                      lineStart: 1,
+                      lineEnd: 1,
+                      text: "Previous outcome",
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+          break;
+        case "output":
+          harness.setProjection({
+            ...state,
+            runs: [{ ...state.runs[0]!, outputSchema: { type: "object" } }],
+          });
+          break;
+      }
+      yield* harness.start;
+      expect(harness.settledRuns).toEqual(["failed"]);
+      expect(harness.open).not.toHaveBeenCalled();
+      expect(harness.startTurn).not.toHaveBeenCalled();
+    }),
 );
 
 effectIt.effect("sends new steering text when restarting a manual continuation", () =>

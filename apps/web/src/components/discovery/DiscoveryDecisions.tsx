@@ -2,9 +2,11 @@ import type {
   DiscoveryBoard,
   DiscoveryDecision,
   DiscoveryErrand,
+  DiscoveryIdea,
   EnvironmentId,
 } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
 import { discoveryEnvironment } from "../../state/discovery";
@@ -22,74 +24,71 @@ export function DiscoveryDecisionRow({
   environmentId,
   board,
   decision,
+  started,
+  reviewing,
   canOperate,
-  onOpenIdea,
-  inset = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly board: DiscoveryBoard;
   readonly decision: DiscoveryDecision;
+  readonly started: ReadonlyArray<DiscoveryIdea>;
+  readonly reviewing: boolean;
   readonly canOperate: boolean;
-  /** Absent where the idea is already open or named beside the question. */
-  readonly onOpenIdea?: (ideaId: string) => void;
-  /** Inside something that already has the row's inset, such as a card. */
-  readonly inset?: boolean;
 }) {
   const gt = useGT();
   const answer = useAtomCommand(discoveryEnvironment.answerDecision);
   const tell = useDiscoveryTell(environmentId, board.projectId);
   const [sending, setSending] = useState(false);
-  const [typing, setTyping] = useState(false);
-  const [chatOpened, setChatOpened] = useState(false);
-  const idea =
-    decision.ideaId === undefined
-      ? undefined
-      : board.ideas.find((candidate) => candidate.id === decision.ideaId);
-  // Named only where the board has more than one goal to tell apart.
-  const goal =
-    board.goals.length < 2
-      ? undefined
-      : board.goals.find((candidate) => candidate.id === idea?.goalId);
+  const [originalAt, setOriginalAt] = useState<string | null>(null);
+  const showOriginal = originalAt === decision.askedAt;
+  const [mode, setMode] = useState<"answer" | "chat" | { closeAt: string } | null>(null);
+  const closing = typeof mode === "object" && mode?.closeAt === decision.askedAt;
+  const latest = board.ideas.find((idea) => idea.id === decision.ideaId)?.headline;
   const talk = board.talk.filter((line) => line.decisionId === decision.id);
-  // A chat that has begun stays open, so its replies are read where they were asked for.
-  const chatting = chatOpened || talk.length > 0;
   const leadsTo =
     decision.leadsTo?.length === decision.options.length ? decision.leadsTo : undefined;
   const blocked = !canOperate || sending;
-  const choose = async (option: number) => {
+  const choose = async (choice: { option: number; expectedOption: string } | "handled") => {
     setSending(true);
     await answer({
       environmentId,
-      input: { projectId: board.projectId, decisionId: decision.id, option },
+      input: {
+        projectId: board.projectId,
+        decisionId: decision.id,
+        expectedAskedAt: decision.askedAt,
+        ...(choice === "handled" ? { handled: true } : choice),
+      },
     });
     setSending(false);
   };
   const optionButton = (option: string, index: number) => (
     <Button
-      size="xs"
-      variant={index === 0 ? "default" : "outline"}
-      disabled={blocked}
-      onClick={() => void choose(index)}
+      size="sm-multiline"
+      className="max-w-full"
+      variant={index === 0 && !reviewing ? "default" : "outline"}
+      disabled={blocked || closing}
+      onClick={() => void choose({ option: index, expectedOption: option })}
     >
-      {option}
+      <span className="min-w-0 text-left wrap-anywhere">{option}</span>
     </Button>
   );
-  return (
-    <div className={inset ? undefined : "px-4 py-2.5"}>
-      {idea === undefined || onOpenIdea === undefined ? null : (
-        <div className="truncate text-xs text-muted-foreground">
-          {goal === undefined ? idea.name : `${goal.name} · ${idea.name}`}
-        </div>
-      )}
-      <div className="font-semibold">{decision.question}</div>
+  const options = (
+    <>
       {decision.detail === undefined ? null : (
-        <p className="m-0 mt-1 text-xs text-muted-foreground">{decision.detail}</p>
+        <details className="mt-1 text-xs text-muted-foreground">
+          <summary className="cursor-pointer py-0.5 hover:text-foreground">
+            <T>Background</T>
+          </summary>
+          <p className="m-0 mt-1 leading-relaxed">{decision.detail}</p>
+        </details>
       )}
       {leadsTo === undefined ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {decision.options.map((option, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- the index is what the answer sends
-            <span key={index}>{optionButton(option, index)}</span>
+            <span key={index} className="min-w-0 max-w-full">
+              {optionButton(option, index)}
+            </span>
           ))}
         </div>
       ) : (
@@ -97,11 +96,11 @@ export function DiscoveryDecisionRow({
           {decision.options.map((option, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- the index is what the answer sends
             <li key={index} className="contents">
-              <span className="flex pt-1.5 first:pt-0 @md/discovery:pt-0">
+              <span className="flex min-w-0 max-w-full pt-1.5 first:pt-0 @md/discovery:pt-0">
                 {optionButton(option, index)}
               </span>
               <span className="min-w-0 text-xs text-muted-foreground">
-                {index === 0 ? (
+                {index === 0 && !reviewing ? (
                   <b className="font-semibold text-foreground">
                     <T context="marks the choice an agent recommends">Recommended.</T>{" "}
                   </b>
@@ -126,40 +125,119 @@ export function DiscoveryDecisionRow({
           </T>
         </p>
       )}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {chatting ? null : (
+    </>
+  );
+  const handled =
+    board.answered !== undefined && !decision.heldStop && !closing ? (
+      <Button
+        size="xs"
+        variant={reviewing ? "outline" : "ghost"}
+        disabled={blocked}
+        onClick={() => setMode({ closeAt: decision.askedAt })}
+      >
+        <T>Already handled</T>
+      </Button>
+    ) : null;
+  return (
+    <div>
+      <h3 className="m-0 text-sm leading-snug font-semibold">{decision.question}</h3>
+      {decision.laterChoice || started.length ? (
+        <div className="mt-2 rounded-md bg-warning/8 px-3 py-2 text-xs">
+          <p className="m-0 font-medium text-warning-foreground">
+            {decision.laterChoice ? (
+              <T>A later decision on this idea</T>
+            ) : (
+              <T>Work started on this goal since you were asked</T>
+            )}
+          </p>
+          {decision.laterChoice ? (
+            <p className="m-0 mt-0.5">{decision.laterChoice}</p>
+          ) : (
+            <ul className="m-0 mt-1 max-h-24 list-disc overflow-y-auto pl-4">
+              {started.map((idea) => (
+                <li key={idea.id}>{idea.name}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : latest ? (
+        <p className="m-0 mt-1 text-xs text-muted-foreground">{latest}</p>
+      ) : null}
+      {reviewing ? null : options}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {reviewing ? handled : null}
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={blocked}
+          aria-expanded={mode === "chat"}
+          onClick={() => setMode(mode === "chat" ? null : "chat")}
+        >
+          {talk.length ? (
+            gt`Messages · ${{ count: talk.length }}`
+          ) : (
+            <T context="button that opens a chat with the lead agent about a question before answering it">
+              Talk it through
+            </T>
+          )}
+        </Button>
+        {!reviewing || showOriginal || mode === "answer" ? (
           <Button
             size="xs"
             variant="outline"
             disabled={blocked}
-            onClick={() => setChatOpened(true)}
+            aria-expanded={mode === "answer"}
+            onClick={() => setMode(mode === "answer" ? null : "answer")}
           >
-            <T context="button that opens a chat with the lead agent about a question before answering it">
-              Talk it through
-            </T>
-          </Button>
-        )}
-        {typing ? null : (
-          <Button size="xs" variant="outline" disabled={blocked} onClick={() => setTyping(true)}>
             <T context="button that opens a box to type an answer none of the choices cover">
               Something else
             </T>
           </Button>
-        )}
-        {idea === undefined || onOpenIdea === undefined ? null : (
-          <Button size="xs" variant="ghost" onClick={() => onOpenIdea(idea.id)}>
-            <T context="button: opens the idea a question is about">Open the idea</T>
+        ) : null}
+        {reviewing ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-expanded={showOriginal}
+            onClick={() => setOriginalAt(showOriginal ? null : decision.askedAt)}
+          >
+            <T>Original options</T>
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={showOriginal ? "rotate-180" : undefined}
+            />
           </Button>
+        ) : (
+          handled
         )}
       </div>
-      {typing ? (
+      {reviewing && showOriginal && !closing ? options : null}
+      {closing ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-3 py-2 text-xs">
+          <span className="mr-auto">
+            <T>Close this question without sending another instruction?</T>
+          </span>
+          <Button size="xs" variant="outline" disabled={blocked} onClick={() => setMode(null)}>
+            <T>Cancel</T>
+          </Button>
+          <Button size="xs" disabled={blocked} onClick={() => void choose("handled")}>
+            <T>Close question</T>
+          </Button>
+        </div>
+      ) : null}
+      {mode === "answer" ? (
         <div className="mt-2">
           <DiscoveryReplyBox
             autoFocus
             send={async (note) => {
               const result = await answer({
                 environmentId,
-                input: { projectId: board.projectId, decisionId: decision.id, note },
+                input: {
+                  projectId: board.projectId,
+                  decisionId: decision.id,
+                  expectedAskedAt: decision.askedAt,
+                  note,
+                },
               });
               return result._tag === "Success" ? null : "";
             }}
@@ -172,7 +250,7 @@ export function DiscoveryDecisionRow({
           />
         </div>
       ) : null}
-      {chatting ? (
+      {mode === "chat" ? (
         <div className="mt-2.5 rounded-lg border bg-background/60 px-3 py-2.5">
           <h4 className="m-0 text-xs font-semibold text-foreground">
             <T>Talk it through with the lead</T>
@@ -186,7 +264,7 @@ export function DiscoveryDecisionRow({
           <DiscoveryTalkList environmentId={environmentId} lines={talk} />
           <div className={talk.length === 0 ? undefined : "mt-2.5"}>
             <DiscoveryReplyBox
-              autoFocus={chatOpened && talk.length === 0}
+              autoFocus={talk.length === 0}
               send={(text) => tell({ decisionId: decision.id }, text)}
               canOperate={canOperate && !sending}
               inline
@@ -223,7 +301,12 @@ export function DiscoveryErrandRow({
           onCheckedChange={(done) =>
             void setErrand({
               environmentId,
-              input: { projectId: board.projectId, errandId: errand.id, done },
+              input: {
+                projectId: board.projectId,
+                errandId: errand.id,
+                expectedCreatedAt: errand.createdAt,
+                done,
+              },
             })
           }
         />

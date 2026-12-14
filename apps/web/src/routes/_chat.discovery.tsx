@@ -11,7 +11,17 @@ export const Route = createFileRoute("/_chat/discovery")({
     env: param(raw.env),
     project: param(raw.project),
     idea: param(raw.idea),
-    view: raw.view === "shelf" || raw.view === "rules" ? raw.view : undefined,
+    q: param(raw.q),
+    filter: param(raw.filter),
+    view:
+      raw.view === "threads" ||
+      raw.view === "missions" ||
+      raw.view === "shelf" ||
+      raw.view === "rules" ||
+      raw.view === "inbox" ||
+      raw.view === "ideas"
+        ? raw.view
+        : undefined,
   }),
   component: DiscoveryPage,
 });

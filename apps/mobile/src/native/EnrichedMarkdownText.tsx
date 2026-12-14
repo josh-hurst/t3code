@@ -408,7 +408,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const baseMarkdownStyle = useMemo(() => {
     // Bionic reading: the rest of each word recedes a little behind its bold start.
     const textStyle = bionicReadingEnabled
-      ? { ...props.textStyle, color: themeColorFadedBy(props.textStyle.color, 0.75) }
+      ? { ...props.textStyle, color: themeColorFadedBy(props.textStyle.color, 0.88) }
       : props.textStyle;
     const style = enrichedStyle(textStyle, themeAppearance === "dark", fontScale);
     return {

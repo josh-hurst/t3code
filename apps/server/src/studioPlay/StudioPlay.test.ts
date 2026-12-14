@@ -13,6 +13,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -45,6 +46,8 @@ interface Options {
   readonly platform?: NodeJS.Platform;
   readonly files?: ReadonlyArray<string>;
   readonly rbxStudioOnPath?: boolean;
+  readonly servePort?: number;
+  readonly bridge?: (port: number) => { rootDir: string; connected: boolean };
   readonly play?: (
     onStderrLine: (line: string) => Effect.Effect<void>,
   ) => Effect.Effect<StudioPlayProcesses.RbxStudioResult>;
@@ -65,30 +68,50 @@ const exitHelper = (helper: FakeHelper) =>
   );
 
 const build = Effect.fn("StudioPlayTest.build")(function* (options: Options = {}) {
-  // What the session did, in order: rbx-studio commands, helper spawn and stdin close.
+  // What the session did, in order: bridge queries, rbx-studio commands and helper lifecycle.
   const log: Array<string> = [];
   const envs: Array<Readonly<Record<string, string>>> = [];
   const scripts = new Map<string, string>();
   const peers = yield* Ref.make([EDIT_PEER, CLIENT_PEER]);
+  const ports: number[] = [];
+  const project = JSON.stringify({ servePort: options.servePort });
+  const http = HttpClient.make((request, url) =>
+    Effect.gen(function* () {
+      const port = Number(url.port);
+      const bridge = options.bridge?.(port) ?? { rootDir: ROOT, connected: true };
+      if (url.pathname === "/api/agent/info") {
+        return HttpClientResponse.fromWeb(
+          request,
+          Response.json({ bridge: 1, rootDir: bridge.rootDir }),
+        );
+      }
+      expect(url.pathname).toBe("/api/agent/peers");
+      log.push("peers");
+      ports.push(port);
+      return HttpClientResponse.fromWeb(
+        request,
+        Response.json({ peers: bridge.connected ? yield* Ref.get(peers) : [] }),
+      );
+    }),
+  );
   const helpers = yield* Queue.unbounded<FakeHelper>();
   let tempDirs = 0;
 
   const processes = StudioPlayProcesses.StudioPlayProcesses.of({
     rbxStudio: ({ args, cwd, env, onStderrLine }) =>
       Effect.gen(function* () {
-        expect(cwd).toBe(ROOT);
         envs.push(env);
         const [command] = args;
-        if (command === "peers") {
-          log.push("peers");
-          return ok(JSON.stringify({ peers: yield* Ref.get(peers) }));
-        }
+        expect(args[args.indexOf("--studio") + 1]).toBe(String(EDIT_PEER.placeId));
         if (command === "eval") {
+          ports.push(Number(args[args.indexOf("--port") + 1]));
           const script = scripts.get(args[args.indexOf("--file") + 1]!) ?? "";
           const kind = script.split("\n")[0]!.replace("-- ", "");
           log.push(`eval ${args[args.indexOf("--dm") + 1]} ${kind}`);
           return ok(JSON.stringify({ logs: [], returns: [JSON.stringify({ started: true })] }));
         }
+        const config = cwd === ROOT ? project : scripts.get(`${cwd}/default.project.json`)!;
+        ports.push(JSON.parse(config).servePort ?? 34872);
         if (command === "run") {
           // The plan sets the simulator, then starts Play and leaves it running.
           const plan = JSON.parse(scripts.get(args[args.indexOf("--plan") + 1]!) ?? "{}");
@@ -130,12 +153,15 @@ const build = Effect.fn("StudioPlayTest.build")(function* (options: Options = {}
   const files = new Set(options.files ?? [`${ROOT}/default.project.json`, HELPER]);
   const fileSystem = FileSystem.makeNoop({
     exists: (file) => Effect.succeed(files.has(file)),
+    realPath: (file) => Effect.succeed(file),
+    readFileString: () => Effect.succeed(project),
     makeTempDirectoryScoped: () => Effect.sync(() => `/tmp/studio-play-${++tempDirs}`),
     writeFileString: (file, data) => Effect.sync(() => void scripts.set(file, data)),
   });
 
   const context = yield* Layer.build(
     StudioPlay.layer.pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
       Layer.provide(Layer.succeed(StudioPlayProcesses.StudioPlayProcesses, processes)),
       Layer.provide(Layer.succeed(FileSystem.FileSystem, fileSystem)),
       Layer.provide(Path.layer),
@@ -174,12 +200,12 @@ const build = Effect.fn("StudioPlayTest.build")(function* (options: Options = {}
     screen: { width: 390, height: 844 },
     workspaceRoot: ROOT,
   });
-  return { service, log, envs, scripts, peers, helpers, nextState, status, start };
+  return { service, log, envs, scripts, peers, ports, helpers, nextState, status, start };
 });
 
 it.effect("starts in order, goes live, and unwinds in reverse on stop", () =>
   Effect.gen(function* () {
-    const t = yield* build();
+    const t = yield* build({ servePort: 34892 });
     const session = yield* t.start;
     expect(session).toMatchObject({ projectId: PROJECT, threadId: THREAD, status: "starting" });
     yield* t.status("live");
@@ -216,6 +242,7 @@ it.effect("starts in order, goes live, and unwinds in reverse on stop", () =>
     yield* t.service.stop;
     // Viewers go first, and the simulator is restored while this session still holds Studio.
     expect(t.log.slice(4)).toEqual(["helper stdin closed", "eval edit restore", STOP]);
+    expect(new Set(t.ports)).toEqual(new Set([34892]));
     // One lease holder across processes, so `stop` may end the Play `play` started.
     const sessions = new Set(t.envs.map((env) => env.RBX_STUDIO_SESSION));
     expect(sessions.size).toBe(1);
@@ -361,6 +388,22 @@ it.effect("fails without touching Studio when no Studio serves the repo", () =>
   }),
 );
 
+it.effect("leaves a connected Studio in a different project alone", () =>
+  Effect.gen(function* () {
+    const t = yield* build({
+      servePort: 34892,
+      bridge: (port) => ({
+        rootDir: port === 34892 ? ROOT : "/games/other",
+        connected: port === 34872,
+      }),
+    });
+    yield* t.start;
+    const state = yield* t.status("failed");
+    expect(state.session?.detail).toContain("Roblox Studio is not connected to this repo.");
+    expect(t.log).toEqual(["peers"]);
+  }),
+);
+
 it.effect.each([
   [
     "no viewer for 60 seconds",
@@ -401,11 +444,15 @@ it.effect.each([
   }),
 );
 
-it.effect("keeps Play up while the payload reconnects", () =>
+it.effect("keeps Play on the connected fallback bridge through a payload reconnect and stop", () =>
   Effect.gen(function* () {
-    const t = yield* build();
+    const t = yield* build({
+      servePort: 34892,
+      bridge: (port) => ({ rootDir: ROOT, connected: port === 34872 }),
+    });
     yield* t.start;
     yield* t.status("live");
+    expect(t.ports[0]).toBe(34892);
     const helper = yield* Queue.take(t.helpers);
     yield* Queue.offer(helper.lines, JSON.stringify({ event: "viewers", count: 1 }));
     yield* Queue.offer(helper.lines, JSON.stringify({ event: "studio", connected: false }));
@@ -413,6 +460,8 @@ it.effect("keeps Play up while the payload reconnects", () =>
     expect((yield* t.nextState(() => true)).session?.status).toBe("live");
     expect(t.log.filter((entry) => entry.startsWith("stop"))).toEqual([]);
     yield* t.service.stop;
+    expect(new Set(t.ports.slice(1))).toEqual(new Set([34872]));
+    expect(t.log.slice(-2)).toEqual(["eval edit restore", STOP]);
   }),
 );
 

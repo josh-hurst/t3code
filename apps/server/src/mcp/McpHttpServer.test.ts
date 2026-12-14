@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DeviceId,
   EnvironmentId,
+  NodeId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   PreviewTabId,
@@ -17,7 +18,9 @@ import {
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -68,6 +71,9 @@ import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import { FEEDBACK_CLI_CLIENT_LABEL } from "../feedback/FeedbackReport.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
+import * as PeerForwarding from "../peer/PeerForwarding.ts";
+import * as DiscoveryCoordinator from "../discovery/DiscoveryCoordinator.ts";
+import * as DiscoveryExchange from "../discovery/DiscoveryExchange.ts";
 import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
 import * as DiscoveryHandlers from "./toolkits/discovery/handlers.ts";
 import { DiscoveryToolkit } from "./toolkits/discovery/tools.ts";
@@ -2224,6 +2230,248 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("binds a Discovery transfer to the paired session, source deputy and destination", () =>
+  Effect.gen(function* () {
+    const exchange = yield* DiscoveryExchange.DiscoveryExchange;
+    const request = {
+      sender: { environmentId, threadId, title: "deputy" },
+      sessionId: "paired",
+      projectId: ProjectId.make("destination"),
+      transfer: {
+        packet: "test",
+        transferId: "test-1",
+        operation: "put",
+        offset: 128,
+        data: "YWJj",
+      },
+    } as const;
+    for (const other of [
+      { ...request, sessionId: "other" },
+      { ...request, projectId: ProjectId.make("other") },
+      { ...request, sender: { ...request.sender, threadId: ThreadId.make("other") } },
+      { ...request, sender: { ...request.sender, environmentId: EnvironmentId.make("other") } },
+    ]) {
+      expect((yield* Effect.flip(exchange.transfer(other))).code).toBe("capability_denied");
+    }
+    expect(yield* exchange.transfer(request)).toEqual({ size: 131 });
+  }).pipe(
+    Effect.provide(
+      DiscoveryExchange.layer.pipe(
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        Layer.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              T3CODE_DISCOVERY_EXCHANGE: JSON.stringify({
+                sessionId: "paired",
+                environmentId,
+                projectId: "destination",
+                deputy: threadId,
+                executable: process.execPath,
+                args: [
+                  "-e",
+                  "const x=JSON.parse(require('node:fs').readFileSync(0,'utf8'));console.log(JSON.stringify({size:x.offset+Buffer.from(x.data,'base64').length}))",
+                ],
+              }),
+            }),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+it.effect(
+  "collects only pinned, notified remote runs and isolated simulator boots without a coordinator",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const path = (side: string) => dir + "/" + side + ".json";
+        const endpoint = (side: string) =>
+          Effect.service(DiscoveryExchange.DiscoveryExchange).pipe(
+            Effect.provide(
+              DiscoveryExchange.layer.pipe(
+                Layer.provide(
+                  ConfigProvider.layer(
+                    ConfigProvider.fromUnknown({ T3CODE_DISCOVERY_COLLECTION: path(side) }),
+                  ),
+                ),
+              ),
+            ),
+          );
+        const mac = yield* endpoint("source");
+        const desktop = yield* endpoint("desktop");
+        const peer = EnvironmentId.make("desktop");
+        const projectId = ProjectId.make("source-project");
+        const remote = ProjectId.make("remote-project");
+        const worker = ThreadId.make("legacy-thread");
+        const task = (cmd: string) => NodeId.make("node:delegated-task:" + encodeURIComponent(cmd));
+        const original = task("command:mcp:deputy:remote-delegate:original");
+        const followup = task("command:remote-followup:" + threadId + ":desktop:second-message");
+        const legacy = {
+          kind: "legacy",
+          packet: "old",
+          requestId: "original",
+          threadId: worker,
+          firstRunId: "first",
+          terminalRunId: "second",
+          model: "test",
+          started: "original-clock",
+          orderDigest: "f".repeat(64),
+          inputDigest: "b".repeat(64),
+          briefDigest: "702feb885430348bd9d3afe0e3c15d2f6e7897f160d72360b66871d5403d5caf",
+        };
+        const sim = { kind: "simulator", boot: "seed02", run: "run1" } as const;
+        const pair = (side: string, manual = false) =>
+          fs.writeFileString(
+            path(side),
+            JSON.stringify({
+              side,
+              sourceEnvironmentId: environmentId,
+              sourceProjectId: projectId,
+              deputy: threadId,
+              environmentId: peer,
+              projectId: remote,
+              sessionId: "linked",
+              orders: [
+                { ...legacy, ...(manual && { continuationTaskId: followup }) },
+                { ...sim, inputDigest: "a".repeat(64) },
+              ],
+              executable: process.execPath,
+              args: [
+                "-e",
+                `const x=JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+          const bytes=Buffer.alloc(24500,"private");
+          if(JSON.stringify(x).includes("Private worker answer"))process.exit(2);
+          if(x.operation==="check")console.log("ready");
+          else if(x.operation==="export")console.log(bytes.toString("base64"));
+          else if(x.operation==="import" && bytes.equals(Buffer.from(x.data,"base64")))
+            console.log(x.entry.kind==="simulator" ? "comparison_required" : "imported");
+          else process.exit(3);`,
+              ],
+            }),
+          );
+        const parent = {
+          id: original,
+          threadId,
+          model: "test",
+          executedModel: "test",
+          origin: "app_owned",
+          remoteChild: {
+            environmentId: peer,
+            threadId: worker,
+            runId: "first",
+            stoppedThere: true,
+          },
+          prompt: "[T3 Discovery: blind]\nbrief",
+          result: "BLIND: CLEAN\nPrivate worker answer",
+          status: "completed",
+          completedAt: DateTime.makeUnsafe(10),
+          completionDelivery: { state: "delivered" },
+        };
+        const first = {
+          id: "first",
+          ordinal: 1,
+          threadId: worker,
+          status: "cancelled",
+          startedAt: DateTime.makeUnsafe(1),
+          completedAt: DateTime.makeUnsafe(3),
+          modelSelection: { model: "test" },
+        };
+        const last = {
+          ...first,
+          id: "second",
+          userMessageId: "second-message",
+          status: "completed",
+          ordinal: 2,
+          startedAt: DateTime.makeUnsafe(4),
+          completedAt: DateTime.makeUnsafe(9),
+        };
+        let tasks = [parent];
+        let runs = [first, { ...last, restartContinuationOfRunId: "first" }];
+        const threads = {
+          getThreadShell: () =>
+            Effect.succeed({
+              projectId: remote,
+              linkOrigin: { sessionId: "linked" },
+              delegatedFrom: { threadId, environmentId },
+            } as never),
+          getThreadRecords: () => Effect.succeed({ subagents: tasks, runs } as never),
+        };
+        const source = {
+          environmentId,
+          projectId,
+          deputy: threadId,
+          completed: [original],
+          collection: { kind: "legacy", packet: "old" } as const,
+          threads,
+          recheck: Effect.succeed(true),
+        };
+        let sessionId = "linked";
+        const seen: number[] = [];
+        const forward: Parameters<typeof mac.collect>[1] = (request) => {
+          seen.push(request.transfer.offset);
+          return desktop.serve({
+            ...request,
+            sender: { environmentId, threadId, title: "deputy" },
+            sessionId,
+            threads,
+          });
+        };
+        expect((yield* Effect.flip(mac.collect(source, forward))).code).toBe("capability_denied");
+        yield* pair("source");
+        yield* pair("desktop");
+        for (const change of [
+          { completionDelivery: { state: "pending" } },
+          { status: "running" },
+          { prompt: "wrong assignment" },
+          { remoteChild: { ...parent.remoteChild, stoppedThere: false } },
+          { executedModel: "other" },
+        ]) {
+          tasks = [{ ...parent, ...change }];
+          expect((yield* Effect.flip(mac.collect(source, forward))).code).toBe("capability_denied");
+        }
+        tasks = [parent];
+        expect(seen).toEqual([]);
+        expect(yield* mac.collect(source, forward)).toBe("imported");
+        expect(seen).toEqual([0, 12000, 24000]);
+        sessionId = "other";
+        expect((yield* Effect.flip(mac.collect(source, forward))).code).toBe("orchestration_error");
+        sessionId = "linked";
+        runs = [first, last];
+        expect((yield* Effect.flip(mac.collect(source, forward))).code).toBe("orchestration_error");
+        yield* pair("source", true);
+        tasks = [
+          { ...parent, status: "cancelled" },
+          { ...parent, id: followup, remoteChild: { ...parent.remoteChild, runId: "second" } },
+        ];
+        const continued = { ...source, completed: [followup] };
+        expect((yield* Effect.flip(mac.collect(source, forward))).code).toBe("capability_denied");
+        expect((yield* Effect.flip(mac.collect(continued, forward))).code).toBe(
+          "orchestration_error",
+        );
+        yield* pair("desktop", true);
+        expect(yield* mac.collect(continued, forward)).toBe("imported");
+        expect(
+          (yield* Effect.flip(
+            mac.collect({ ...continued, recheck: Effect.succeed(false) }, forward),
+          )).code,
+        ).toBe("capability_denied");
+        const boot = { ...source, collection: sim, completed: [] };
+        expect(
+          (yield* Effect.flip(mac.collect({ ...boot, completed: [original] }, forward))).code,
+        ).toBe("capability_denied");
+        expect(
+          (yield* Effect.flip(
+            mac.collect({ ...boot, collection: { ...sim, boot: "seed01" } }, forward),
+          )).code,
+        ).toBe("capability_denied");
+        expect(yield* mac.collect(boot, forward)).toBe("comparison_required");
+      }),
+    ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
 it.effect("lists the Discovery tools only to a thread whose project has Discovery on", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2239,13 +2487,94 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
         capabilities: new Set(["orchestration"]),
         issuedAt: 1,
       });
+      const tasks: string[] = [];
+      const receipts = new Map<string, string>();
+      let permits = 4;
+      const coordinator = DiscoveryCoordinator.layer.pipe(
+        Layer.provide(NodeServices.layer),
+        Layer.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              T3CODE_DISCOVERY_COORDINATOR: JSON.stringify({
+                projectId: "project:mcp-test",
+                deputy: "thread-labToken",
+                executable: process.execPath,
+                args: [
+                  "-e",
+                  `const lines=require("node:readline").createInterface({input:process.stdin});
+              let n=0;
+              lines.on("line",line=>{
+                const event=JSON.parse(line);
+                if (n++===0) {
+                  if(!event.collectOnly)process.exitCode=1;
+                  console.log(JSON.stringify({_tag:"dispatch",input:{jobs:[],completed:event.completed}}));
+                } else {
+                  const [receipt]=event.structuredContent.receipts;
+                  console.log(JSON.stringify({_tag:"done",report:{active:{},paused:true,accepted:0,corrections:0,synchronized:0,
+                    decisions:[receipt.attestation],blocked:{}}}));
+                  lines.close(); process.stdin.unref();
+                }
+              });`,
+                ],
+              }),
+            }),
+          ),
+        ),
+      );
       const serverLayer = McpHttpServer.layerMcpTransport(
-        McpHttpServer.toolkitRegistration(DiscoveryToolkit, DiscoveryHandlers.layer),
+        McpHttpServer.toolkitRegistration(DiscoveryToolkit, DiscoveryHandlers.layer).pipe(
+          Layer.provide(Layer.mock(DiscoveryExchange.DiscoveryExchange)({})),
+          Layer.provide(coordinator),
+          Layer.provide(
+            Layer.mock(PeerForwarding.PeerForwarding)({
+              call: (_scope, tool, peer) =>
+                Effect.sync(() => {
+                  expect(tool.name).toBe("orchestrator_capabilities");
+                  expect(peer).toBe("legacy");
+                  return { features: {} } as never;
+                }),
+            }),
+          ),
+        ),
       ).pipe(
-        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
         Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
         Layer.provide(
+          Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({
+            taskStatus: (_scope, taskId) =>
+              Effect.succeed({
+                taskId,
+                childThreadId: "fresh",
+                status: "completed",
+                executedModel: "fixture",
+                summary:
+                  taskId === "task-0"
+                    ? "BLIND: CLEAN\nPrivate measurement"
+                    : "BLIND: EXPOSED\nPrivate measurement",
+              } as never),
+            delegateTask: (scope, job) =>
+              Effect.sync(() => {
+                const key = scope.requestNamespace + job.clientRequestId;
+                if (!receipts.has(key)) {
+                  tasks.push(job.task);
+                  receipts.set(key, "task-" + receipts.size);
+                }
+                return {
+                  taskId: receipts.get(key),
+                  childThreadId: "fresh",
+                  status: "running",
+                  model: "fixture",
+                } as never;
+              }),
+          }),
+        ),
+        Layer.provide(
           Layer.mock(DiscoveryBoard.DiscoveryBoard)({
+            canDispatch: (_project, _thread, collect) =>
+              Effect.sync(() => collect || permits-- > 0),
+            dispatchableIdeas: () => Effect.undefined,
+            verify: () => Effect.undefined,
+            isPacket: (threadId) => Effect.succeed(threadId === "thread-sealedToken"),
             isEnabled: (projectId) => Effect.succeed(projectId === "project-lab"),
           }),
         ),
@@ -2263,7 +2592,9 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) =>
               Effect.succeed(
-                token === "labToken" || token === "appToken" ? scopeOf(token) : undefined,
+                token === "labToken" || token === "appToken" || token === "sealedToken"
+                  ? scopeOf(token)
+                  : undefined,
               ),
           }),
         ),
@@ -2285,6 +2616,156 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
               "application/json",
             ),
           });
+          if (token === "labToken") {
+            for (const id of [3, 4]) {
+              const result = yield* httpClient.post("/mcp", {
+                headers: {
+                  ...headers,
+                  "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                  "mcp-protocol-version": "2025-06-18",
+                },
+                body: HttpBody.text(
+                  JSON.stringify({
+                    jsonrpc: "2.0",
+                    id,
+                    method: "tools/call",
+                    params: {
+                      name: "t3_discovery_dispatch",
+                      arguments: {
+                        jobs: (id === 3
+                          ? ["measure", "develop", "remote"]
+                          : ["measure", "paused"]
+                        ).map((name) => ({
+                          clientRequestId: name,
+                          role: name === "measure" ? "blind" : "worker",
+                          task: name,
+                          target: {
+                            model: "fixture",
+                            ...(name === "remote" && {
+                              environmentId: "legacy",
+                              projectId: "there",
+                            }),
+                          },
+                        })),
+                      },
+                    },
+                  }),
+                  "application/json",
+                ),
+              });
+              const reply = (yield* result.json) as {
+                result: { structuredContent: { receipts: { taskId?: string; error?: string }[] } };
+              };
+              expect(reply.result.structuredContent?.receipts[0]?.taskId).toBe("task-0");
+              if (id === 4) {
+                expect(reply.result.structuredContent.receipts[1]?.error).toContain("active goal");
+                expect(reply.result.structuredContent.receipts[1]).toMatchObject({ held: true });
+              } else
+                expect(reply.result.structuredContent.receipts[2]?.error).toContain(
+                  "does not support scoped",
+                );
+            }
+            const end = yield* httpClient.post("/mcp", {
+              headers: {
+                ...headers,
+                "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                "mcp-protocol-version": "2025-06-18",
+              },
+              body: HttpBody.text(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: 5,
+                  method: "tools/call",
+                  params: {
+                    name: "t3_discovery_dispatch",
+                    arguments: { jobs: [], completed: ["task-0", "task-1"] },
+                  },
+                }),
+                "application/json",
+              ),
+            });
+            const collected = (yield* end.json) as {
+              result: {
+                structuredContent: {
+                  receipts: { taskId: string; attestation: string; executedModel: string }[];
+                };
+              };
+            };
+            expect(collected.result.structuredContent.receipts.map((r) => r.attestation)).toEqual([
+              "clean",
+              "exposed",
+            ]);
+            expect(collected.result.structuredContent.receipts[0]?.executedModel).toBe("fixture");
+            expect(JSON.stringify(collected)).not.toContain("Private measurement");
+            const managed = yield* httpClient.post("/mcp", {
+              headers: {
+                ...headers,
+                "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                "mcp-protocol-version": "2025-06-18",
+              },
+              body: HttpBody.text(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: 6,
+                  method: "tools/call",
+                  params: {
+                    name: "t3_discovery_dispatch",
+                    arguments: { managed: true, jobs: [], completed: ["task-0"] },
+                  },
+                }),
+                "application/json",
+              ),
+            });
+            const event = yield* managed.json;
+            expect(event).toMatchObject({
+              result: {
+                structuredContent: { receipts: [], report: { paused: true, decisions: ["clean"] } },
+              },
+            });
+            expect(JSON.stringify(event)).not.toContain("Private measurement");
+            for (const params of [
+              {
+                name: "t3_discovery_exchange",
+                arguments: {
+                  environmentId: "legacy",
+                  projectId: "there",
+                  transfer: { operation: "collect", packet: "old", transferId: "old", offset: 0 },
+                },
+              },
+              {
+                name: "t3_discovery_dispatch",
+                arguments: {
+                  managed: true,
+                  jobs: [],
+                  completed: ["task-0"],
+                  collection: { kind: "legacy", packet: "old" },
+                },
+              },
+            ]) {
+              const denied = yield* httpClient.post("/mcp", {
+                headers: {
+                  ...headers,
+                  "mcp-session-id": initialize.headers["mcp-session-id"]!,
+                  "mcp-protocol-version": "2025-06-18",
+                },
+                body: HttpBody.text(
+                  JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params }),
+                  "application/json",
+                ),
+              });
+              const failure = yield* denied.json;
+              expect(failure).toMatchObject({ result: { isError: true } });
+              expect(JSON.stringify(failure)).toContain(
+                params.name === "t3_discovery_exchange"
+                  ? "reserved for the paired service"
+                  : "Use collection alone",
+              );
+            }
+            expect(tasks).toEqual([
+              "[T3 Discovery: blind]\nmeasure",
+              "[T3 Discovery: worker]\ndevelop",
+            ]);
+          }
           const response = yield* httpClient.post("/mcp", {
             headers: {
               ...headers,
@@ -2309,9 +2790,34 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
         "t3_discovery_tell",
         "t3_discovery_compute",
         "t3_discovery_import",
+        "t3_discovery_dispatch",
+        "t3_discovery_exchange",
       ]);
       // A coding project's agents are offered nothing new.
       expect(yield* listed("appToken")).toEqual([]);
+      for (const name of [
+        "t3_discovery_board",
+        "t3_discovery_idea",
+        "t3_thread_read",
+        "tool_call",
+      ]) {
+        const refused = yield* httpClient.post("/mcp", {
+          headers: {
+            accept: "application/json, text/event-stream",
+            authorization: "Bearer sealedToken",
+          },
+          body: HttpBody.text(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name, arguments: {} },
+            }),
+            "application/json",
+          ),
+        });
+        expect(refused.status).toBe(403);
+      }
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

@@ -4,11 +4,17 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
+import * as DateTime from "effect/DateTime";
 
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DiscoveryBoard from "./DiscoveryBoard.ts";
+import { discoveryPacket } from "./DiscoveryAccess.ts";
+import { linkedDirectory } from "./DiscoveryDirectory.ts";
 
 const projectId = ProjectId.make("project:lab");
 const ideaId = DiscoveryIdeaId.make("lower-bound");
@@ -27,7 +33,11 @@ const settled = Ref.makeUnsafe<ReadonlyArray<string>>([]);
 const forks = Ref.makeUnsafe<ReadonlyArray<{ readonly source: string; readonly target: string }>>(
   [],
 );
-const launched = Ref.makeUnsafe<ReadonlyArray<{ readonly title: string; readonly text: string }>>(
+const launched = Ref.makeUnsafe<
+  ReadonlyArray<{ readonly id?: string; readonly title: string; readonly text: string }>
+>([]);
+/** Threads the board put under another in the thread list. */
+const nests = Ref.makeUnsafe<ReadonlyArray<{ readonly thread: string; readonly under: string }>>(
   [],
 );
 
@@ -37,8 +47,12 @@ const layer = DiscoveryBoard.layer.pipe(
       launch: (input) =>
         Ref.update(launched, (all) => [
           ...all,
-          { title: input.title, text: input.initialMessage?.text ?? "" },
-        ]).pipe(Effect.as({ threadId: ThreadId.make("night-deputy") } as never)),
+          {
+            ...(input.threadId && { id: input.threadId }),
+            title: input.title,
+            text: input.initialMessage?.text ?? "",
+          },
+        ]).pipe(Effect.as({ threadId: input.threadId ?? ThreadId.make("night-deputy") } as never)),
     }),
   ),
   Layer.provide(
@@ -70,14 +84,16 @@ const layer = DiscoveryBoard.layer.pipe(
               ? shell("model-b", null)
               : threadId === "second"
                 ? shell("model-a", "checker")
-                : threadId.startsWith("night-")
+                : threadId.startsWith("night-") ||
+                    Ref.getUnsafe(launched).some((row) => row.id === threadId)
                   ? ({
                       projectId,
                       title: threadId,
                       modelSelection: { model: "model-a" },
                       // A delegated task is a sub-thread of the thread that started it.
-                      lineage:
-                        threadId === "night-delegate"
+                      lineage: threadId.startsWith("night-proof-")
+                        ? { parentThreadId: "night-deputy", relationshipToParent: "subagent" }
+                        : threadId === "night-delegate"
                           ? { parentThreadId: "night-lead", relationshipToParent: "subagent" }
                           : { parentThreadId: null, relationshipToParent: null },
                       archivedAt: null,
@@ -93,7 +109,12 @@ const layer = DiscoveryBoard.layer.pipe(
               ...all,
               { source: command.sourceThreadId, target: command.targetThreadId },
             ])
-          : Effect.void
+          : command.type === "thread.nest"
+            ? Ref.update(nests, (all) => [
+                ...all,
+                { thread: command.threadId, under: command.parentThreadId ?? "" },
+              ])
+            : Effect.void
         ).pipe(Effect.as({ sequence: 1 } as never)),
       settleThread: (input) =>
         Ref.update(settled, (all) => [...all, input.threadId]).pipe(
@@ -119,6 +140,441 @@ const boardOn = Effect.gen(function* () {
 });
 
 describe("DiscoveryBoard", () => {
+  it.effect(
+    "keeps packet restrictions from the first assignment across turns and board toggles",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const sql = yield* SqlClient.SqlClient;
+        const assign = (thread: ThreadId, time: string, text: string) => sql`
+        INSERT INTO orchestration_v2_projection_messages(message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+        VALUES (${thread + time}, ${thread}, 'user', 0, ${time}, ${time}, ${JSON.stringify({ text })})
+      `;
+        yield* assign(
+          checker.threadId,
+          "1",
+          "Act as the research sub-agent for this task.\n\nRun a frozen test. Card id: C-fixture-01.",
+        );
+        yield* assign(checker.threadId, "2", "Read the previous result.");
+        yield* assign(climber.threadId, "1", "Implement [T3 Discovery: blind] for new threads.");
+        yield* assign(climber.threadId, "2", "[T3 Discovery: blind]\nquoted sample");
+        assert.isTrue(yield* board.isPacket(checker.threadId));
+        assert.isFalse(yield* board.isPacket(climber.threadId));
+        yield* board.setEnabled({ projectId, enabled: false });
+        assert.isTrue(yield* board.isPacket(checker.threadId));
+        assert.equal(discoveryPacket("[T3 Discovery: blind]\nCompute."), "blind");
+        assert.equal(discoveryPacket("[T3 Discovery: director]\nReview."), "director");
+        assert.equal(discoveryPacket("[T3 Discovery: worker]\nStart."), "worker");
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("groups only assigned work, old standalone roots and their research descendants", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      const sql = yield* SqlClient.SqlClient;
+      const row = (
+        id: string,
+        parent: string | null = null,
+        relation: "fork" | "subagent" | null = null,
+        sideChat = false,
+      ) => {
+        const data = {
+          lineage: {
+            rootThreadId: parent ?? id,
+            parentThreadId: parent,
+            relationshipToParent: relation,
+            sideChat,
+          },
+          modelSelection: { model: "reader" },
+          settledAt: id === "legacy" ? "2026-05-01T10:02:00Z" : null,
+          settledOverride: id === "legacy" ? "settled" : null,
+        };
+        return sql`INSERT INTO orchestration_v2_projection_threads(
+          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          created_at, updated_at, payload_json)
+          VALUES (${id},${projectId},'Site 17','codex','full-access','default','1','2',${JSON.stringify(data)})`;
+      };
+      const prompt = (id: string, at: string, text: string) => sql`
+        INSERT INTO orchestration_v2_projection_messages(message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+        VALUES (${id + at}, ${id}, 'user', 0, ${at}, ${at}, ${JSON.stringify({ text })})`;
+      yield* row("legacy");
+      yield* row("other");
+      yield* row("worker", "legacy", "subagent");
+      yield* row("chat", "legacy", "fork", true);
+      yield* row("code", "legacy", "fork");
+      const order =
+        "You are the coordinator of one hill climb in this project. The climb's slug is site17.";
+      yield* prompt("legacy", "1", order);
+      yield* prompt("other", "1", "Build the ordinary app.");
+      yield* prompt("other", "2", order);
+      const nav = (yield* board.boards).navigation?.[0];
+      assert.equal(nav?.total, 3);
+      assert.deepEqual(nav?.settledRoots, [
+        { id: ThreadId.make("legacy"), at: "2026-05-01T10:02:00Z" },
+      ]);
+      assert.sameMembers([...(nav?.roots ?? [])], ["legacy", "chat"]);
+      const { threads } = yield* board.directory(projectId);
+      assert.sameMembers(
+        threads.map(({ id }) => id),
+        ["legacy", "worker", "chat"],
+      );
+      assert.deepInclude(
+        threads.find((t) => t.id === "legacy"),
+        { role: "standalone", settled: true, model: "reader" },
+      );
+      assert.equal(threads.find((t) => t.id === "chat")?.role, "side_chat");
+      assert.equal(threads.find((t) => t.id === "worker")?.parentId, "legacy");
+      yield* row("historical");
+      yield* row("neighbor");
+      yield* sql`UPDATE orchestration_v2_projection_threads SET project_id='other' WHERE thread_id IN ('historical','neighbor')`;
+      yield* sql`INSERT INTO tide_discovery_goal_threads VALUES (${projectId},'historical','goal')`;
+      assert.sameMembers(
+        (yield* board.directory(projectId)).threads.map((t) => t.id),
+        ["legacy", "worker", "chat", "historical"],
+      );
+      assert.equal((yield* board.boards).navigation?.[0]?.total, 3);
+
+      const receipt = (
+        id: string,
+        remote: string,
+        at: string,
+        parent = "legacy",
+        prompt = "",
+      ) => sql`
+        INSERT INTO orchestration_v2_projection_subagents(
+          subagent_id,thread_id,parent_node_id,provider,origin,status,started_at,completed_at,updated_at,
+          payload_json,driver,provider_instance_id,completion_delivery_state)
+        VALUES (${id},${parent},'root','remote','app_owned','completed',${at},${at},${at},
+          ${JSON.stringify({
+            remoteChild: { environmentId: "desktop", threadId: remote, label: "Windows" },
+            prompt,
+            title: id,
+            result: "private result",
+          })},'remote','codex','acknowledged')`;
+      yield* receipt("node:remote-delegate%3Adiscovery-1", "first", "1");
+      yield* receipt("node:remote-followup%3Aone", "first", "2");
+      yield* receipt("node:second", "second", "2", "worker", "[T3 Discovery: worker] Repeat");
+      yield* receipt("node:test", "test", "3");
+      yield* receipt("node:remote-delegate%3Adiscovery-2", "outside", "3", "other");
+      const offline = (yield* board.directory(projectId, true)).linked ?? [];
+      assert.deepEqual(
+        offline.map((t) => [t.id, t.status]),
+        [
+          ["first", "unknown"],
+          ["second", "unknown"],
+        ],
+      );
+      const connected = (active: ReadonlyArray<string>) =>
+        linkedDirectory(sql, projectId, new Set(threads.map((t) => t.id)), {
+          call: ({ tool, arguments: args, success }) => {
+            assert.equal(tool, "t3_thread_list");
+            const cursor = Number(args.cursor);
+            const live = active.slice(cursor, cursor + 1);
+            return Effect.succeed(
+              Schema.decodeSync(success)({
+                threads: live.map((threadId) => ({
+                  threadId,
+                  title: "Current",
+                  model: "reader",
+                  status: "running",
+                  updatedAt: "2026-12-12T12:00:00Z",
+                })),
+                nextCursor: cursor + 1 < active.length ? cursor + 1 : null,
+              }),
+            );
+          },
+        });
+      const live = yield* connected(["first", "unrelated", "second"]);
+      assert.deepEqual(
+        live.map((t) => [t.id, t.parentId, t.status]),
+        [
+          ["first", "legacy", "running"],
+          ["second", "worker", "running"],
+        ],
+      );
+      assert.notInclude(JSON.stringify(live), "private result");
+      assert.deepEqual(
+        (yield* connected(["second"])).map((t) => t.status),
+        ["finished", "running"],
+      );
+      assert.equal((yield* connected([]))[0]?.title, "node:remote-delegate%3Adiscovery-1");
+      const root = {
+        id: ThreadId.make("first"),
+        status: "running" as const,
+        model: "reader",
+        title: "Trial",
+        updatedAt: "2026-12-12T12:00:00Z",
+        pending: false,
+      };
+      const tree = yield* linkedDirectory(
+        sql,
+        projectId,
+        new Set(threads.map((t) => t.id)),
+        undefined,
+        {
+          directory: ({ roots }) => {
+            assert.sameMembers([...roots], ["first", "second"]);
+            return Effect.succeed([
+              { ...root, id: ThreadId.make("child"), parentId: root.id },
+              root,
+              { ...root, id: ThreadId.make("other") },
+            ]);
+          },
+        },
+      );
+      assert.deepEqual(
+        tree.map((t) => [t.id, t.parentEnvironmentId, t.status]),
+        [
+          ["first", undefined, "running"],
+          ["second", undefined, "unknown"],
+          ["child", "desktop", "running"],
+        ],
+      );
+      assert.deepEqual(yield* board.missions(projectId), { source: "unpaired" });
+      yield* board.setEnabled({ projectId, enabled: false });
+      assert.isTrue(yield* Effect.isFailure(board.directory(projectId)));
+      assert.isTrue(yield* Effect.isFailure(board.missions(projectId)));
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "scopes agent snapshots, drops unchanged data and reports removals without exposing other work",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const worker = { ...sameModel, worker: true };
+        yield* board.writeBrief({
+          projectId,
+          caller: climber,
+          name: "Sizing",
+          goal: "Measure the loss.",
+        });
+        yield* board.writeBrief({
+          projectId,
+          caller: checker,
+          name: "Second",
+          goal: "Separate goal.",
+        });
+        yield* board.writeIdea({
+          projectId,
+          caller: climber,
+          ideaId,
+          headline: "Earlier result",
+          about: "Unredacted history",
+        });
+        const own = DiscoveryIdeaId.make("own-case");
+        yield* board.writeIdea({ projectId, caller: worker, ideaId: own, headline: "Working" });
+        yield* board.ask({
+          projectId,
+          caller: climber,
+          ideaId,
+          kind: "decision",
+          question: "Keep checking?",
+          options: ["Use a longer pass", "Pause"],
+        });
+        const first = yield* board.agentFeed(projectId, climber, {});
+        assert.equal(first.role, "lead");
+        assert.equal(first.ideas.length, 1);
+        assert.notInclude(JSON.stringify(first), "Unredacted history");
+        assert.equal(first.decisions[0]?.question, "Keep checking?");
+        assert.notInclude(JSON.stringify(first), "Use a longer pass");
+        assert.notInclude(JSON.stringify(first), "Separate goal.");
+        const delta = yield* board.agentFeed(projectId, climber, { since: first.cursor! });
+        assert.isTrue(delta.delta);
+        assert.deepEqual(delta.ideas, []);
+        assert.deepEqual(delta.goals, []);
+        const scoped = yield* board.agentFeed(projectId, worker, {
+          detail: "full",
+          since: delta.cursor!,
+        });
+        assert.isFalse(scoped.delta);
+        assert.deepEqual(
+          scoped.ideas.map((row) => row.id),
+          [own],
+        );
+        assert.notInclude(JSON.stringify(scoped), "Earlier result");
+        assert.equal(
+          (yield* board
+            .writeIdea({ projectId, caller: worker, ideaId, name: "Overwrite" })
+            .pipe(Effect.flip)).reason,
+          "not_found",
+        );
+        const details = yield* board.agentFeed(projectId, climber, { ideaId });
+        assert.include(JSON.stringify(details), "Unredacted history");
+        assert.include(JSON.stringify(details), "Use a longer pass");
+        yield* board.writeIdea({
+          projectId,
+          caller: climber,
+          ideaId,
+          end: { how: "killed", evidence: "test", reason: "Falsified." },
+        });
+        const next = yield* board.agentFeed(projectId, climber, { since: delta.cursor! });
+        assert.include(next.removed, "ideas/lower-bound");
+        assert.equal(next.ended[0]?.reason, "Falsified.");
+        const old = yield* board.agentFeed(projectId, climber, { since: first.cursor! });
+        assert.isFalse(old.delta);
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "updates five independent assessments without certifying, restarting or changing an owner hold",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const request = { projectId, ideaId, caller: climber };
+        yield* board.writeIdea({
+          ...request,
+          assessment: {
+            validity: { summary: "Repeated. Earlier result visible.", source: "raw/2" },
+            magnitude: { summary: "One additional case." },
+            applicability: { summary: "Simulation only." },
+            commercial: { summary: "Pricing untested." },
+            potential: { summary: "Try a larger sample." },
+          },
+        });
+        const changed = yield* board.writeIdea({
+          ...request,
+          headline: "Two runs",
+          assessment: { validity: { summary: "Exposed repeat excluded." } },
+          clearAssessment: ["commercial"],
+        });
+        assert.equal(changed.idea.assessment?.validity?.summary, "Exposed repeat excluded.");
+        assert.isUndefined(changed.idea.assessment?.commercial);
+        assert.equal(changed.idea.assessment?.magnitude?.summary, "One additional case.");
+        assert.isFalse(changed.idea.effort.checkedByOther);
+        const sync = {
+          ...request,
+          evidenceOnly: true,
+          assessment: { magnitude: { summary: "One out of 51", source: "raw/score" } },
+        };
+        yield* board.writeIdea(sync);
+        yield* board.writeIdea(sync);
+        const latest = yield* board.read(projectId);
+        assert.equal(latest.updates?.filter((u) => u.kind === "evidence").length, 1);
+        assert.equal(latest.ideas[0]?.effort.attempts, 0);
+        assert.equal(latest.ideas[0]?.headline, "Two runs");
+        yield* board.writeIdea({
+          ...sync,
+          evidenceOutcome: "failed_check",
+          assessment: {
+            validity: { summary: "The repeat failed the control.", source: "repeat/RESULT.md" },
+          },
+        });
+        const reversal = yield* board.read(projectId);
+        assert.equal(reversal.updates?.[0]?.kind, "failed_check");
+        assert.isTrue(reversal.updates?.find((x) => x.kind === "evidence")?.superseded);
+        assert.equal(reversal.ideas[0]?.status, latest.ideas[0]?.status);
+        yield* board.writeIdea({
+          ...sync,
+          assessment: { commercial: { summary: "Market unknown", source: "survey" } },
+        });
+        const qualified = yield* board.read(projectId);
+        assert.isUndefined(qualified.updates?.find((x) => x.kind === "failed_check")?.superseded);
+        yield* board.writeIdea({
+          ...sync,
+          evidenceOutcome: "target",
+          assessment: {
+            validity: { summary: "Independent recheck passed.", source: "recheck" },
+            magnitude: { summary: "Confirmed 15 with a target of 12.", source: "scorer" },
+          },
+        });
+        const recovery = yield* board.read(projectId);
+        assert.equal(recovery.updates?.[0]?.kind, "target");
+        assert.equal(recovery.updates?.[0]?.after, "Confirmed 15 with a target of 12.");
+        assert.isTrue(recovery.updates?.find((x) => x.kind === "failed_check")?.superseded);
+        assert.isFalse(recovery.ideas[0]?.effort.checkedByOther);
+        assert.notEqual(recovery.ideas[0]?.status, "win");
+        yield* board.setIdea({
+          projectId,
+          ideaId,
+          action: "shelve",
+          note: "Hold pending more cases.",
+        });
+        const reviewed = yield* board.writeIdea({
+          ...request,
+          assessment: { potential: { summary: "New sample found." } },
+        });
+        assert.equal(reviewed.idea.assessment?.potential?.summary, "New sample found.");
+        const late = yield* board.writeIdea({ ...request, attempt: { way: "Delayed result" } });
+        assert.equal(late.idea.ending?.reason, "Hold pending more cases.");
+        assert.equal(late.idea.effort.attempts, 0);
+        assert.deepEqual((yield* board.read(projectId)).ideas, []);
+        yield* board.setIdea({ projectId, ideaId, action: "reopen" });
+        assert.equal(
+          (yield* board.read(projectId)).ideas[0]?.assessment?.potential?.summary,
+          "New sample found.",
+        );
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "runs one fresh independent review per interval and sends its report only to the owner",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const lead = { ...climber, threadId: ThreadId.make("night-advisor") };
+        const request = { projectId, caller: lead, ideaId };
+        yield* board.writeBrief({
+          projectId,
+          caller: lead,
+          name: "Bounds",
+          goal: "Resolve the final gap.",
+        });
+        yield* board.writeIdea({ ...request, headline: "10%" });
+        yield* board.writeIdea({
+          ...request,
+          ideaId: "archived",
+          end: { how: "killed", evidence: "test", reason: "Counterexample on case 4." },
+        });
+        const before = (yield* Ref.get(launched)).length;
+        const messages = (yield* Ref.get(sent)).length;
+        yield* board.setEnabled({ projectId, enabled: true, reviewEvery: 10 });
+        for (let n = 0; n < 10; n++) {
+          yield* board.writeIdea({
+            ...request,
+            attempt: { way: "Search" },
+            finding: "Tighter bound " + n,
+          });
+        }
+        const after = yield* board.read(projectId);
+        assert.isUndefined((yield* board.readForAgent(projectId, lead)).board.director);
+        const threadId = after.director!.active!;
+        assert.isDefined(threadId);
+        const review = (yield* Ref.get(launched)).at(-1)!;
+        assert.include(review.text, "[T3 Discovery: director]");
+        assert.include(review.text, "Counterexample on case 4.");
+        assert.include(review.text, "Resolve the final gap.");
+        yield* board.setEnabled({ projectId, enabled: true, reviewNow: true });
+        assert.equal((yield* Ref.get(launched)).length, before + 1);
+        const runId = RunId.make("review:complete");
+        yield* Ref.set(transcript, [{ runId, role: "assistant", text: "Check symmetry first." }]);
+        yield* board.threadStopped({ threadId, runId, outcome: "completed" });
+        const report = (yield* board.read(projectId)).director!;
+        assert.equal(report.reports[0]?.text, "Check symmetry first.");
+        assert.isUndefined(report.active);
+        assert.equal((yield* Ref.get(sent)).length, messages);
+        assert.notInclude(
+          JSON.stringify(yield* board.agentFeed(projectId, lead, { detail: "full" })),
+          "Check symmetry first.",
+        );
+        yield* board.setEnabled({ projectId, enabled: true, reviewEvery: 0, reviewNow: true });
+        const fresh = (yield* board.read(projectId)).director!.active!;
+        assert.notEqual(fresh, threadId);
+        assert.notInclude((yield* Ref.get(launched)).at(-1)!.text, "Check symmetry first.");
+        yield* board.threadStopped({
+          threadId: fresh,
+          runId: RunId.make("cancelled"),
+          outcome: "interrupted",
+        });
+        const stopped = (yield* board.read(projectId)).director!;
+        assert.isUndefined(stopped.active);
+        assert.isTrue(stopped.failed);
+        assert.equal(stopped.every, 0);
+        assert.equal(stopped.reports.length, 1);
+        yield* Ref.set(transcript, []);
+      }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("holds a stop for the owner while a way is not run dry", () =>
     Effect.gen(function* () {
       const board = yield* boardOn;
@@ -141,6 +597,22 @@ describe("DiscoveryBoard", () => {
       assert.equal(stopped.idea.status, "waiting_on_you");
       const [decision] = (yield* board.read(projectId)).decisions;
       assert.deepEqual(decision?.options, ["Push harder", "Let it stop"]);
+      assert.isTrue(decision?.heldStop);
+      const skipped = yield* board
+        .answerDecision({ projectId, decisionId: decision!.id, handled: true })
+        .pipe(Effect.flip);
+      assert.equal(skipped.reason, "not_found");
+      const agentClosure = yield* board
+        .ask({
+          kind: "decided",
+          projectId,
+          caller: climber,
+          text: "Stop here.",
+          answers: decision!.id,
+        })
+        .pipe(Effect.flip);
+      assert.equal(agentClosure.reason, "not_found");
+      assert.isTrue((yield* board.read(projectId)).decisions[0]?.heldStop);
 
       yield* board.answerDecision({ projectId, decisionId: decision!.id, option: 0 });
       const pushed = yield* board.read(projectId);
@@ -155,9 +627,18 @@ describe("DiscoveryBoard", () => {
         end: { how: "shelved", reason: "Out of ideas." },
       });
       const [again] = (yield* board.read(projectId)).decisions;
+      yield* board.ask({
+        projectId,
+        caller: climber,
+        ideaId,
+        kind: "decision",
+        question: "Try the next pass?",
+        options: ["Try", "Wait"],
+      });
       yield* board.answerDecision({ projectId, decisionId: again!.id, option: 1 });
       const shelved = yield* board.read(projectId);
       assert.deepEqual(shelved.ideas, []);
+      assert.deepEqual(shelved.decisions, []);
       assert.equal(shelved.ended.shelved, 1);
       const ended = yield* board.listEnded({ projectId });
       assert.equal(ended.ideas[0]?.ending?.reason, "Out of ideas.");
@@ -177,12 +658,44 @@ describe("DiscoveryBoard", () => {
         yield* how("argued", { end: { how: "killed", evidence: "argument", reason: "Unlikely." } }),
         "untested",
       );
+      const tested = DiscoveryIdeaId.make("tested");
+      const ask = (question: string) =>
+        board.ask({
+          projectId,
+          caller: climber,
+          ideaId: tested,
+          kind: "decision",
+          question,
+          options: ["Go", "Wait"],
+        });
+      const old = yield* ask("Scale up the search?");
       assert.equal(
         yield* how("tested", {
           attempt: { way: "Full search", closes: "test" },
           end: { how: "killed", evidence: "test", reason: "289 of 289 fail." },
         }),
         "killed_by_test",
+      );
+      assert.deepEqual((yield* board.read(projectId)).decisions, []);
+      const stale = yield* board
+        .answerDecision({ projectId, decisionId: old.id, option: 0 })
+        .pipe(Effect.flip);
+      assert.equal(stale.reason, "not_found");
+      yield* TestClock.adjust("1 second");
+      const followUp = yield* ask("Keep the counterexamples?");
+      yield* TestClock.adjust("1 second");
+      yield* how("tested", {
+        evidenceOnly: true,
+        assessment: { validity: { summary: "Counterexamples confirmed.", source: "data" } },
+      });
+      assert.deepEqual(
+        (yield* board.read(projectId)).decisions.map((item) => item.id),
+        [followUp.id],
+      );
+      yield* board.setIdea({ projectId, ideaId: tested, action: "reopen" });
+      assert.deepEqual(
+        (yield* board.read(projectId)).decisions.map((item) => item.id),
+        [old.id, followUp.id],
       );
       assert.equal(
         yield* how("known", {
@@ -216,6 +729,10 @@ describe("DiscoveryBoard", () => {
       });
       assert.equal(echoed.idea.status, "closer");
       assert.isUndefined(echoed.idea.ending);
+      assert.deepEqual(
+        (yield* board.read(projectId)).updates?.map((update) => update.kind),
+        ["opened"],
+      );
 
       const checked = yield* board.writeIdea({
         projectId,
@@ -231,7 +748,274 @@ describe("DiscoveryBoard", () => {
         attempts: 1,
         checkedByOther: true,
       });
+      yield* board.writeIdea({
+        projectId,
+        caller: checker,
+        ideaId,
+        end: { how: "won", reason: "Beat the record." },
+      });
+      const won = yield* board.read(projectId);
+      assert.deepEqual(won.ideas, []);
+      const announcement = won.updates?.[0];
+      assert.isDefined(announcement);
+      const highlight = (yield* board.boards).highlights?.[0];
+      assert.equal(highlight?.win, announcement.sequence);
+      assert.deepEqual(highlight?.wins, [announcement.sequence]);
+      assert.deepEqual(
+        won.updates?.map((update) => update.kind),
+        ["win", "opened"],
+      );
+      const followUp = yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        evidenceOnly: true,
+        evidenceOutcome: "failed_check",
+        assessment: { validity: { summary: "Follow-up exposed.", source: "repeat/2" } },
+      });
+      assert.equal(followUp.idea.ending?.how, "won");
+      const updated = yield* board.read(projectId);
+      assert.deepEqual(updated.ideas, []);
+      assert.deepInclude(updated.updates?.[0], {
+        kind: "failed_check",
+        how: "won",
+        after: "Follow-up exposed.",
+      });
+      assert.isTrue(updated.updates?.[1]?.superseded);
+      assert.equal((yield* board.boards).highlights?.[0]?.win, 0);
+      assert.equal((yield* board.listEnded({ projectId, ideaId })).ideas[0]?.ending?.how, "won");
+      yield* board.setIdea({ projectId, ideaId, action: "reopen" });
+      assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "reopened");
+      assert.deepEqual((yield* board.boards).highlights, []);
     }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "keeps a reported gain through a burst of activity without celebrating rewrites or failed checks",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const write = (fields: Partial<DiscoveryBoard.DiscoveryIdeaWrite>) =>
+          board.writeIdea({ projectId, caller: climber, ideaId, ...fields });
+        yield* write({ name: "Lower bound", headline: "Eight" });
+        yield* write({ headline: "8 of 10", status: "closer" });
+        // A new idea is news once; rewording its headline with no attempt is not.
+        assert.deepEqual(
+          (yield* board.read(projectId)).updates?.map((update) => update.kind),
+          ["opened"],
+        );
+        const attempt = { way: "Split in two" };
+        yield* write({
+          attempt,
+          status: "closer",
+          headline: "9 of 10",
+          detail: "One case remains.",
+        });
+        yield* write({ attempt, status: "closer", headline: "9 of 10" });
+        const recent = (yield* board.read(projectId)).updates;
+        assert.deepInclude(recent?.[1], {
+          kind: "gain",
+          before: "8 of 10",
+          after: "9 of 10",
+          note: "One case remains.",
+        });
+        assert.equal(recent?.[0]?.kind, "attempt");
+        assert.equal((yield* board.boards).highlights?.[0]?.progress, recent?.[1]?.sequence);
+        yield* write({
+          attempt,
+          headline: "First bound holds in all ten cases",
+          status: "waiting_on_other",
+          finding: "The split closes all ten cases. An independent rerun is pending.",
+        });
+        for (let i = 0; i < 25; i++) yield* write({ attempt });
+        const finding = (yield* board.read(projectId)).updates?.find((u) => u.kind === "finding");
+        assert.equal(
+          finding?.after,
+          "The split closes all ten cases. An independent rerun is pending.",
+        );
+        assert.equal((yield* board.boards).highlights?.[0]?.progress, finding?.sequence);
+        yield* write({
+          caller: checker,
+          check: true,
+          status: "blocked",
+          headline: "Counterexample",
+        });
+        const updates = (yield* board.read(projectId)).updates ?? [];
+        assert.deepInclude(updates[0], { kind: "blocked", after: "Counterexample" });
+        assert.isBelow(updates.length, 25);
+        assert.deepEqual(
+          updates.filter((update) => update.kind !== "attempt").map((update) => update.kind),
+          ["blocked", "finding", "gain"],
+        );
+        assert.equal((yield* board.boards).highlights?.[0]?.blocked, updates[0]?.sequence);
+        const falseWin = yield* write({ status: "win" });
+        assert.isFalse(falseWin.idea.effort.checkedByOther);
+        assert.equal(falseWin.idea.status, "closer");
+        assert.deepEqual((yield* board.boards).highlights, []);
+        yield* write({ breakthrough: true, finding: "Just a rewritten note." });
+        assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "unblocked");
+        yield* write({
+          attempt,
+          status: "closer",
+          headline: "10 of 10",
+          breakthrough: true,
+          finding: "The split now covers the last previously unreachable case.",
+        });
+        const major = (yield* board.read(projectId)).updates?.[0];
+        assert.equal(major?.kind, "breakthrough");
+        yield* write({ attempt, breakthrough: true, finding: major?.after });
+        assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "attempt");
+        assert.equal((yield* board.boards).highlights?.[0]?.breakthrough, major?.sequence);
+        // The target can be confirmed after the score was posted, without a new headline.
+        yield* write({ barMet: true });
+        const target = (yield* board.read(projectId)).updates?.[0];
+        assert.deepInclude(target, { kind: "target", after: "10 of 10" });
+        yield* write({ barMet: true, headline: "Meets the full target" });
+        assert.equal((yield* board.read(projectId)).updates?.[0]?.sequence, target?.sequence);
+        yield* write({ caller: checker, check: true, status: "win" });
+        const confirmed = (yield* board.read(projectId)).updates;
+        assert.equal(confirmed?.[0]?.kind, "win");
+        assert.isTrue(confirmed?.find((item) => item.kind === "target")?.superseded);
+        yield* write({ attempt, status: "win" });
+        const withdrawn = (yield* board.read(projectId)).updates;
+        assert.equal(withdrawn?.[0]?.kind, "setback");
+        assert.isTrue(withdrawn?.[1]?.superseded);
+        assert.deepEqual((yield* board.boards).highlights, []);
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "accepts a blind verifier's first verdict once, only for the unchanged assignment",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const sql = yield* SqlClient.SqlClient;
+        const lead = { threadId: ThreadId.make("night-lead"), model: "model-a" };
+        yield* board.writeBrief({
+          projectId,
+          caller: lead,
+          goal: "Prove the bound.",
+          name: "Night",
+        });
+        yield* board.tell({ projectId, caller: lead, text: "Check it independently." });
+        const deputy = ThreadId.make("night-deputy");
+        const write = { projectId, caller: lead, ideaId, attempt: { way: "Enumeration" } };
+        yield* board.writeIdea(write);
+        assert.isFalse(yield* board.canDispatch(projectId, deputy, false, [ideaId], lead.model));
+        assert.isTrue(yield* board.canDispatch(projectId, deputy, false, [ideaId], checker.model));
+        const bind = Effect.fnUntraced(function* (n: number) {
+          yield* TestClock.adjust("1 second");
+          const at = DateTime.formatIso(yield* DateTime.now);
+          const id = ThreadId.make("night-proof-" + n);
+          const run = RunId.make("proof-" + n);
+          const body = JSON.stringify({
+            text: "Act as the research sub-agent for this task.\n\n[T3 Discovery: verifier]\nCount cases.",
+          });
+          yield* sql`INSERT INTO orchestration_v2_projection_messages(message_id,thread_id,run_id,role,streaming,created_at,updated_at,payload_json)
+          VALUES(${id},${id},${run},'user',0,${at},${at},${body})`;
+          yield* board.dispatched(projectId, { threadId: id, model: checker.model }, [ideaId]);
+          yield* TestClock.adjust("1 second");
+          return {
+            childThreadId: id,
+            latestTerminalRunId: run,
+            executedModel: checker.model,
+            summary:
+              "BLIND: CLEAN\nCHECK: SUPPORTED\nOBSERVATION: All six cases passed.\nSOURCE: raw/log",
+          };
+        });
+        const early = yield* bind(1);
+        yield* board.writeIdea({ ...write, headline: "A seventh case" });
+        assert.equal(yield* board.verify(projectId, deputy, early), "stale");
+        const receipt = yield* bind(2);
+        for (const invalid of [
+          { executedModel: lead.model },
+          { latestTerminalRunId: early.latestTerminalRunId },
+          { summary: receipt.summary.replace("CLEAN", "EXPOSED") },
+          { summary: "BLIND: CLEAN\nCHECK: SUPPORTED" },
+        ]) {
+          assert.equal(
+            yield* board.verify(projectId, deputy, { ...receipt, ...invalid }),
+            "excluded",
+          );
+        }
+        assert.equal(
+          yield* board.verify(projectId, deputy, {
+            ...receipt,
+            summary: receipt.summary.replace("SUPPORTED", "INCONCLUSIVE"),
+          }),
+          "inconclusive",
+        );
+        assert.isFalse((yield* board.read(projectId)).ideas[0]?.effort.checkedByOther);
+        assert.equal(yield* board.verify(projectId, deputy, receipt), "supported");
+        assert.equal(yield* board.verify(projectId, deputy, receipt), "supported");
+        const verified = yield* board.read(projectId);
+        assert.lengthOf(verified.updates?.filter((x) => x.kind === "finding") ?? [], 1);
+        assert.isTrue(verified.ideas[0]?.effort.checkedByOther);
+        assert.notEqual(verified.ideas[0]?.status, "win");
+        assert.equal(verified.ideas[0]?.threadId, lead.threadId);
+        const evidence = {
+          projectId,
+          ideaId,
+          caller: lead,
+          evidenceOnly: true,
+          assessment: {
+            validity: {
+              summary: "Evidence missing at raw/log. Restore the original.",
+              source: "receipts",
+            },
+          },
+          evidenceOutcome: "withdrawn" as const,
+        };
+        yield* board.writeIdea(evidence);
+        yield* board.writeIdea(evidence);
+        const unsupported = yield* board.read(projectId);
+        assert.lengthOf(unsupported.updates?.filter((u) => u.kind === "withdrawn") ?? [], 1);
+        assert.isTrue(unsupported.updates?.find((u) => u.kind === "finding")?.superseded);
+        assert.isFalse(unsupported.ideas[0]?.effort.checkedByOther);
+        assert.equal(unsupported.ideas[0]?.status, "blocked");
+        assert.equal(yield* board.verify(projectId, deputy, receipt), "stale");
+        assert.isFalse(yield* board.canDispatch(projectId, deputy, false, [ideaId]));
+        assert.include(
+          (yield* board.dispatchableIdeas(projectId, deputy))?.heldIdeas ?? [],
+          ideaId,
+        );
+        yield* board.writeIdea({
+          ...evidence,
+          evidenceOutcome: undefined,
+          assessment: { validity: { summary: "A new assertion", source: "note" } },
+        });
+        assert.isFalse(yield* board.canDispatch(projectId, deputy, false, [ideaId]));
+        yield* board.writeIdea({
+          ...evidence,
+          managedEvidence: true,
+          evidenceOutcome: undefined,
+          assessment: {
+            validity: { summary: "Original restored and rechecked.", source: "raw/log" },
+          },
+        });
+        const restored = yield* board.read(projectId);
+        assert.isUndefined(restored.ideas[0]?.withdrawn);
+        assert.isTrue(restored.updates?.find((u) => u.kind === "withdrawn")?.superseded);
+        assert.isTrue(yield* board.canDispatch(projectId, deputy, false, [ideaId]));
+        const failed = yield* bind(3);
+        assert.equal(
+          yield* board.verify(projectId, deputy, {
+            ...failed,
+            summary: failed.summary
+              .replace("SUPPORTED", "REFUTED")
+              .replace("All six cases passed.", "Case seven failed."),
+          }),
+          "refuted",
+        );
+        const blocked = yield* board.read(projectId);
+        assert.equal(blocked.ideas[0]?.status, "blocked");
+        assert.isFalse(blocked.ideas[0]?.effort.checkedByOther);
+        assert.equal(blocked.updates?.[0]?.kind, "blocked");
+        const last = yield* bind(4);
+        yield* board.setIdea({ projectId, ideaId, action: "shelve" });
+        assert.equal(yield* board.verify(projectId, deputy, last), "stale");
+        assert.deepEqual((yield* board.read(projectId)).ideas, []);
+      }).pipe(Effect.provide(layer)),
   );
 
   it.effect("keeps a stopped cloud machine for a day so the stop can be undone", () =>
@@ -302,6 +1086,29 @@ describe("DiscoveryBoard", () => {
       assert.equal(imported.idea.threadId, "old-climb");
       assert.isTrue(imported.idea.imported);
       assert.equal(imported.notes.length, 2);
+
+      yield* board.writeIdea({
+        projectId,
+        ideaId: imported.idea.id,
+        caller: checker,
+        check: true,
+        status: "win",
+      });
+      assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "win");
+      yield* board.importIdea({
+        projectId,
+        ideaId: imported.idea.id,
+        name: imported.idea.name,
+        ways: [],
+        threads: [],
+        end: {
+          how: "killed",
+          evidence: "test",
+          reason: "The full record includes a counterexample.",
+        },
+      });
+      assert.deepEqual((yield* board.boards).highlights, []);
+      assert.isTrue((yield* board.read(projectId)).updates?.[0]?.superseded);
 
       // Work recorded live is never overwritten by a reading of old threads.
       yield* board.writeIdea({ projectId, caller: climber, ideaId, name: "Lower bound" });
@@ -508,12 +1315,28 @@ describe("DiscoveryBoard", () => {
       assert.equal(moved.notes.length, 2);
       assert.include(moved.notes[0], "`Owner decides`");
       assert.include(moved.notes[1], "`bar`");
+      assert.deepEqual(
+        moved.board.updates?.map((update) => update.kind),
+        ["opened"],
+      );
+      yield* board.writeIdea({ projectId, caller: checker, ideaId, stage: "Owner decides" });
+      assert.deepInclude((yield* board.read(projectId)).updates?.[0], {
+        kind: "step",
+        before: "Hostile check",
+        after: "Owner decides",
+      });
 
       // With the bar met every stage is behind the idea; the check and the finish are the board's.
       const met = yield* board.writeIdea({ projectId, caller: checker, ideaId, barMet: true });
       assert.isTrue(met.idea.steps.every((step) => step.state === "done"));
       assert.isUndefined(met.idea.rewrite);
       assert.deepEqual(met.notes, []);
+      assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "target");
+      yield* board.writeIdea({ projectId, caller: checker, ideaId, stage: "Hostile check" });
+      assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "setback");
+      assert.deepEqual((yield* board.boards).highlights, []);
+      yield* board.writeIdea({ projectId, caller: checker, ideaId, barMet: true });
+      assert.equal((yield* board.read(projectId)).updates?.[0]?.kind, "target");
     }).pipe(Effect.provide(layer)),
   );
 
@@ -550,6 +1373,12 @@ describe("DiscoveryBoard", () => {
       assert.include(imported.notes[0], "t3_discovery_ask");
       const lead = (yield* board.read(projectId)).goals.find((goal) => goal.id === "physics");
       assert.equal(lead?.leadThreadId, checker.threadId);
+
+      yield* board.tellLead({ projectId, ideaId: old, tidy: true });
+      const prompt = (yield* Ref.get(sent)).at(-1);
+      assert.include(prompt?.text, "t3_discovery_ask");
+      assert.include(prompt?.text, "old-anomaly");
+      assert.equal((yield* board.read(projectId)).ideas[0]?.status, "waiting_on_you");
 
       // A typed reply reaches that thread, names the idea, and ends the wait.
       yield* board.tellLead({ projectId, ideaId: old, text: "Repair it, then recheck." });
@@ -704,6 +1533,8 @@ describe("DiscoveryBoard", () => {
       const board = yield* boardOn;
       const thread = (name: string) => ({ threadId: ThreadId.make(name), model: "model-a" });
       const lead = thread("night-lead");
+      const initialLaunchCount = (yield* Ref.get(launched)).length;
+      const priorNests = (yield* Ref.get(nests)).length;
       const scorer = DiscoveryIdeaId.make("scorer");
       const stopped = (name: string, outcome: "completed" | "failed" = "completed") =>
         board.threadStopped({
@@ -739,7 +1570,7 @@ describe("DiscoveryBoard", () => {
       yield* stopped("night-delegate");
       assert.equal(yield* told, before + 1);
       yield* stopped("night-worker");
-      const [start] = yield* Ref.get(launched);
+      const start = (yield* Ref.get(launched))[initialLaunchCount];
       assert.equal(start?.title, "Night deputy");
       assert.include(start?.text, "you are the deputy");
       assert.include(start?.text, "night-worker");
@@ -748,22 +1579,39 @@ describe("DiscoveryBoard", () => {
       assert.equal(notice?.threadId, "night-lead");
       assert.include(notice?.text, "now has a deputy");
       assert.equal(yield* told, before + 2);
+      // The thread list shows the goal as a tree: the deputy under the lead, the worker under it.
+      assert.deepEqual((yield* Ref.get(nests)).slice(priorNests), [
+        { thread: "night-deputy", under: "night-lead" },
+        { thread: "night-worker", under: "night-deputy" },
+      ]);
 
       // From then on reports go to the deputy, and the lead hears nothing of them.
       yield* stopped("night-worker");
       assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-deputy");
-      assert.equal((yield* Ref.get(launched)).length, 1);
+      assert.equal((yield* Ref.get(launched)).length, initialLaunchCount + 1);
       assert.equal(yield* told, before + 3);
 
       // Lead and deputy pass each other what matters; another thread's word goes to the deputy.
       const deputy = thread("night-deputy");
+      assert.isTrue(yield* board.canDispatch(projectId, deputy.threadId));
+      assert.isFalse(yield* board.canDispatch(projectId, lead.threadId));
       assert.deepEqual(yield* board.tell({ projectId, caller: lead, text: "Owner wants speed." }), {
         sentTo: "deputy",
         threadId: deputy.threadId,
       });
       assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-deputy");
       assert.equal(
-        (yield* board.tell({ projectId, caller: deputy, text: "The scorer holds." })).sentTo,
+        (yield* board.tell({ projectId, caller: deputy, text: "Jobs launched." })).sentTo,
+        "nobody",
+      );
+      assert.equal(yield* told, before + 4);
+      assert.equal(
+        (yield* board.tell({
+          projectId,
+          caller: deputy,
+          reason: "finding",
+          text: "The scorer holds.",
+        })).sentTo,
         "lead",
       );
       assert.equal((yield* Ref.get(sent)).at(-1)?.threadId, "night-lead");
@@ -803,6 +1651,7 @@ describe("DiscoveryBoard", () => {
 
       // Paused, the board wakes nobody; pausing and resuming tell both lead and deputy.
       yield* board.tellLead({ projectId, goalId: "night", hold: true });
+      assert.isFalse(yield* board.canDispatch(projectId, deputy.threadId));
       assert.include((yield* Ref.get(sent)).at(-1)?.text, "paused");
       assert.equal(yield* told, passed + 7);
       yield* stopped("night-worker");
@@ -832,9 +1681,23 @@ describe("DiscoveryBoard", () => {
       yield* board.writeIdea({ projectId, caller: second, ideaId: side, headline: "Tried" });
       yield* board.writeIdea({ projectId, caller: second, ideaId: other, name: "Other", ways: [] });
       yield* board.writeIdea({ projectId, caller: deputy, ideaId: side, headline: "Looked" });
+      assert.isTrue(yield* board.canDispatch(projectId, deputy.threadId, false, [side]));
+      assert.include(
+        (yield* board.dispatchableIdeas(projectId, deputy.threadId))?.availableIdeas ?? [],
+        side,
+      );
+      yield* board.dispatched(projectId, thread("packet-worker"), [side]);
       const tidy = (yield* Ref.get(settled)).length;
       yield* board.setIdea({ projectId, ideaId: side, action: "shelve" });
-      assert.deepEqual((yield* Ref.get(settled)).slice(tidy), ["night-worker"]);
+      assert.isFalse(yield* board.canDispatch(projectId, deputy.threadId, false, [side]));
+      const allowed = yield* board.dispatchableIdeas(projectId, deputy.threadId);
+      assert.isDefined(allowed);
+      assert.notInclude(allowed.availableIdeas, side);
+      assert.include(allowed.heldIdeas, side);
+      assert.include(allowed.availableIdeas, scorer);
+      assert.notInclude(allowed.availableIdeas, other);
+      assert.isFalse(yield* board.canDispatch(projectId, deputy.threadId, false, [other]));
+      assert.sameMembers((yield* Ref.get(settled)).slice(tidy), ["night-worker", "packet-worker"]);
 
       // Work still running wakes the deputy when it ends, so it is not woken twice.
       const running = yield* told;
@@ -842,6 +1705,262 @@ describe("DiscoveryBoard", () => {
       yield* board.writeIdea({ projectId, caller: lead, ideaId: scorer, headline: "4 of 8 fixed" });
       yield* stopped("night-deputy");
       assert.equal(yield* told, running);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "links chat and result updates to exact owner requests and rolls back stale batches",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const scope = { projectId, caller: climber, ideaId };
+        yield* board.writeIdea({ ...scope, name: "Experiment", status: "waiting_on_you" });
+        const ask = (question: string) =>
+          board.ask({ ...scope, kind: "decision", question, options: ["Yes", "No"] });
+        const first = yield* ask("Start the run?");
+        const second = yield* ask("Start a second run?");
+        const publish = yield* ask("Publish?");
+        const task = yield* board.ask({
+          ...scope,
+          kind: "errand",
+          text: "Install the old solver.",
+        });
+        const before = yield* board.agentFeed(projectId, climber, {});
+        const choice = { ...scope, kind: "decided" as const, text: "Owner chose both local runs." };
+        assert.equal((yield* Effect.flip(board.ask(choice))).reason, "request_link_required");
+        yield* board.ask({ ...choice, answers: [first.id, second.id] });
+        const after = yield* board.agentFeed(projectId, climber, { since: before.cursor! });
+        assert.includeMembers(after.removed, ["decisions/" + first.id, "decisions/" + second.id]);
+        assert.lengthOf(after.answers, 2);
+        const write = (ids: string[]) =>
+          board.writeIdea({
+            ...scope,
+            headline: "The alternate solver returned.",
+            resolves: { ids, outcome: "Installation is obsolete." },
+          });
+        yield* Effect.flip(write([task.id, first.id]));
+        const rolledBack = yield* board.read(projectId);
+        assert.isFalse(rolledBack.errands[0]?.done);
+        assert.isUndefined(rolledBack.ideas[0]?.headline);
+        const report = yield* write([task.id]);
+        assert.include(report.notes.join(" "), publish.id);
+        assert.notInclude(report.notes.join(" "), task.id);
+        const current = yield* board.read(projectId);
+        assert.isTrue(current.errands[0]?.done);
+        assert.deepEqual(
+          current.decisions.map((q) => q.id),
+          [publish.id],
+        );
+        assert.equal(current.ideas[0]?.status, "waiting_on_you");
+        yield* Effect.flip(
+          board.ask({ ...choice, ideaId: DiscoveryIdeaId.make("other"), answers: publish.id }),
+        );
+        yield* Effect.flip(
+          board.ask({ ...choice, caller: { ...climber, worker: true }, answers: publish.id }),
+        );
+        yield* board.ask({ ...choice, answers: publish.id, text: "Publication declined." });
+        assert.equal((yield* board.read(projectId)).ideas[0]?.status, "slow");
+      }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("lets an agent close a question the owner answered outside the board", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      yield* Ref.set(sent, []);
+      yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        name: "Lower bound",
+        status: "waiting_on_you",
+      });
+      const asked = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: climber,
+        ideaId,
+        question: "Run the second search?",
+        options: ["Run it", "Wait"],
+        leadsTo: ["One more hour of search.", "Nothing new starts."],
+        why: "The first search found nothing.",
+      });
+      const choice = yield* board.ask({
+        kind: "decided",
+        projectId,
+        caller: checker,
+        ideaId,
+        answers: [],
+        text: "The owner said to run it.",
+      });
+      assert.isUndefined((yield* board.read(projectId)).decisions[0]?.laterChoice);
+      // Older boards could record a choice but had no way to name the question it answered.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        UPDATE tide_discovery_items SET payload_json = json_remove(payload_json, '$.answers')
+        WHERE project_id = ${projectId} AND item_id = ${choice.id}
+      `;
+      const stale = yield* board.readForAgent(projectId, climber);
+      assert.equal(stale.board.decisions.length, 1);
+      assert.equal(stale.board.decisions[0]?.laterChoice, "The owner said to run it.");
+      assert.include(stale.notes.join("\n"), `answers: "${asked.id}"`);
+
+      yield* board.ask({
+        kind: "decided",
+        projectId,
+        caller: checker,
+        text: "Run the second search, as the owner said in chat.",
+        answers: asked.id,
+      });
+      const closed = yield* board.readForAgent(projectId, climber);
+      assert.deepEqual(closed.board.decisions, []);
+      assert.equal(closed.board.ideas[0]?.status, "slow");
+      assert.equal(closed.board.decided[0]?.ideaId, ideaId);
+      assert.equal(closed.answers[0]?.answer, "Run the second search, as the owner said in chat.");
+      assert.equal(closed.answers[0]?.closedBy, checker.threadId);
+      // The thread that asked is told, so it stops waiting; closing it twice is refused.
+      assert.deepEqual(
+        (yield* Ref.get(sent)).map((message) => message.threadId),
+        [climber.threadId],
+      );
+      const again = yield* board
+        .ask({ kind: "decided", projectId, caller: checker, text: "Again.", answers: asked.id })
+        .pipe(Effect.flip);
+      assert.equal(again.reason, "not_found");
+      const duplicate = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: climber,
+        ideaId,
+        question: "Start the second search now?",
+        options: ["Start", "Wait"],
+      });
+      const changed = yield* board
+        .answerDecision({ projectId, decisionId: duplicate.id, option: 0, expectedOption: "Wait" })
+        .pipe(Effect.flip);
+      assert.equal(changed.reason, "not_found");
+      yield* board.answerDecision({ projectId, decisionId: duplicate.id, handled: true });
+      const updated = yield* board.read(projectId);
+      assert.deepEqual(updated.decisions, []);
+      assert.equal(updated.answered?.[0]?.id, duplicate.id);
+      assert.lengthOf(yield* Ref.get(sent), 1);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("keeps a separate request current while approved work on the same idea proceeds", () =>
+    Effect.gen(function* () {
+      const board = yield* boardOn;
+      yield* board.writeBrief({
+        projectId,
+        caller: climber,
+        goalId: "search",
+        name: "Search",
+        goal: "Improve the bound.",
+      });
+      yield* board.writeIdea({ projectId, caller: climber, ideaId, name: "Lower bound" });
+      const ask = () =>
+        board.ask({
+          projectId,
+          caller: climber,
+          ideaId,
+          kind: "decision",
+          question: "Start three additional searches?",
+          options: ["Start", "Wait"],
+        });
+      const question = yield* ask();
+      yield* TestClock.adjust("1 second");
+      yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        headline: "4 of 12 approved reviews returned.",
+      });
+      yield* board.writeBrief({
+        projectId,
+        caller: climber,
+        goalId: "search",
+        plan: { standing: "In progress", next: [{ ideaId, text: "Collect eight more reviews." }] },
+      });
+      yield* board.ask({
+        projectId,
+        caller: climber,
+        ideaId,
+        kind: "decided",
+        answers: [],
+        text: "Use a separate reviewer for the final case.",
+      });
+      const current = yield* board.readForAgent(projectId, climber);
+      assert.equal(current.board.decisions[0]?.id, question.id);
+      assert.isUndefined(current.board.decisions[0]?.laterChoice);
+      assert.notInclude(current.notes.join("\n"), `answers: "${question.id}"`);
+      assert.include(current.notes.join("\n"), "optionNotes");
+      assert.deepEqual(current.board.answered, []);
+      yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId: DiscoveryIdeaId.make("next-check"),
+        name: "New search",
+        attempt: { way: "Check the first example" },
+      });
+      const started = yield* board.readForAgent(projectId, climber);
+      assert.include(started.notes.join("\n"), `answers: "${question.id}"`);
+      assert.equal(started.board.decisions[0]?.id, question.id);
+      assert.isUndefined(started.board.decisions[0]?.laterChoice);
+      yield* TestClock.adjust("1 second");
+      assert.equal((yield* ask()).id, question.id);
+      assert.isUndefined((yield* board.read(projectId)).decisions[0]?.laterChoice);
+      const stale = yield* board
+        .answerDecision({
+          projectId,
+          decisionId: question.id,
+          option: 0,
+          expectedOption: "Start",
+          expectedAskedAt: current.board.decisions[0]!.askedAt,
+        })
+        .pipe(Effect.flip);
+      assert.equal(stale.reason, "not_found");
+      const task = {
+        kind: "errand" as const,
+        projectId,
+        caller: climber,
+        ideaId,
+        text: "Get the tables.",
+      };
+      const first = yield* board.ask(task);
+      const firstVersion = (yield* board.read(projectId)).errands[0]!.createdAt;
+      yield* TestClock.adjust("1 second");
+      const again = yield* board.ask({ ...task, note: "Table 5" });
+      assert.equal(again.id, first.id);
+      assert.lengthOf((yield* board.read(projectId)).errands, 1);
+      yield* board.setErrand({
+        projectId,
+        errandId: first.id,
+        done: true,
+        expectedCreatedAt: firstVersion,
+      });
+      assert.isFalse((yield* board.read(projectId)).errands[0]?.done);
+      yield* board.answerDecision({ projectId, decisionId: question.id, handled: true });
+      const waiting = yield* board.writeIdea({
+        projectId,
+        caller: climber,
+        ideaId,
+        status: "waiting_on_you",
+      });
+      assert.notInclude(waiting.notes.join(" "), "no question");
+      yield* board.setErrand({ projectId, errandId: first.id, done: true });
+      assert.equal(
+        (yield* board.read(projectId)).ideas.find((idea) => idea.id === ideaId)?.status,
+        "slow",
+      );
+      yield* board.setErrand({ projectId, errandId: first.id, done: false });
+      assert.isFalse((yield* board.read(projectId)).errands[0]?.done);
+      yield* board.setIdea({ projectId, ideaId, action: "shelve" });
+      assert.deepEqual((yield* board.read(projectId)).errands, []);
+      yield* board.setErrand({ projectId, errandId: first.id, done: true });
+      yield* board.setIdea({ projectId, ideaId, action: "reopen" });
+      assert.equal((yield* board.read(projectId)).errands[0]?.id, first.id);
+      assert.isFalse((yield* board.read(projectId)).errands[0]?.done);
+      yield* board.setErrand({ projectId, errandId: first.id, done: true });
+      assert.notEqual((yield* board.ask(task)).id, first.id);
     }).pipe(Effect.provide(layer)),
   );
 
@@ -954,11 +2073,24 @@ describe("DiscoveryBoard", () => {
         question: "Third repair?",
         options: ["Go", "Stop"],
       });
+      const separate = yield* board.ask({
+        kind: "decision",
+        projectId,
+        caller: asker,
+        ideaId: other,
+        question: "Share the results?",
+        options: ["Keep local", "Share"],
+        leadsTo: ["Nothing leaves.", "Publish the result."],
+        why: "Needs an audit.",
+      });
+      assert.notEqual(separate.id, bare.id);
+      yield* board.answerDecision({ projectId, decisionId: separate.id, handled: true });
       const explained = yield* board.ask({
         kind: "decision",
         projectId,
         caller: asker,
         ideaId: other,
+        replaces: bare.id,
         question: "Run a third repair of the scorer or stop here?",
         options: ["Repair", "Stop"],
         leadsTo: ["One more night.", "The idea is shelved."],

@@ -65,6 +65,7 @@ import {
   type SDKAssistantMessage,
   type SDKAPIRetryMessage,
   type SDKMessage,
+  type SDKModelRefusalFallbackMessage,
   type SDKRateLimitInfo,
   type SDKResultMessage,
   type SDKUserMessage,
@@ -7731,13 +7732,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         // than interrupting it also drops the swapped session model; the next turn reopens.
         const stopOnSafeguardSwitch = Effect.fn("ClaudeAdapterV2.stopOnSafeguardSwitch")(function* (
           context: ActiveClaudeTurnContext,
-          fallbackModel: string,
+          message: SDKModelRefusalFallbackMessage,
         ) {
           if ((yield* Ref.get(interruptedTurns)).has(context.providerTurnId)) return;
+          const category = message.api_refusal_category;
+          const label = category && /^[a-z0-9_-]{1,64}$/i.test(category) ? ` [${category}]` : "";
           context.stopFailure = makeProviderFailure({
             class: "provider_error",
             code: "claude_safeguard_model_switch",
-            message: `Stopped instead of continuing on ${fallbackModel} after Claude's safeguards flagged this turn. Turn off "Stop when safeguards switch models" in this Claude provider's settings to allow the switch.`,
+            message: `Stopped instead of continuing on ${message.fallback_model} after Claude's safeguards flagged this turn${label}. Turn off "Stop when safeguards switch models" in this Claude provider's settings to allow the switch.`,
             retryable: false,
           });
           yield* closeLiveQueryForNativeThread(context.nativeThreadId);
@@ -12956,9 +12959,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               adapterOptions.settings.stopOnSafeguardSwitch
             ) {
               // Closing waits for this message loop to exit, so it cannot run on it.
-              yield* stopOnSafeguardSwitch(context, message.fallback_model).pipe(
-                Effect.forkIn(sessionScope),
-              );
+              yield* stopOnSafeguardSwitch(context, message).pipe(Effect.forkIn(sessionScope));
             }
             return;
           }

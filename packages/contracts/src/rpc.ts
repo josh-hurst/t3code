@@ -407,6 +407,8 @@ import {
   DiscoveryAnswerDecisionInput,
   DiscoveryBoard,
   DiscoveryBoardsResult,
+  DiscoveryDirectory,
+  DiscoveryMissions,
   DiscoveryCloud,
   DiscoveryError,
   DiscoveryListEndedInput,
@@ -663,6 +665,8 @@ export const WS_METHODS = {
   studioPlayStop: "studioPlay.stop",
 
   discoveryBoards: "discovery.boards",
+  discoveryDirectory: "discovery.directory",
+  discoveryMissions: "discovery.missions",
   discoverySubscribeBoard: "discovery.subscribeBoard",
   discoveryListEnded: "discovery.listEnded",
   discoverySetEnabled: "discovery.setEnabled",
@@ -2389,6 +2393,21 @@ const WsDiscoverySubscribeBoardRpc = Rpc.make(WS_METHODS.discoverySubscribeBoard
   stream: true,
 });
 
+const WsDiscoveryMissionsRpc = Rpc.make(WS_METHODS.discoveryMissions, {
+  payload: DiscoveryProjectInput,
+  success: DiscoveryMissions,
+  error: DiscoveryRpcError,
+});
+
+const WsDiscoveryDirectoryRpc = Rpc.make(WS_METHODS.discoveryDirectory, {
+  payload: Schema.Struct({
+    ...DiscoveryProjectInput.fields,
+    linkedOnly: Schema.optionalKey(Schema.Boolean),
+  }),
+  success: DiscoveryDirectory,
+  error: DiscoveryRpcError,
+});
+
 const WsDiscoveryListEndedRpc = Rpc.make(WS_METHODS.discoveryListEnded, {
   payload: DiscoveryListEndedInput,
   success: DiscoveryListEndedResult,
@@ -3203,6 +3222,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsStudioPlayStartRpc,
   WsStudioPlayStopRpc,
   WsDiscoveryBoardsRpc,
+  WsDiscoveryDirectoryRpc,
+  WsDiscoveryMissionsRpc,
   WsDiscoverySubscribeBoardRpc,
   WsDiscoveryListEndedRpc,
   WsDiscoverySetEnabledRpc,

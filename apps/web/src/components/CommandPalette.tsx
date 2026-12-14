@@ -143,6 +143,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
+import { useDiscoveryShortcut } from "../state/discovery";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
@@ -482,6 +483,7 @@ function OpenCommandPaletteDialog(props: {
   const messages = useMessages();
   const router = useRouter();
   const navigate = useNavigate();
+  const discovery = useDiscoveryShortcut();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
@@ -2009,11 +2011,22 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push({
     kind: "action",
     value: "action:discovery",
-    searchTerms: ["discovery", "research", "science", "board", "ideas", "shelf", "hill climb"],
+    searchTerms: [
+      "discovery",
+      "research",
+      "science",
+      "board",
+      "ideas",
+      "shelf",
+      "hill climb",
+      "updates",
+      "breakthroughs",
+      "needs you",
+    ],
     title: gt`Open Discovery`,
     icon: <TelescopeIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
-      await navigate({ to: "/discovery" });
+      await navigate({ to: "/discovery", search: discovery.search });
     },
   });
 

@@ -768,6 +768,28 @@ function ThinkingRow(props: { readonly entry: Extract<ThreadFeedEntry, { type: "
   );
 }
 
+function AgentMessagesToggle({
+  entry,
+}: {
+  readonly entry: Extract<ThreadFeedEntry, { type: "agent-messages" }>;
+}) {
+  const theme = useTheme();
+  const { toggleGroup } = useActions();
+  return (
+    <View layout={WORK_TOGGLE_OUTER}>
+      <Pressable onPress={() => toggleGroup(entry.id)} layout={WORK_TOGGLE_ROW}>
+        <View layout={ICON_SLOT}>
+          <Icon name="bubble.left.and.bubble.right" size={14} color={theme.iconSubtle} />
+        </View>
+        <Text fontSize={14} color={theme.secondary} layout={FLEX_ONE}>
+          {entry.summary}
+        </Text>
+        <Chevron expanded={entry.expanded} collapsed="right" size={11} />
+      </Pressable>
+    </View>
+  );
+}
+
 const WorkToggle = memo(function WorkToggle(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "work-toggle" }>;
 }) {
@@ -1544,6 +1566,8 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
       );
     case "thinking":
       return <ThinkingRow entry={entry} />;
+    case "agent-messages":
+      return <AgentMessagesToggle entry={entry} />;
     case "work-toggle":
       return <WorkToggle entry={entry} />;
     case "activity-group":

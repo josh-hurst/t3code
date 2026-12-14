@@ -8,6 +8,7 @@ import * as ThreadFollowUpService from "./ThreadFollowUpService.ts";
 import * as OpenItemService from "./OpenItemService.ts";
 import * as ProjectChangesService from "./ProjectChangesService.ts";
 import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
+import * as DiscoveryCoordinator from "../discovery/DiscoveryCoordinator.ts";
 import * as DiscoveryCloud from "../discovery/DiscoveryCloud.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Layer from "effect/Layer";
@@ -70,6 +71,7 @@ import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import * as WorkflowRuntime from "../workflows/WorkflowRuntime.ts";
 import * as ThreadIssueService from "./ThreadIssueService.ts";
 import * as ThreadImportService from "./ThreadImportService.ts";
@@ -389,7 +391,14 @@ const layerOpenItemsProvided = OpenItemService.layer.pipe(
   ),
 );
 const layerDiscoveryBoardProvided = DiscoveryBoard.layer.pipe(
-  Layer.provide(Layer.merge(layerThreadManagementProvided, layerThreadLaunchProvided)),
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerThreadLaunchProvided,
+      DiscoveryCoordinator.layer,
+      Layer.merge(PeerMcpClient.layer, PeerThreadRelay.layer).pipe(Layer.provide(PeerLinks.layer)),
+    ),
+  ),
 );
 const layerThreadWorkspaceServiceProvided = ThreadWorkspaceService.layer.pipe(
   Layer.provide(

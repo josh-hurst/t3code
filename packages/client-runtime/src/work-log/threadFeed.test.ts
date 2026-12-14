@@ -515,6 +515,62 @@ function assistantMessage(updatedAt = "2026-06-20T00:00:03.000Z") {
 }
 
 describe("buildThreadFeed", () => {
+  it("keeps the assignment and owner steer visible when later agent messages join a cached run", () => {
+    const cache = createThreadFeedCache();
+    const agent = {
+      ...userMessage(),
+      createdBy: "agent" as const,
+      creationSource: "mcp" as const,
+      senderThreadId: sourceThreadId,
+    };
+    const entries = [agent, agent, userMessage(), agent].map((entry, index) =>
+      projected(
+        {
+          ...entry,
+          id: TurnItemId.make(`item-${index}`),
+          messageId: MessageId.make(`message-${index}`),
+          inputIntent: index === 0 ? "turn_start" : "steer",
+        },
+        index,
+      ),
+    );
+    const present = (
+      length: number,
+      expanded = new Set<string>(),
+      revealedMessageId: MessageId | null = null,
+    ) =>
+      deriveThreadFeedPresentation(
+        buildThreadFeed(entries.slice(0, length), { cache }),
+        null,
+        new Set(),
+        expanded,
+        null,
+        false,
+        cache,
+        { toolCallVisibility: "showAll", revealedMessageId },
+      );
+    expect(present(3).map((entry) => entry.id)).toEqual(["message-0", "message-1", "message-2"]);
+    const grouped = present(4);
+    expect(grouped).toMatchObject([
+      { id: "message-0" },
+      { type: "agent-messages", summary: "Agent messages (2) · 1 agent", expanded: false },
+      { id: "message-2" },
+    ]);
+    expect(present(4, new Set([grouped[1]!.id])).map((entry) => entry.id)).toEqual([
+      "message-0",
+      grouped[1]!.id,
+      "message-1",
+      "message-3",
+      "message-2",
+    ]);
+    expect(present(4, new Set(), MessageId.make("message-3")).map((entry) => entry.id)).toEqual([
+      "message-0",
+      "message-1",
+      "message-2",
+      "message-3",
+    ]);
+  });
+
   it("hides a withdrawn reply after its replacement completes", () => {
     const reply = assistantMessage();
     const withdrawn: OrchestrationV2TurnItem = {

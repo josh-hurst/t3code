@@ -48,6 +48,12 @@ import {
 import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import {
+  discoveryPacket,
+  isFreshPacketDelegation,
+  packetNote,
+  threadPacket,
+} from "../discovery/DiscoveryAccess.ts";
 import { DISCOVERY_TURN_NOTE, discoveryEnabled } from "../discovery/DiscoveryBoard.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
@@ -855,6 +861,12 @@ export const layer: Layer.Layer<
           cause: `Run ${runId} is missing its execution projection state.`,
         });
       }
+      const incomingPacket = discoveryPacket(message.text);
+      const packet = Option.isSome(discoverySql)
+        ? yield* threadPacket(discoverySql.value, threadId).pipe(
+            Effect.mapError((cause) => new ProviderTurnStartError({ runId, cause })),
+          )
+        : incomingPacket;
       if (
         carriedSideChatHandoffs.length > 0 &&
         run.freshContext === true &&
@@ -921,10 +933,42 @@ export const layer: Layer.Layer<
           });
         },
       );
+      const delegatedPacket = packet && projection.thread.forkedFrom?.type === "node";
+      const validLineage = delegatedPacket
+        ? Option.isSome(discoverySql) &&
+          (yield* isFreshPacketDelegation(
+            discoverySql.value,
+            projection,
+            providerMessage,
+            run,
+          ).pipe(Effect.mapError((cause) => new ProviderTurnStartError({ runId, cause }))))
+        : !projection.thread.forkedFrom && !projection.thread.lineage.parentThreadId;
+      const expandedText = expandAssistantCitationsForProvider(providerMessage.text);
       if (
-        expandAssistantCitationsForProvider(providerMessage.text).length >
-        PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+        (incomingPacket && incomingPacket !== packet) ||
+        (packet &&
+          (!validLineage ||
+            projection.contextHandoffs.length > 0 ||
+            projection.contextTransfers.some((transfer) => transfer.type !== "subagent_spawn") ||
+            projection.thread.historyOrigin ||
+            projection.thread.handoff ||
+            projection.thread.lineage.sideChat ||
+            run.contextHandoffId ||
+            providerThread.forkedFrom ||
+            providerThread.handoffIds.length > 0 ||
+            providerMessage.attachments.length > 0 ||
+            providerMessage.context?.records.length ||
+            run.outputSchema !== undefined ||
+            expandedText !== providerMessage.text))
       ) {
+        yield* settleStartFailure({
+          signal: "discovery-packet-context",
+          title: "Discovery assignment has additional context",
+          error: new Error("Start a fresh Discovery thread containing only its task packet."),
+        });
+        return;
+      }
+      if (expandedText.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
         yield* settleRunBeforeStart({
           run,
           rootNode,
@@ -1443,13 +1487,15 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      const messageText = withMessageSenderNote(
-        providerMessage,
-        projectComposerContextForProvider({
-          text: providerMessage.text,
-          records: providerMessage.context?.records ?? [],
-        }),
-      );
+      const messageText = delegatedPacket
+        ? providerMessage.text
+        : withMessageSenderNote(
+            providerMessage,
+            projectComposerContextForProvider({
+              text: providerMessage.text,
+              records: providerMessage.context?.records ?? [],
+            }),
+          );
       const slashCommand = isSlashCommandMessage(providerMessage);
       const goalDriver =
         session.driver === "codex" ||
@@ -1457,10 +1503,11 @@ export const layer: Layer.Layer<
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
       const plainMessage = !goalCommand && !isProviderCommand(providerMessage);
-      const discoveryNote =
-        plainMessage &&
-        Option.isSome(discoverySql) &&
-        (yield* discoveryEnabled(discoverySql.value, projection.thread.projectId))
+      const discoveryNote = packet
+        ? `\n\n${packetNote(packet)}`
+        : plainMessage &&
+            Option.isSome(discoverySql) &&
+            (yield* discoveryEnabled(discoverySql.value, projection.thread.projectId))
           ? `\n\n${DISCOVERY_TURN_NOTE}`
           : "";
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
@@ -2947,7 +2994,7 @@ export const layer: Layer.Layer<
           ...(message.scheduledTaskId === undefined
             ? {}
             : { scheduledTaskId: message.scheduledTaskId }),
-          ...(message.senderThreadId === undefined
+          ...(delegatedPacket || message.senderThreadId === undefined
             ? {}
             : { senderThreadId: message.senderThreadId }),
         },

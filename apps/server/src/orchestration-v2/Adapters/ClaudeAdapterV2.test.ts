@@ -8789,6 +8789,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       if (terminal.status === "failed") {
         assert.equal(terminal.failure.code, "claude_safeguard_model_switch");
         assert.include(terminal.failure.message, "claude-opus-5");
+        assert.include(terminal.failure.message, "[bio]");
+        assert.equal(terminal.failure.retryable, false);
       }
     }).pipe(
       Effect.provide(

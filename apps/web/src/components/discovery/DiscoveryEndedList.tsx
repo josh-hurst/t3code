@@ -1,6 +1,6 @@
 import type { DiscoveryBoard, DiscoveryEndingHow, EnvironmentId } from "@t3tools/contracts";
 import { discoveryEndedTotal } from "@t3tools/client-runtime/state/discovery";
-import { part, plural, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -8,7 +8,8 @@ import { discoveryEnvironment } from "../../state/discovery";
 import { useEnvironmentQuery } from "../../state/query";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { Badge } from "../ui/badge";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { Input } from "../ui/input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { DISCOVERY_ENDING_BADGE, DISCOVERY_ENDING_LABEL } from "./discoveryBoard.logic";
 
 const FILTERS = [
@@ -60,33 +61,59 @@ export function DiscoveryEndedList({
     readCounts.current = counts;
     refresh();
   }, [refresh, counts]);
-  const shown = ended.data?.ideas ?? [];
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLocaleLowerCase();
+  const loaded = ended.data?.ideas ?? [];
+  const shown = !needle
+    ? loaded
+    : loaded.filter((idea) =>
+        [
+          idea.name,
+          idea.headline,
+          idea.ending?.reason,
+          idea.ending?.reopenWhen,
+          idea.ending?.leftBehind,
+        ].some((text) => text?.toLocaleLowerCase().includes(needle)),
+      );
+  const label = (value: typeof how) =>
+    value === "all"
+      ? gt`Everything ${{ total }}`
+      : `${m(DISCOVERY_ENDING_LABEL[value])} ${board.ended[COUNT_KEY[value]]}`;
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 px-4 text-xs text-muted-foreground">
-        <T>Everything that is not being worked on now. Filter by how it ended.</T>
-      </p>
-      <div className="overflow-x-auto px-4">
-        <ToggleGroup
-          aria-label={gt`How the ideas ended`}
-          size="sm"
-          value={[how]}
-          onValueChange={(next) => {
-            const picked = next[0];
-            if (picked === "all") setHow("all");
-            else {
-              const filter = FILTERS.find((candidate) => candidate === picked);
-              if (filter !== undefined) setHow(filter);
-            }
-          }}
+    <div className="flex min-w-0 flex-col gap-3 wrap-anywhere">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-40">
+          <Input
+            type="search"
+            size="sm"
+            aria-label={gt`Search ideas`}
+            placeholder={gt`Search ideas`}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <Select
+          value={how}
+          onValueChange={(value) =>
+            setHow(FILTERS.find((candidate) => candidate === value) ?? "all")
+          }
         >
-          <Toggle value="all">{gt`Everything ${{ total }}`}</Toggle>
-          {FILTERS.map((filter) => (
-            <Toggle key={filter} value={filter}>
-              {`${m(DISCOVERY_ENDING_LABEL[filter])} ${board.ended[COUNT_KEY[filter]]}`}
-            </Toggle>
-          ))}
-        </ToggleGroup>
+          <SelectTrigger
+            size="sm"
+            className="w-auto max-w-full"
+            aria-label={gt`How the ideas ended`}
+          >
+            <SelectValue>{label(how)}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup>
+            <SelectItem value="all">{label("all")}</SelectItem>
+            {FILTERS.map((filter) => (
+              <SelectItem key={filter} value={filter}>
+                {label(filter)}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
       </div>
       {ended.data === null ? (
         <p className="m-0 px-4 text-xs text-muted-foreground" role="status">
@@ -94,7 +121,7 @@ export function DiscoveryEndedList({
         </p>
       ) : shown.length === 0 ? (
         <p className="m-0 rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
-          <T>Nothing ended this way.</T>
+          {needle ? <T>No matching ideas.</T> : <T>Nothing ended this way.</T>}
         </p>
       ) : (
         <ul className="m-0 list-none divide-y rounded-xl border bg-card p-0">
@@ -111,40 +138,27 @@ export function DiscoveryEndedList({
                   >
                     {idea.name}
                   </button>
-                  <Badge variant={DISCOVERY_ENDING_BADGE[ending.how]}>
+                  <Badge variant={idea.withdrawn ? "outline" : DISCOVERY_ENDING_BADGE[ending.how]}>
                     {m(DISCOVERY_ENDING_LABEL[ending.how])}
                   </Badge>
+                  {idea.withdrawn ? (
+                    <Badge variant="warning">{gt`Evidence withdrawn`}</Badge>
+                  ) : null}
                   <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
                     {formatRelativeTimeLabel(ending.at, now, m)}
                   </span>
                 </div>
-                <p className="m-0 mt-0.5 text-xs text-muted-foreground">
-                  {[
-                    ending.reason,
-                    gt`${plural(
-                      { count: idea.effort.attempts },
-                      {
-                        one: part`${{ count: idea.effort.attempts }} attempt`,
-                        other: part`${{ count: idea.effort.attempts }} attempts`,
-                      },
-                    )}`,
-                    ...(idea.effort.checkedByOther ? [gt`checked by another model`] : []),
-                    ...(ending.reopenWhen === undefined
-                      ? []
-                      : [gt`pick up again when: ${{ when: ending.reopenWhen }}`]),
-                    ...(ending.leftBehind === undefined
-                      ? []
-                      : [gt`left behind: ${{ what: ending.leftBehind }}`]),
-                  ].join(" · ")}
+                <p className="m-0 mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                  {idea.withdrawn ?? ending.reason}
                 </p>
               </li>
             );
           })}
         </ul>
       )}
-      {ended.data !== null && ended.data.total > shown.length ? (
+      {ended.data !== null && ended.data.total > loaded.length ? (
         <p className="m-0 px-4 text-xs text-muted-foreground">
-          {gt`Showing the newest ${{ shown: shown.length }} of ${{ total: ended.data.total }}.`}
+          {gt`Showing the newest ${{ shown: loaded.length }} of ${{ total: ended.data.total }}.`}
         </p>
       ) : null}
     </div>

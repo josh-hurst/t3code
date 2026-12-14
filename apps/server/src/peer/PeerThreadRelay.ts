@@ -4,6 +4,9 @@ import {
   OrchestrationV2ThreadStreamItem,
   PEER_LINK_THREAD_HISTORY_ROUTE,
   PEER_LINK_THREAD_ITEM_ROUTE,
+  PEER_LINK_THREAD_DIRECTORY_ROUTE,
+  PeerLinkThreadDirectory,
+  type PeerLinkDirectoryRoots,
   PEER_LINK_THREAD_STREAM_ROUTE,
   type PeerLinkError,
   type PeerLinkSubscribeThreadInput,
@@ -44,6 +47,11 @@ const SILENT_STREAM_TIMEOUT = Duration.seconds(75);
 export class PeerThreadRelay extends Context.Service<
   PeerThreadRelay,
   {
+    readonly directory: (
+      input: Pick<PeerLinkThreadInput, "environmentId"> & {
+        readonly roots: typeof PeerLinkDirectoryRoots.Type;
+      },
+    ) => Effect.Effect<PeerLinkThreadDirectory, PeerLinkThreadReadError>;
     /** A snapshot of the thread, then its live items, until the client or the peer ends it. */
     readonly subscribe: (
       input: PeerLinkSubscribeThreadInput,
@@ -129,7 +137,7 @@ const make = Effect.gen(function* () {
    * scope closes, which is what ends a stream the client stopped listening to.
    */
   const open = Effect.fn("PeerThreadRelay.open")(function* (
-    input: PeerLinkThreadInput,
+    input: PeerLinkThreadInput | Parameters<PeerThreadRelay["Service"]["directory"]>[0],
     route: string,
     params: Record<string, string>,
   ): Effect.fn.Return<
@@ -171,16 +179,25 @@ const make = Effect.gen(function* () {
     const resolved = yield* links
       .resolve(input.environmentId)
       .pipe(Effect.mapError((error) => fromLinkError(error, label)));
-    if (resolved.capabilities.linkThreadStream !== true) {
+    if (
+      ("roots" in input
+        ? resolved.capabilities.linkThreadDirectory
+        : resolved.capabilities.linkThreadStream) !== true
+    ) {
       return yield* fromStatus(404, undefined, label);
     }
     const timeout = PeerLinks.probeTimeout(resolved.url);
-    const query = new URLSearchParams({ thread: input.threadId, ...params });
+    const request =
+      "roots" in input
+        ? HttpClientRequest.post(`${resolved.url}${route}`).pipe(
+            HttpClientRequest.bodyJsonUnsafe(input.roots),
+          )
+        : HttpClientRequest.get(
+            `${resolved.url}${route}?${new URLSearchParams({ thread: input.threadId, ...params })}`,
+          );
     const response = yield* HttpClient.withScope(httpClient)
       .execute(
-        HttpClientRequest.get(`${resolved.url}${route}?${query}`).pipe(
-          HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` }),
-        ),
+        request.pipe(HttpClientRequest.setHeaders({ authorization: `Bearer ${resolved.token}` })),
       )
       .pipe(
         // Bounds the headers only: an open stream stays quiet for as long as the thread does.
@@ -263,6 +280,12 @@ const make = Effect.gen(function* () {
 
   return PeerThreadRelay.of({
     subscribe,
+    directory: Effect.fn("PeerThreadRelay.directory")((input) =>
+      readJson(
+        open(input, PEER_LINK_THREAD_DIRECTORY_ROUTE, {}),
+        Schema.decodeUnknownEffect(PeerLinkThreadDirectory),
+      ),
+    ),
     historyPage: Effect.fn("PeerThreadRelay.historyPage")((input) =>
       readJson(
         open(input, PEER_LINK_THREAD_HISTORY_ROUTE, { cursor: input.cursor, compactIds: "1" }),

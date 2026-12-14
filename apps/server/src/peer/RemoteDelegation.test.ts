@@ -1122,6 +1122,14 @@ it.effect("a task delegated to the box wakes the laptop's parent when it ends th
       });
       // The box launched it in the project with the same repository.
       expect(yield* Ref.get(thread.launched)).toBe(delegated.remoteChild.threadId);
+      for (const target of [delegated.remoteChild.threadId, ThreadId.make("different")]) {
+        const { subagents } = yield* a.projections.getThreadRecords(parentThreadId, ["subagents"], {
+          subagentRemoteThreadId: target,
+        });
+        expect(subagents.map((t) => t.id)).toEqual(
+          target === delegated.remoteChild.threadId ? [delegated.taskId] : [],
+        );
+      }
       // Its link opens the thread there, so the parent can mention it like any other.
       expect(delegated.link).toBe(
         `[Laptop parent](t3-thread://v2/${box.environmentId}/${delegated.remoteChild.threadId})`,

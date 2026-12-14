@@ -1,4 +1,6 @@
 import {
+  PortSchema,
+  PositiveInt,
   StudioPlayBusyError,
   StudioPlayUnavailableError,
   type StudioPlayAvailability,
@@ -21,6 +23,7 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -47,6 +50,7 @@ const PLAY_END_CHECK_DELAY = Duration.seconds(3);
 // Plenty for another agent's quick `luau` call, short enough not to hang a stop on a long queue.
 const STOP_MAX_WAIT_SECONDS = "60";
 const DIAGNOSTICS_LIMIT = 500;
+const DEFAULT_ROJO_PORT = 34872;
 
 export class StudioPlayStepError extends Schema.TaggedError<StudioPlayStepError>()(
   "StudioPlayStepError",
@@ -99,18 +103,21 @@ const HelperEvent = Schema.fromJsonString(
 );
 const decodeHelperEvent = Schema.decodeUnknownOption(HelperEvent);
 
-const BridgePeers = Schema.fromJsonString(
-  Schema.Struct({
-    peers: Schema.Array(
-      Schema.Struct({
-        dm: Schema.String,
-        placeId: Schema.optional(Schema.Union([Schema.Number, Schema.String])),
-        placeName: Schema.optional(Schema.String),
-      }),
-    ),
-  }),
+const RojoProject = Schema.fromJsonString(
+  Schema.Struct({ servePort: Schema.optional(PortSchema) }),
 );
-const decodeBridgePeers = Schema.decodeUnknownOption(BridgePeers);
+const decodeRojoProject = Schema.decodeUnknownEffect(RojoProject);
+const encodeRojoProject = Schema.encodeSync(RojoProject);
+const BridgeInfo = Schema.Struct({ bridge: PositiveInt, rootDir: Schema.String });
+const BridgePeers = Schema.Struct({
+  peers: Schema.Array(
+    Schema.Struct({
+      dm: Schema.String,
+      placeId: Schema.optional(Schema.Union([Schema.Number, Schema.String])),
+      placeName: Schema.optional(Schema.String),
+    }),
+  ),
+});
 
 const EvalOutput = Schema.fromJsonString(Schema.Struct({ returns: Schema.Array(Schema.Unknown) }));
 const decodeEvalOutput = Schema.decodeUnknownOption(EvalOutput);
@@ -154,6 +161,7 @@ const isWaitingLine = (line: string) => /is busy:|waiting up to/i.test(line);
 const make = Effect.gen(function* () {
   const processes = yield* StudioPlayProcesses.StudioPlayProcesses;
   const fileSystem = yield* FileSystem.FileSystem;
+  const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk, HttpClient.withScope);
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const architecture = yield* HostProcess.Architecture;
@@ -250,12 +258,74 @@ const make = Effect.gen(function* () {
     yield* SubscriptionRef.update(stateRef, (state) => ({ ...state, session: null }));
   });
 
+  const findBridge = Effect.fn("StudioPlay.findBridge")(
+    function* (workspaceRoot: string) {
+      const root = yield* fileSystem.realPath(workspaceRoot);
+      const project = yield* fileSystem
+        .readFileString(path.join(root, "default.project.json"))
+        .pipe(Effect.flatMap(decodeRojoProject));
+      const configured = project.servePort ?? DEFAULT_ROJO_PORT;
+      // Studio may remember Rojo's default port even after a project sets its own servePort.
+      for (const port of new Set([configured, DEFAULT_ROJO_PORT])) {
+        const base = `http://127.0.0.1:${port}/api/agent`;
+        const readPeers = Effect.gen(function* () {
+          const info = yield* http
+            .get(`${base}/info`)
+            .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(BridgeInfo)));
+          if (
+            !path.isAbsolute(info.rootDir) ||
+            (yield* fileSystem.realPath(info.rootDir)) !== root
+          ) {
+            return undefined;
+          }
+          const { peers } = yield* http
+            .get(`${base}/peers`)
+            .pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(BridgePeers)));
+          return peers;
+        }).pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+          Effect.scoped,
+          Effect.timeout("2 seconds"),
+          Effect.orElseSucceed(() => undefined),
+        );
+        const editPeer = (yield* readPeers)?.find((peer) => peer.dm === "edit");
+        if (!editPeer) continue;
+
+        // run and stop take --studio but read their bridge port only from the working directory.
+        // Keep their Play checks and cleanup on the same bridge without editing the game.
+        let cwd = workspaceRoot;
+        if (port !== configured) {
+          cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-studio-play-" });
+          yield* fileSystem.writeFileString(
+            path.join(cwd, "default.project.json"),
+            encodeRojoProject({ servePort: port }),
+          );
+        }
+        return { port, cwd, editPeer, readPeers };
+      }
+      return yield* new StudioPlayStepError({ step: "bridge" });
+    },
+    Effect.catchTags({
+      PlatformError: (cause) => Effect.fail(new StudioPlayStepError({ step: "bridge", cause })),
+      SchemaError: (cause) => Effect.fail(new StudioPlayStepError({ step: "bridge", cause })),
+    }),
+  );
+
   const runSession = Effect.fn("StudioPlay.runSession")(function* (input: {
     readonly id: string;
     readonly workspaceRoot: string;
     readonly helperPath: string;
     readonly screen: StudioPlayStartInput["screen"];
   }) {
+    const { port: bridgePort, cwd, editPeer, readPeers } = yield* findBridge(input.workspaceRoot);
+    const placeId =
+      editPeer.placeId === undefined || String(editPeer.placeId) === "0"
+        ? undefined
+        : String(editPeer.placeId);
+    const placeName = editPeer.placeName?.trim() || undefined;
+    // rbx-studio's own --studio matcher: an exact placeId, else a name substring.
+    const studioArgs = placeId ? ["--studio", placeId] : placeName ? ["--studio", placeName] : [];
+
     // Every rbx-studio call of one session counts as one lease holder, so its `stop` may end the
     // Play its `play` started although each runs in a new process.
     const rbxEnv = { RBX_STUDIO_SESSION: `t3code-studio-play-${input.id}` };
@@ -268,7 +338,7 @@ const make = Effect.gen(function* () {
     ) =>
       processes.rbxStudio({
         args,
-        cwd: input.workspaceRoot,
+        cwd,
         env: { ...rbxEnv, ...options?.env },
         onStderrLine: options?.onStderrLine,
       });
@@ -281,6 +351,9 @@ const make = Effect.gen(function* () {
         yield* fileSystem.writeFileString(file, source, { mode: 0o600 });
         const result = yield* rbx([
           "eval",
+          "--port",
+          String(bridgePort),
+          ...studioArgs,
           "--dm",
           dm,
           "--vm",
@@ -309,37 +382,6 @@ const make = Effect.gen(function* () {
           }),
         ),
     );
-
-    const readPeers = rbx(["peers", "--json"]).pipe(
-      Effect.map((result) =>
-        result.code === 0
-          ? Option.map(decodeBridgePeers(result.stdout.trim()), (output) => output.peers)
-          : Option.none(),
-      ),
-    );
-
-    const editPeer = yield* readPeers.pipe(
-      Effect.map(
-        Option.flatMap((peers) => Option.fromNullishOr(peers.find((p) => p.dm === "edit"))),
-      ),
-      Effect.catchTags({
-        StudioPlayProcessError: (cause) =>
-          Effect.fail(new StudioPlayStepError({ step: "bridge", cause })),
-      }),
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.fail(new StudioPlayStepError({ step: "bridge" })),
-          onSome: Effect.succeed,
-        }),
-      ),
-    );
-    const placeId =
-      editPeer.placeId === undefined || String(editPeer.placeId) === "0"
-        ? undefined
-        : String(editPeer.placeId);
-    const placeName = editPeer.placeName?.trim() || undefined;
-    // rbx-studio's own --studio matcher: an exact placeId, else a name substring.
-    const studioArgs = placeId ? ["--studio", placeId] : placeName ? ["--studio", placeName] : [];
 
     const aspect =
       Math.max(input.screen.width, input.screen.height) /
@@ -414,16 +456,13 @@ const make = Effect.gen(function* () {
     });
     const clientPeerGone = readPeers.pipe(
       Effect.map(
-        Option.match({
-          onNone: () => false,
-          onSome: (peers) =>
-            !peers.some(
-              (peer) =>
-                peer.dm === "client" && (placeId === undefined || String(peer.placeId) === placeId),
-            ),
-        }),
+        (peers) =>
+          peers !== undefined &&
+          !peers.some(
+            (peer) =>
+              peer.dm === "client" && (placeId === undefined || String(peer.placeId) === placeId),
+          ),
       ),
-      Effect.orElseSucceed(() => false),
     );
     const idleCheck = yield* makeCheck(
       IDLE_STOP_AFTER,

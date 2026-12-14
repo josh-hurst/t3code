@@ -87,6 +87,8 @@ import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { DiscoveryToolkit } from "./toolkits/discovery/tools.ts";
 import * as DiscoveryHandlers from "./toolkits/discovery/handlers.ts";
+import * as DiscoveryCoordinator from "../discovery/DiscoveryCoordinator.ts";
+import * as DiscoveryExchange from "../discovery/DiscoveryExchange.ts";
 import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
@@ -397,17 +399,14 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const discoveryOfThread = yield* Cache.make({
     capacity: 1_000,
     timeToLive: Duration.seconds(10),
-    lookup: (threadId: ThreadId): Effect.Effect<boolean> =>
-      Option.isNone(discoveryBoards) || Option.isNone(projections)
-        ? Effect.succeed(false)
-        : projections.value.getThreadShell(threadId).pipe(
-            Effect.flatMap((thread) =>
-              thread === null
-                ? Effect.succeed(false)
-                : discoveryBoards.value.isEnabled(thread.projectId),
-            ),
-            Effect.orElseSucceed(() => false),
-          ),
+    lookup: Effect.fnUntraced(function* (threadId: ThreadId) {
+      if (Option.isNone(discoveryBoards) || Option.isNone(projections)) return false;
+      if (yield* discoveryBoards.value.isPacket(threadId)) return "packet" as const;
+      const thread = yield* projections.value
+        .getThreadShell(threadId)
+        .pipe(Effect.orElseSucceed(() => null));
+      return thread !== null && (yield* discoveryBoards.value.isEnabled(thread.projectId));
+    }),
   });
   const authenticateRequest = Effect.fn("McpHttpServer.authenticateRequest")(function* (
     request: HttpServerRequest.HttpServerRequest,
@@ -459,6 +458,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const discovery =
       limited.thread !== undefined &&
       (yield* Cache.get(discoveryOfThread, limited.thread.threadId));
+    // Refuse stale credentials before listing, invoking, or forwarding *any* tool.
+    if (discovery === "packet") return HttpServerResponse.empty({ status: 403 });
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
@@ -1622,7 +1623,11 @@ const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer)
   Layer.provide(ThreadCommandExecutor.layer),
 );
 
-const layerDiscoveryToolkit = toolkitRegistration(DiscoveryToolkit, DiscoveryHandlers.layer);
+const layerDiscoveryToolkit = toolkitRegistration(DiscoveryToolkit, DiscoveryHandlers.layer).pipe(
+  Layer.provide(OrchestratorMcpService.layer),
+  Layer.provide(DiscoveryExchange.layer),
+  Layer.provide(DiscoveryCoordinator.layer),
+);
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 

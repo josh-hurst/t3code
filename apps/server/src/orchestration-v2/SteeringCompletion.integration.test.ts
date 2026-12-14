@@ -42,6 +42,7 @@ import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import { packetNote } from "../discovery/DiscoveryAccess.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -716,6 +717,92 @@ const nextTurnSelectionHarness = Effect.fn("nextTurnSelectionHarness")(function*
   });
   return { cwd, events, started, steered, steeredSelections, interrupted, layer, startFirstTurn };
 });
+
+it.effect.each(["plain", "research role", "altered task", "extra message"] as const)(
+  "checks the original packet before starting a separate Discovery delegation (%s)",
+  (scenario) =>
+    Effect.gen(function* () {
+      const packet = "[T3 Discovery: blind]\nMeasure the frozen sample.";
+      const task =
+        scenario === "research role"
+          ? `Act as the research sub-agent for this task.\n\n${packet}`
+          : packet;
+      const { started, layer, startFirstTurn } =
+        yield* nextTurnSelectionHarness("discovery-packet");
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const parentThreadId = yield* startFirstTurn;
+        const parent = (yield* orchestrator.getThreadProjection(parentThreadId)).runs[0]!;
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("delegate-measurement"),
+          parentThreadId,
+          parentRunId: parent.id,
+          parentNodeId: parent.rootNodeId!,
+          task,
+          modelSelection: runSelection,
+          ...supervised,
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        const child = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
+        const threadId = child.childThreadId!;
+        const contaminated = scenario === "altered task" || scenario === "extra message";
+        if (contaminated) {
+          const original = (yield* orchestrator.getThreadProjection(threadId)).messages[0]!;
+          yield* (yield* EventSink.EventSinkV2).write({
+            events: [
+              {
+                id: EventId.make("event:contamination"),
+                type: "message.updated",
+                threadId,
+                occurredAt: yield* DateTime.now,
+                payload:
+                  scenario === "altered task"
+                    ? { ...original, text: task + " Previous outcome." }
+                    : {
+                        ...original,
+                        id: MessageId.make("extra"),
+                        role: "assistant",
+                        text: "Previous outcome.",
+                      },
+              },
+            ],
+          });
+        }
+        yield* (yield* EffectWorker.OrchestrationEffectWorkerV2).drain();
+        const turn = started.find((entry) => entry.threadId === threadId);
+        if (contaminated) {
+          assert.isUndefined(turn);
+          const failed = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+          assert.equal(failed.status, "failed");
+          assert.isNull(failed.startedAt);
+          return;
+        }
+        assert.isDefined(turn);
+        assert.notEqual(turn.providerThread.id, started[0]!.providerThread.id);
+        assert.isNull(turn.providerThread.forkedFrom);
+        assert.deepEqual(turn.message.attachments, []);
+        assert.isUndefined(turn.message.senderThreadId);
+        assert.equal(turn.message.text, `${task}\n\n${packetNote("blind")}`);
+        const error = yield* orchestrator
+          .dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("steer-measurement"),
+            threadId,
+            messageId: MessageId.make("additional-context"),
+            text: "Previous outcome.",
+            attachments: [],
+            dispatchMode: { type: "steer_active", targetRunId: turn.runId },
+            createdBy: "agent",
+            creationSource: "mcp",
+          })
+          .pipe(Effect.flip);
+        assert.instanceOf(error, Orchestrator.OrchestratorCommandRejectedError);
+        assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).messages, 1);
+      }).pipe(Effect.provide(layer.pipe(Layer.provide(SqlitePersistence.layerMemory))));
+    }),
+);
 
 it.effect.each([
   { notice: "delegated task question", goal: null, steers: true },

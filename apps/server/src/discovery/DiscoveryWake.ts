@@ -33,7 +33,13 @@ const make = Effect.gen(function* () {
   const handle: DiscoveryWake["Service"]["handle"] = Effect.fnUntraced(function* (event) {
     if (event.type !== "run.updated") return;
     const run = event.payload;
-    if (run.status !== "completed" && run.status !== "failed") return;
+    if (
+      run.status !== "completed" &&
+      run.status !== "failed" &&
+      run.status !== "cancelled" &&
+      run.status !== "interrupted"
+    )
+      return;
     if (run.startedAt === null || run.completedAt === null) return;
     if (DateTime.isLessThan(run.completedAt, since) || seen.has(run.id)) return;
     if (seen.size >= SEEN_MAX) seen.clear();
@@ -46,6 +52,7 @@ const make = Effect.gen(function* () {
   });
 
   const start: DiscoveryWake["Service"]["start"] = Effect.fn("DiscoveryWake.start")(function* () {
+    yield* board.recoverReviews();
     yield* forkParked(
       Stream.runForEach(engine.streamDomainEvents, handle).pipe(
         Effect.catchCause((cause) => Effect.logWarning("discovery wake stream failed", { cause })),
