@@ -113,8 +113,8 @@ function makeHarness(options: { readonly enabled?: boolean } = {}) {
     layer: Layer.mergeAll(
       layerOrchestrator,
       layerThreadManagement,
-      ThreadRegroupService.layer.pipe(Layer.provide(layerDependencies)),
-      ThreadCardService.layer.pipe(Layer.provide(layerDependencies)),
+      Layer.fresh(ThreadRegroupService.layer).pipe(Layer.provide(layerDependencies)),
+      Layer.fresh(ThreadCardService.layer).pipe(Layer.provide(layerDependencies)),
       EffectOutbox.layer.pipe(Layer.provide(layerDatabase)),
       ThreadEntryStore.layer.pipe(Layer.provide(layerDatabase)),
       layerDatabase,

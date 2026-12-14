@@ -1505,7 +1505,8 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
       for (const activity of entry.activities) {
         if (activity.projectedItem.item.type !== "notification" || activity.runId === null)
           continue;
-        countInput(activity.runId, activity.attemptId, false);
+        if (inputCountByRunId.has(activity.runId))
+          countInput(activity.runId, activity.attemptId, false);
       }
       continue;
     }

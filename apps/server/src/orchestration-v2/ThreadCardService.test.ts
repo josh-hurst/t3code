@@ -90,7 +90,7 @@ function makeHarness(options: { readonly enabled?: boolean } = {}) {
   const generate = vi.fn<
     TextGeneration.TextGeneration["Service"]["generateTranscriptionPostProcessing"]
   >(() => Effect.succeed({ transcription: CARD }));
-  const layerCards = ThreadCardService.layer.pipe(
+  const layerCards = Layer.fresh(ThreadCardService.layer).pipe(
     Layer.provide(
       Layer.mergeAll(
         layerRecordingDispatch,

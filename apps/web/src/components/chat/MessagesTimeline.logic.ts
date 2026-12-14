@@ -927,6 +927,7 @@ function midRunInputReplyIds(timelineEntries: ReadonlyArray<TimelineEntry>): str
     const runId = responseBoundaryRunId(entry);
     if (runId === null) continue;
     const startsResponse = timelineEntryStartsResponse(entry);
+    if (entry.kind === "work" && !inputCountByRunId.has(runId)) continue;
     if (startsResponse || timelineEntryIsSteer(entry)) {
       if (startsResponse) inputCountByRunId.set(runId, (inputCountByRunId.get(runId) ?? 0) + 1);
       const attemptId = entry.attempt?.id;

@@ -3,6 +3,7 @@ import type { AssistantCitation, ScopedThreadRef } from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { create } from "zustand";
 
+import { getFocusedAppWindow } from "./lib/appWindow";
 import { isElectron } from "./env";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
 
@@ -114,7 +115,11 @@ export function focusedThreadPopout(): ThreadPopout | undefined {
  * while it has focus, and a click in a pop-out leaves this page's document without it.
  */
 export function focusedClipboard(): Clipboard {
-  return (focusedThreadPopout()?.window.navigator ?? navigator).clipboard;
+  return (
+    focusedThreadPopout()?.window.navigator ??
+    (typeof window !== "undefined" ? getFocusedAppWindow().navigator : undefined) ??
+    navigator
+  ).clipboard;
 }
 
 /**

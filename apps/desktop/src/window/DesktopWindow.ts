@@ -1021,83 +1021,7 @@ export const make = Effect.gen(function* () {
       }
       return { action: "deny" as const };
     };
-    window.webContents.on("did-create-window", (popup, details) => {
-      if (details.frameName.startsWith(THREAD_POPOUT_FRAME_PREFIX)) {
-        threadPopoutWindows.add(popup);
-        installWindowsLegacyGlass(popup, environment.platform);
-        // Browser previews attach through the main window's PreviewManager only.
-        popup.webContents.on("will-attach-webview", (event) => event.preventDefault());
-        popup.webContents.setWindowOpenHandler(({ url }) => openExternalAndDeny(url));
-        popup.webContents.on("will-navigate", (event, url) => {
-          if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
-          event.preventDefault();
-          openExternalAndDeny(url);
-        });
-        // The renderer's Cmd/Ctrl+W closes tabs in the main window; here it closes the pop-out.
-        closeOnCloseShortcut(popup);
-        // yabai reads the level when the window appears and keeps it floating afterwards; at the
-        // normal level the user's toggle can still tile it and it stacks like any window.
-        const dropToNormalLevel = () =>
-          runFork(
-            Effect.sleep(THREAD_POPOUT_LEVEL_DROP_DELAY).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  if (!popup.isDestroyed()) popup.setAlwaysOnTop(false);
-                }),
-              ),
-            ),
-          );
-        if (popup.isVisible()) dropToNormalLevel();
-        else popup.once("show", dropToNormalLevel);
-        if (details.frameName.startsWith(THREAD_POPOUT_STANDBY_FRAME_PREFIX)) {
-          popup.webContents.on("did-navigate-in-page", (_event, url) => {
-            if (!popup.isVisible() && isThreadPopoutUrl(url)) popup.show();
-          });
-        }
-        return;
-      }
-      if (details.frameName.startsWith(MENU_BAR_POPOVER_FRAME_PREFIX)) {
-        closeMenuBarPopoverSync();
-        menuBarPopover = popup;
-        menuBarWindows.add(popup);
-        popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-        popup.webContents.on("will-navigate", (event) => event.preventDefault());
-        closeOnCloseShortcut(popup);
-        const bounds = resolveMenuBarPopoverBounds();
-        if (environment.platform === "darwin") {
-          // Without skipTransformProcessType every open hides the Dock icon and windows briefly.
-          popup.setVisibleOnAllWorkspaces(true, {
-            visibleOnFullScreen: true,
-            skipTransformProcessType: true,
-          });
-          popup.setAlwaysOnTop(true, "pop-up-menu");
-        }
-        popup.setBounds(bounds);
-        popup.show();
-        popup.focus();
-        let closing = false;
-        popup.on("close", () => {
-          closing = true;
-        });
-        popup.on("blur", () => {
-          if (closing || popup.isDestroyed()) return;
-          closing = true;
-          lastMenuBarBlurDismissedAtMs = runSync(Clock.currentTimeMillis);
-          popup.close();
-        });
-        popup.on("closed", () => {
-          if (menuBarPopover === popup) {
-            menuBarPopover = null;
-          }
-        });
-        return;
-      }
-      if (!details.frameName.startsWith("t3code-threads-")) return;
-      sidebarWindows.add(popup);
-      popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-      popup.webContents.on("will-navigate", (event) => event.preventDefault());
-      closeOnCloseShortcut(popup);
-    });
+
     // Chromium asks this before handing a navigation to an OS protocol handler, and grants it
     // when nothing answers. External links are opened through ElectronShell only.
     window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) =>
@@ -1152,8 +1076,87 @@ export const make = Effect.gen(function* () {
         void runPromise(electronApp.quit);
       },
     });
-    window.webContents.on("did-create-window", (popout, { frameName }) => {
-      if (!frameName.startsWith("t3-thread-popout:")) return;
+    window.webContents.on("did-create-window", (popup, details) => {
+      const { frameName } = details;
+      if (!frameName.startsWith("t3-thread-popout:")) {
+        if (details.frameName.startsWith(THREAD_POPOUT_FRAME_PREFIX)) {
+          threadPopoutWindows.add(popup);
+          installWindowsLegacyGlass(popup, environment.platform);
+          // Browser previews attach through the main window's PreviewManager only.
+          popup.webContents.on("will-attach-webview", (event) => event.preventDefault());
+          popup.webContents.setWindowOpenHandler(({ url }) => openExternalAndDeny(url));
+          popup.webContents.on("will-navigate", (event, url) => {
+            if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
+            event.preventDefault();
+            openExternalAndDeny(url);
+          });
+          // The renderer's Cmd/Ctrl+W closes tabs in the main window; here it closes the pop-out.
+          closeOnCloseShortcut(popup);
+          // yabai reads the level when the window appears and keeps it floating afterwards; at the
+          // normal level the user's toggle can still tile it and it stacks like any window.
+          const dropToNormalLevel = () =>
+            runFork(
+              Effect.sleep(THREAD_POPOUT_LEVEL_DROP_DELAY).pipe(
+                Effect.andThen(
+                  Effect.sync(() => {
+                    if (!popup.isDestroyed()) popup.setAlwaysOnTop(false);
+                  }),
+                ),
+              ),
+            );
+          if (popup.isVisible()) dropToNormalLevel();
+          else popup.once("show", dropToNormalLevel);
+          if (details.frameName.startsWith(THREAD_POPOUT_STANDBY_FRAME_PREFIX)) {
+            popup.webContents.on("did-navigate-in-page", (_event, url) => {
+              if (!popup.isVisible() && isThreadPopoutUrl(url)) popup.show();
+            });
+          }
+          return;
+        }
+        if (details.frameName.startsWith(MENU_BAR_POPOVER_FRAME_PREFIX)) {
+          closeMenuBarPopoverSync();
+          menuBarPopover = popup;
+          menuBarWindows.add(popup);
+          popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+          popup.webContents.on("will-navigate", (event) => event.preventDefault());
+          closeOnCloseShortcut(popup);
+          const bounds = resolveMenuBarPopoverBounds();
+          if (environment.platform === "darwin") {
+            // Without skipTransformProcessType every open hides the Dock icon and windows briefly.
+            popup.setVisibleOnAllWorkspaces(true, {
+              visibleOnFullScreen: true,
+              skipTransformProcessType: true,
+            });
+            popup.setAlwaysOnTop(true, "pop-up-menu");
+          }
+          popup.setBounds(bounds);
+          popup.show();
+          popup.focus();
+          let closing = false;
+          popup.on("close", () => {
+            closing = true;
+          });
+          popup.on("blur", () => {
+            if (closing || popup.isDestroyed()) return;
+            closing = true;
+            lastMenuBarBlurDismissedAtMs = runSync(Clock.currentTimeMillis);
+            popup.close();
+          });
+          popup.on("closed", () => {
+            if (menuBarPopover === popup) {
+              menuBarPopover = null;
+            }
+          });
+          return;
+        }
+        if (!details.frameName.startsWith("t3code-threads-")) return;
+        sidebarWindows.add(popup);
+        popup.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+        popup.webContents.on("will-navigate", (event) => event.preventDefault());
+        closeOnCloseShortcut(popup);
+        return;
+      }
+      const popout = popup;
       threadPopouts.set(frameName, popout);
       // The app runs in this window's page. A covered or minimized page stops its frames,
       // timers and resize observers, which would freeze every pop-out it draws.

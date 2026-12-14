@@ -1126,7 +1126,7 @@ describe("Working section beta", () => {
   const ids = (layout: ReturnType<typeof buildThreadListV2Items>) =>
     layout.items.map((item) => item.thread.id);
 
-  it("keeps a cross-machine group in Working until a member needs input", () => {
+  it("keeps a cross-machine group together outside Working", () => {
     const group = { id: "remote", name: "Remote work" };
     const id = ThreadId.make("same-id");
     const modelSelection = makeRawThreadShell({}).modelSelection;
@@ -1140,8 +1140,8 @@ describe("Working section beta", () => {
     });
     const other = makeThread({ id: ThreadId.make("other"), title: "Unrelated", runtime: running });
     const hidden = build({ threads: [local, other, remote] });
-    expect(hidden.workingCount).toBe(3);
-    expect(hidden.items).toHaveLength(0);
+    expect(hidden.workingCount).toBe(1);
+    expect(hidden.items.map((item) => item.thread.title).sort()).toEqual(["Handoff", "Pairing"]);
     // A pin keeps the whole group in view while a member works.
     const pinned = build({ threads: [{ ...local, pinnedAt: NOW }, remote] });
     expect(pinned.workingCount).toBe(0);

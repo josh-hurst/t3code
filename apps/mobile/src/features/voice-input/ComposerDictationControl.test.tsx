@@ -57,6 +57,8 @@ vi.mock("../../lib/appState", async () => {
     useReduceMotionEnabled: () => useSyncExternalStore(subscribe, () => mocks.reducedMotion),
   };
 });
+vi.mock("../../components/ComposerSurface", () => ({ ComposerSurface: () => null }));
+vi.mock("../layout/workspace-inspector-sheet", () => ({ InspectorSheetContext: null }));
 vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
 vi.mock("../../components/ui/AppText", () => ({ AppText: () => null }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));

@@ -1,8 +1,4 @@
-import {
-  markdownForNativeParsing,
-  parseMarkdownDocument,
-  type MarkdownNode,
-} from "./markdownDocument";
+import { normalizedMarkdown, parseMarkdownDocument, type MarkdownNode } from "./markdownDocument";
 
 export function markdownImageSources(markdown: string): string[] {
   if (!markdown.includes("![") && !/<img[\s>]/i.test(markdown)) return [];
@@ -67,7 +63,7 @@ const INLINE_ROW_LEAD = " ";
  */
 export function markdownWithImageGalleries(markdown: string): string {
   if (!markdown.includes("![") && !/<img[\s>]/i.test(markdown)) return markdown;
-  const normalized = markdownForNativeParsing(markdown);
+  const normalized = normalizedMarkdown(markdown);
   const edits: Array<{ start: number; end: number; content: string }> = [];
   const span = (node: MarkdownNode) => {
     const start = node.position?.start.offset;

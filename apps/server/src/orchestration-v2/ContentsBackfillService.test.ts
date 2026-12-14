@@ -105,7 +105,7 @@ function makeHarness(options: { readonly enabled?: boolean } = {}) {
         Layer.provide(
           Layer.merge(
             layerDependencies,
-            ThreadRegroupService.layer.pipe(Layer.provide(layerDependencies)),
+            Layer.fresh(ThreadRegroupService.layer).pipe(Layer.provide(layerDependencies)),
           ),
         ),
       ),

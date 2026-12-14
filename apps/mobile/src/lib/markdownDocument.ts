@@ -604,7 +604,7 @@ function markdownWithImageParagraphs(markdown: string): string {
 }
 
 // HTML wrappers can expose Markdown that wasn't in the first AST, so normalize them first.
-function normalizedMarkdown(markdown: string): string {
+export function normalizedMarkdown(markdown: string): string {
   return markdownWithWindowsPathDestinations(markdownWithHtml(markdown));
 }
 
