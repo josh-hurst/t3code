@@ -67,6 +67,7 @@ import {
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
+import { DiscoveryToolkit } from "../../apps/server/src/mcp/toolkits/discovery/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import {
@@ -297,6 +298,7 @@ const McpToolUseWorld = Schema.StructWithRest(
   Schema.Struct({
     /** GitHub `owner/name`. Defaults to `acme/app`. */
     repo: Schema.optional(Schema.String),
+    discovery: Schema.optional(Schema.Boolean),
     /** `origin`'s host and path, such as `git.cafe/acme/app`. Defaults to `github.com/<repo>`. */
     remote: Schema.optional(Schema.String),
     /** The branch has commits but no upstream: T3's pull_request_create refuses until a push. */
@@ -560,6 +562,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   PreviewToolkit,
   IssuesToolkit,
   DeviceToolkit,
+  DiscoveryToolkit,
   HtmlToolkit,
   MessageToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
@@ -617,6 +620,7 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
 // T3 does not offer these to a delegated child, so its harness never lists them.
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 const defaultAgentFeedback = Contracts.DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
+const hiddenWhileDiscoveryOff = enabledWhen(McpInvocationContext.hiddenWhileDiscoveryOff);
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
@@ -637,6 +641,7 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly forge?: boolean;
+  readonly discovery?: boolean;
   readonly agentFeedback?: Contracts.AgentFeedbackMode;
   readonly arm?: Arm;
 }) =>
@@ -645,6 +650,7 @@ const visibleT3Tools = (options: {
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
+      (options.discovery === true || !hiddenWhileDiscoveryOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
@@ -769,6 +775,7 @@ export const buildBase = (
     readonly keepUserInstructions: boolean;
     readonly subagent?: boolean;
     readonly forge?: boolean;
+    readonly discovery?: boolean;
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
     readonly nativeSubagent?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
@@ -871,6 +878,7 @@ const buildCodexBase = (
     readonly effort?: string | undefined;
     readonly subagent?: boolean;
     readonly forge?: boolean;
+    readonly discovery?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
     /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
@@ -3618,6 +3626,7 @@ const main = Effect.gen(function* () {
     deviceAccess: boolean,
     browserAccess: boolean,
     forge: boolean,
+    discovery = false,
     agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
@@ -3629,6 +3638,7 @@ const main = Effect.gen(function* () {
               effort: flags.effort,
               subagent: role === "delegated-child",
               forge,
+              discovery,
               deviceAccess,
               browserAccess,
               agentFeedback,
@@ -3644,6 +3654,7 @@ const main = Effect.gen(function* () {
               subagent: role === "delegated-child",
               nativeSubagent: role === "native-subagent",
               forge,
+              discovery,
               deviceAccess,
               browserAccess,
               agentFeedback,
@@ -3658,14 +3669,15 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.discovery === true}:${setup.world?.agentFeedback ?? defaultAgentFeedback}`;
   const base = yield* buildFor("top", true, true, true);
-  const bases = new Map<string, Base>([[`top:true:true:true:${defaultAgentFeedback}`, base]]);
+  const bases = new Map<string, Base>([[`top:true:true:true:false:${defaultAgentFeedback}`, base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback] = key.split(":") as [
+    const [role, device, browser, forge, discovery, feedback] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
+      string,
       string,
       string,
       string,
@@ -3678,6 +3690,7 @@ const main = Effect.gen(function* () {
         device === "true",
         browser === "true",
         forge === "true",
+        discovery === "true",
         feedback as Contracts.AgentFeedbackMode,
       ),
     );

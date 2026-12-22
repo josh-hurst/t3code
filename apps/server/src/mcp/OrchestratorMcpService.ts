@@ -3326,7 +3326,6 @@ const make = Effect.gen(function* () {
           batchThreadCreation: true,
           threadManagement: true,
           incrementalThreadRead: true,
-          discoveryPackets: true,
           scheduledTasks: true,
           maxBatchThreads: 20,
         },

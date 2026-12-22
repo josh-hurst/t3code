@@ -6,8 +6,6 @@ import {
   authScopeRequiredResponse,
   AssetCreateUrlInput,
   AuthAccessReadScope,
-  AuthAccessWriteScope,
-  AuthAdministrativeClientScopes,
   ServerSettingsPatch,
   ProviderInstanceMutation,
   requiredScopesForServerSettingsPatch,
@@ -282,11 +280,12 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeDeviceState]: AuthOrchestrationReadScope,
   [WS_METHODS.studioPlayState]: AuthOrchestrationReadScope,
   [WS_METHODS.studioPlayAvailability]: AuthOrchestrationReadScope,
-  [WS_METHODS.discoveryBoards]: AuthOrchestrationReadScope,
-  [WS_METHODS.discoveryMissions]: AuthAccessWriteScope,
-  [WS_METHODS.discoveryDirectory]: AuthOrchestrationReadScope,
+  [WS_METHODS.discoverySubscribeBoards]: AuthOrchestrationReadScope,
   [WS_METHODS.discoverySubscribeBoard]: AuthOrchestrationReadScope,
-  [WS_METHODS.discoveryListEnded]: AuthOrchestrationReadScope,
+  [WS_METHODS.discoverySubscribeRunning]: AuthOrchestrationReadScope,
+  [WS_METHODS.discoverySubscribeIdea]: AuthOrchestrationReadScope,
+  [WS_METHODS.discoveryArchive]: AuthOrchestrationReadScope,
+  [WS_METHODS.discoveryMachine]: AuthOrchestrationOperateScope,
   [WS_METHODS.discoveryCloud]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerConfig]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerLifecycle]: AuthOrchestrationReadScope,
@@ -361,7 +360,6 @@ const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
 ): ReadonlyArray<AuthEnvironmentScope> => {
-  if (method === WS_METHODS.discoveryMissions) return AuthAdministrativeClientScopes;
   if (method === WS_METHODS.serverRetryResourceTelemetry) {
     return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
   }

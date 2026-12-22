@@ -1,283 +1,397 @@
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
+import { OrchestratorMcpProviderCapability } from "./orchestratorMcp.ts";
+import { ModelSelection } from "./modelSelection.ts";
 
-const DiscoveryChunk = Schema.String.check(
-  Schema.isMaxLength(16000),
-  Schema.isPattern(/^[A-Za-z0-9+/]+={0,2}$/),
-);
-const DiscoveryTransferId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,63}$/));
-
-export const DiscoveryCollection = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("legacy"), packet: DiscoveryTransferId }),
-  Schema.Struct({
-    kind: Schema.Literal("simulator"),
-    run: DiscoveryTransferId,
-    boot: DiscoveryTransferId,
-  }),
-]);
-export type DiscoveryCollection = typeof DiscoveryCollection.Type;
-
-/** Only packet names, offsets and bytes travel over the link. The recipient chooses its own adapter. */
-export const DiscoveryTransfer = Schema.Struct({
-  packet: DiscoveryTransferId,
-  transferId: DiscoveryTransferId,
-  operation: Schema.Literals(["put", "stage", "probe", "receive", "get", "collect"]),
-  offset: NonNegativeInt,
-  data: Schema.optionalKey(DiscoveryChunk),
-});
-export type DiscoveryTransfer = typeof DiscoveryTransfer.Type;
-
-export const DiscoveryTransferResult = Schema.Struct({
-  size: NonNegativeInt,
-  data: Schema.optionalKey(DiscoveryChunk),
-  digest: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
-});
-export type DiscoveryTransferResult = typeof DiscoveryTransferResult.Type;
-
-/** An agent-chosen slug, so the same idea is written to under the same id by every thread. */
+/** An agent-chosen slug, so every session writes to the same idea under the same id. */
 export const DiscoveryIdeaId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/));
 export type DiscoveryIdeaId = typeof DiscoveryIdeaId.Type;
+const isIdeaId = Schema.is(DiscoveryIdeaId);
 
-/** An agent-chosen slug for one effort on a board, such as `math` or `patents`. */
-export const DiscoveryGoalId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/));
-export type DiscoveryGoalId = typeof DiscoveryGoalId.Type;
+const DISCOVERY_ORIGIN = "t3:discovery";
 
-/** Listed in the order a board sorts by: what most needs the owner comes first. */
-export const DISCOVERY_STATUSES = [
-  "waiting_on_you",
-  "win",
-  "blocked",
-  "waiting_on_other",
-  "slow",
-  "closer",
-] as const;
-export const DiscoveryStatus = Schema.Literals(DISCOVERY_STATUSES);
-export type DiscoveryStatus = typeof DiscoveryStatus.Type;
-
-export const DiscoveryStepState = Schema.Literals(["done", "current", "upcoming"]);
-export type DiscoveryStepState = typeof DiscoveryStepState.Type;
-
-export const DiscoveryStep = Schema.Struct({
-  name: Schema.String,
-  state: DiscoveryStepState,
-  /** What the step produced, or what is happening in it. */
-  note: Schema.optionalKey(Schema.String),
+/** Marks a session's thread as the board's, the way a workflow marks its steps. */
+export const discoveryOrigin = (
+  projectId: ProjectId,
+  ideaId: string | undefined,
+  step: string,
+) => ({
+  runId: `${ideaId ?? ""}@${projectId}`,
+  workflow: DISCOVERY_ORIGIN,
+  step,
 });
-export type DiscoveryStep = typeof DiscoveryStep.Type;
 
-export const DiscoveryPayoff = Schema.Struct({
-  grade: Schema.String,
-  gradedBy: Schema.optionalKey(Schema.String),
-  disputed: Schema.optionalKey(Schema.Boolean),
-});
-export type DiscoveryPayoff = typeof DiscoveryPayoff.Type;
-
-/** `closed`: a test or a source ended it. `open`: tried and not ended. `untried`: only named. */
-export const DiscoveryWayState = Schema.Literals(["closed", "open", "untried"]);
-export type DiscoveryWayState = typeof DiscoveryWayState.Type;
-
-export const DiscoveryWaySource = Schema.Literals(["agent", "user", "rescuer"]);
-export type DiscoveryWaySource = typeof DiscoveryWaySource.Type;
-
-export const DiscoveryWay = Schema.Struct({
-  name: Schema.String,
-  state: DiscoveryWayState,
-  attempts: NonNegativeInt,
-  note: Schema.optionalKey(Schema.String),
-  source: DiscoveryWaySource,
-});
-export type DiscoveryWay = typeof DiscoveryWay.Type;
+/** The board and the idea a thread works for, or nothing when it is not a Discovery session. */
+export const parseDiscoveryOrigin = (
+  origin: { readonly runId: string; readonly workflow: string } | null | undefined,
+): { readonly projectId: ProjectId; readonly ideaId?: DiscoveryIdeaId } | undefined => {
+  if (origin?.workflow !== DISCOVERY_ORIGIN) return undefined;
+  const split = origin.runId.indexOf("@");
+  if (split < 0 || split === origin.runId.length - 1) return undefined;
+  const ideaId = origin.runId.slice(0, split);
+  if (ideaId !== "" && !isIdeaId(ideaId)) return undefined;
+  return {
+    projectId: ProjectId.make(origin.runId.slice(split + 1)),
+    ...(ideaId === "" ? {} : { ideaId }),
+  };
+};
 
 /**
- * `untested` is what a stop argued for without a test or a source becomes: it is never recorded as
- * killed, so it stays on the shelf where it can be picked up again.
+ * Where an idea stands, in the order the page lists them. The server works it out from the idea's
+ * sessions. No agent or client sets it, so it cannot go stale.
  */
+const DISCOVERY_STATES = [
+  "working",
+  "checking",
+  "next",
+  "waiting",
+  "found",
+  "set_aside",
+  "dead",
+] as const;
+export const DiscoveryState = Schema.Literals(DISCOVERY_STATES);
+export type DiscoveryState = typeof DiscoveryState.Type;
+
+export const DISCOVERY_MAX_LEVEL = 8;
+
+/** How much an idea matters if it works out. Judged again once there is a checked result. */
+export const DiscoverySize = Schema.Struct({
+  level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: DISCOVERY_MAX_LEVEL })),
+  why: Schema.String,
+});
+export type DiscoverySize = typeof DiscoverySize.Type;
+
+/**
+ * What a session is for. `work` pursues the idea, `prior` searches published work for its result,
+ * `check` reads the result independently and `write` writes it up. `scout` looks for new ideas,
+ * `sort` rebuilds a converted board, and `linked` is a thread someone started by hand.
+ */
+export const DiscoverySessionKind = Schema.Literals([
+  "work",
+  "prior",
+  "check",
+  "write",
+  "scout",
+  "sort",
+  "linked",
+]);
+export type DiscoverySessionKind = typeof DiscoverySessionKind.Type;
+
+/** What a session reported. The last two are how one ended that reported nothing. */
+export const DiscoveryOutcome = Schema.Literals([
+  // work
+  "result",
+  "progress",
+  "nothing",
+  "dead",
+  "blocked",
+  // prior
+  "new",
+  "known",
+  // check
+  "holds",
+  "gaps",
+  "wrong",
+  // write, scout, sort
+  "done",
+  "failed",
+  "stopped",
+]);
+export type DiscoveryOutcome = typeof DiscoveryOutcome.Type;
+
+/** Who can run a session: a model, on this machine or on a linked one. */
+export const DiscoveryResearcher = Schema.Struct({
+  model: ModelSelection,
+  machine: Schema.optionalKey(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      /** The project it works in there. */
+      projectId: ProjectId,
+      label: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+export type DiscoveryResearcher = typeof DiscoveryResearcher.Type;
+
+export const DiscoverySession = Schema.Struct({
+  id: Schema.String,
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  kind: DiscoverySessionKind,
+  /** What its thread is called, for one that was linked by hand. */
+  title: Schema.optionalKey(Schema.String),
+  /** Absent for a moment, until its thread exists. */
+  threadId: Schema.optionalKey(ThreadId),
+  /** The linked machine it runs on. Absent for this one. */
+  environmentId: Schema.optionalKey(EnvironmentId),
+  model: Schema.optionalKey(Schema.String),
+  effort: Schema.optionalKey(Schema.String),
+  startedAt: IsoDateTime,
+  endedAt: Schema.optionalKey(IsoDateTime),
+  /** Time spent working, which is less than the time between start and end for a linked thread. */
+  minutes: Schema.optionalKey(NonNegativeInt),
+  outcome: Schema.optionalKey(DiscoveryOutcome),
+  /** What came of it, in one plain sentence. */
+  headline: Schema.optionalKey(Schema.String),
+});
+export type DiscoverySession = typeof DiscoverySession.Type;
+
+/** What a session handed in, kept for the reader. Which fields it has depends on its kind. */
+export const DiscoveryReport = Schema.Struct({
+  learned: Schema.optionalKey(Schema.String),
+  tried: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ approach: Schema.String, result: Schema.String })),
+  ),
+  statement: Schema.optionalKey(Schema.String),
+  weakest: Schema.optionalKey(Schema.String),
+  next: Schema.optionalKey(Schema.String),
+  files: Schema.optionalKey(Schema.Array(Schema.String)),
+  sources: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type DiscoveryReport = typeof DiscoveryReport.Type;
+
+/** Why the engine does what it does next with an idea. */
+export const DiscoveryNextReason = Schema.Literals([
+  "start",
+  "continue",
+  "push",
+  "fresh",
+  "second_opinion",
+  "repair",
+  "narrow",
+  "salvage",
+  "check",
+  "prior",
+  "write",
+  "retry",
+]);
+export type DiscoveryNextReason = typeof DiscoveryNextReason.Type;
+
 export const DiscoveryEndingHow = Schema.Literals([
-  "won",
-  "killed_by_test",
-  "ruled_out_by_source",
-  "shelved",
-  "untested",
+  "found",
+  /** A test, a proof or a measurement showed it does not work. */
+  "disproved",
+  /** Someone else already did it. */
+  "known",
+  /** It works, but not enough to matter. */
+  "too_small",
+  /** Several models ran out of approaches. */
+  "exhausted",
+  /** Stopped by choice, to be picked up again or not. */
+  "set_aside",
 ]);
 export type DiscoveryEndingHow = typeof DiscoveryEndingHow.Type;
 
 export const DiscoveryEnding = Schema.Struct({
-  ownerHeld: Schema.optionalKey(Schema.Boolean),
   how: DiscoveryEndingHow,
   reason: Schema.String,
-  reopenWhen: Schema.optionalKey(Schema.String),
-  leftBehind: Schema.optionalKey(Schema.String),
+  /** What would make it worth another try. */
+  reopen: Schema.optionalKey(Schema.String),
   at: IsoDateTime,
 });
 export type DiscoveryEnding = typeof DiscoveryEnding.Type;
 
-/** Counted by the server from the threads that wrote to the idea; no agent can set it. */
-export const DiscoveryEffort = Schema.Struct({
-  threads: NonNegativeInt,
-  models: NonNegativeInt,
-  attempts: NonNegativeInt,
-  /** A check was recorded by a model that recorded none of the attempts. */
-  checkedByOther: Schema.Boolean,
+export const DiscoveryWaiting = Schema.Struct({
+  /**
+   * `owner` has a need to answer and `others` is a reply from outside. `computation` was left
+   * running, `limit` is a usage limit, `errors` is a pause after sessions kept failing, and
+   * `stopped` is a session someone stopped by hand.
+   */
+  on: Schema.Literals(["owner", "others", "computation", "limit", "errors", "stopped"]),
+  /** What exactly, in the words of whoever reported it. */
+  text: Schema.optionalKey(Schema.String),
+  until: Schema.optionalKey(IsoDateTime),
 });
-export type DiscoveryEffort = typeof DiscoveryEffort.Type;
+export type DiscoveryWaiting = typeof DiscoveryWaiting.Type;
 
-const AssessmentEntry = Schema.Struct({
-  summary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(400)),
-  source: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(300))),
+/** How far the checks of a claimed result have come. */
+export const DiscoveryChecks = Schema.Struct({
+  /** Independent readings that passed since the claim last changed. */
+  passed: NonNegativeInt,
+  needed: NonNegativeInt,
+  /** Whether a search of published work found the result to be new. */
+  isNew: Schema.optionalKey(Schema.Boolean),
 });
-
-/** Independent assessments. No entry certifies a check, declares a win, or authorizes work. */
-export const DiscoveryAssessment = Schema.Struct({
-  validity: Schema.optionalKey(AssessmentEntry),
-  magnitude: Schema.optionalKey(AssessmentEntry),
-  applicability: Schema.optionalKey(AssessmentEntry),
-  commercial: Schema.optionalKey(AssessmentEntry),
-  potential: Schema.optionalKey(AssessmentEntry),
-});
-export type DiscoveryAssessment = typeof DiscoveryAssessment.Type;
-
-export const DiscoveryEvidenceOutcome = Schema.Literals(["failed_check", "target", "withdrawn"]);
-export type DiscoveryEvidenceOutcome = typeof DiscoveryEvidenceOutcome.Type;
+export type DiscoveryChecks = typeof DiscoveryChecks.Type;
 
 export const DiscoveryIdea = Schema.Struct({
   id: DiscoveryIdeaId,
-  name: Schema.String,
-  /** What the idea claims and how it got here. Shown when it is opened, not on its tile. */
-  about: Schema.optionalKey(Schema.String),
-  /** The goal it is filed under. Absent when the thread that opened it was on no goal. */
-  goalId: Schema.optionalKey(DiscoveryGoalId),
-  status: DiscoveryStatus,
-  /** The one of its goal's paths it follows, when its steps come from one. */
-  path: Schema.optionalKey(Schema.String),
-  /**
-   * Why the idea reads badly, as the server judged it: `long` text written before tiles had
-   * limits, or `no_steps_ahead` on an idea no other model has checked, which cannot be at its end.
-   */
-  rewrite: Schema.optionalKey(Schema.Array(Schema.Literals(["long", "no_steps_ahead"]))),
-  /** The current step's measure in a few words, such as a score against its target. */
-  headline: Schema.optionalKey(Schema.String),
-  detail: Schema.optionalKey(Schema.String),
-  steps: Schema.Array(DiscoveryStep),
-  payoff: Schema.optionalKey(DiscoveryPayoff),
-  assessment: Schema.optionalKey(DiscoveryAssessment),
-  /** Historical verdicts stay intact while the source can no longer support them. */
-  withdrawn: Schema.optionalKey(Schema.String),
-  ways: Schema.Array(DiscoveryWay),
+  title: Schema.String,
+  /** The field it belongs to, which the page can be narrowed to. */
+  area: Schema.String,
+  state: DiscoveryState,
+  /** When it entered that state. */
+  stateAt: IsoDateTime,
+  /** Where it stands, in one plain sentence. */
+  line: Schema.optionalKey(Schema.String),
+  size: Schema.optionalKey(DiscoverySize),
+  next: Schema.optionalKey(DiscoveryNextReason),
+  waiting: Schema.optionalKey(DiscoveryWaiting),
+  checks: Schema.optionalKey(DiscoveryChecks),
   ending: Schema.optionalKey(DiscoveryEnding),
-  effort: DiscoveryEffort,
-  /** The thread that last wrote to it. */
-  threadId: Schema.optionalKey(ThreadId),
-  /**
-   * Read out of old threads by an agent. Its ways and attempts are that agent's account of them;
-   * the threads and models in `effort` are still checked by the server.
-   */
-  imported: Schema.optionalKey(Schema.Boolean),
+  /** What has gone into it, counted by the server. */
+  sessions: NonNegativeInt,
+  minutes: NonNegativeInt,
+  models: NonNegativeInt,
+  byOwner: Schema.optionalKey(Schema.Boolean),
+  priority: Schema.optionalKey(Schema.Boolean),
+  carried: Schema.optionalKey(Schema.Boolean),
+  /** Where a found result was sent, once the owner says so. */
+  sent: Schema.optionalKey(
+    Schema.Struct({ at: IsoDateTime, to: Schema.optionalKey(Schema.String) }),
+  ),
   createdAt: IsoDateTime,
-  updatedAt: IsoDateTime,
 });
 export type DiscoveryIdea = typeof DiscoveryIdea.Type;
 
-export const DiscoveryDecision = Schema.Struct({
-  id: Schema.String,
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  question: Schema.String,
-  detail: Schema.optionalKey(Schema.String),
-  /** The first is the one the asker recommends. */
-  options: Schema.Array(Schema.String),
-  /** What choosing each option leads to, in the order of `options`. */
-  leadsTo: Schema.optionalKey(Schema.Array(Schema.String)),
-  /** Why the asker recommends the first option. */
-  why: Schema.optionalKey(Schema.String),
-  /** What the asker does when the owner never answers. */
-  ifNothing: Schema.optionalKey(Schema.String),
-  threadId: Schema.optionalKey(ThreadId),
-  askedAt: IsoDateTime,
-  /** A request to stop early still requires an explicit choice. */
-  heldStop: Schema.optionalKey(Schema.Boolean),
-  /** A choice on the same idea recorded before answers were linked to individual questions. */
-  laterChoice: Schema.optionalKey(Schema.String),
-});
-export type DiscoveryDecision = typeof DiscoveryDecision.Type;
-
-/** Context for checking a possible duplicate launch. It never settles the question. */
-export function discoveryStartsSinceQuestion(
-  ideas: ReadonlyArray<DiscoveryIdea>,
-  question: DiscoveryDecision,
-) {
-  if (!question.threadId || !question.ideaId || question.heldStop || question.laterChoice)
-    return [];
-  const source = ideas.find((idea) => idea.id === question.ideaId);
-  if (!source?.goalId || source.status === "waiting_on_you") return [];
-  return ideas.filter(
-    (idea) =>
-      idea.goalId === source.goalId &&
-      idea.id !== source.id &&
-      idea.threadId === question.threadId &&
-      idea.createdAt > question.askedAt &&
-      !idea.imported &&
-      idea.effort.attempts > 0,
-  );
-}
-
-export const DiscoveryErrand = Schema.Struct({
-  id: Schema.String,
-  text: Schema.String,
-  note: Schema.optionalKey(Schema.String),
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  done: Schema.Boolean,
-  createdAt: IsoDateTime,
-});
-export type DiscoveryErrand = typeof DiscoveryErrand.Type;
-
-/** A choice an agent made in the owner's place, kept so the owner can see it was made. */
-export const DiscoveryDecided = Schema.Struct({
-  id: Schema.String,
-  text: Schema.String,
-  reason: Schema.optionalKey(Schema.String),
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  threadId: Schema.optionalKey(ThreadId),
+export const DiscoveryNote = Schema.Struct({
   at: IsoDateTime,
-});
-export type DiscoveryDecided = typeof DiscoveryDecided.Type;
-
-/**
- * Something the owner wrote from the board, and what the thread it went to said back. The board
- * takes the reply from the end of the run the words started, so the owner reads it where they
- * asked and does not open the thread.
- */
-export const DiscoveryTalk = Schema.Struct({
-  id: Schema.String,
-  /** What it was written about: a question, an idea, or a goal as a whole. */
-  decisionId: Schema.optionalKey(Schema.String),
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  goalId: Schema.optionalKey(DiscoveryGoalId),
+  by: Schema.Literals(["owner", "agent"]),
   text: Schema.String,
-  threadId: ThreadId,
-  askedAt: IsoDateTime,
-  reply: Schema.optionalKey(Schema.String),
-  repliedAt: Schema.optionalKey(IsoDateTime),
 });
-export type DiscoveryTalk = typeof DiscoveryTalk.Type;
+export type DiscoveryNote = typeof DiscoveryNote.Type;
 
-/** Rented machines an agent launched for the work, recorded by the agent that launched them. */
-export const DiscoveryCompute = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  /** Where it runs and what it is, in the agent's words: `AWS us-east-2, c8g.48xlarge Spot`. */
-  where: Schema.String,
+export const DiscoveryArchiveInput = Schema.Struct({
+  projectId: ProjectId,
   ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  /** US dollars an hour for everything in the record. */
-  costPerHour: Schema.optionalKey(Schema.Finite),
-  /** When the machines turn themselves off, from the timer set at launch. */
-  shutsDownAt: Schema.optionalKey(IsoDateTime),
-  /** The provider's ids, such as EC2 instance ids. The cloud check matches on them. */
-  machineIds: Schema.Array(Schema.String),
-  threadId: Schema.optionalKey(ThreadId),
-  startedAt: IsoDateTime,
-  stoppedAt: Schema.optionalKey(IsoDateTime),
+  query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  offset: Schema.optionalKey(NonNegativeInt),
 });
-export type DiscoveryCompute = typeof DiscoveryCompute.Type;
+export type DiscoveryArchiveInput = typeof DiscoveryArchiveInput.Type;
+
+export const DiscoveryArchive = Schema.Struct({
+  entries: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+      threadId: Schema.optionalKey(ThreadId),
+      environmentId: Schema.optionalKey(EnvironmentId),
+      model: Schema.optionalKey(Schema.String),
+      at: IsoDateTime,
+      minutes: Schema.optionalKey(NonNegativeInt),
+    }),
+  ),
+  nextOffset: Schema.optionalKey(NonNegativeInt),
+});
+export type DiscoveryArchive = typeof DiscoveryArchive.Type;
+
+export const DiscoveryIdeaDetail = Schema.Struct({
+  idea: DiscoveryIdea,
+  question: Schema.String,
+  why: Schema.optionalKey(Schema.String),
+  /** What a found result means and what to do with it. */
+  summary: Schema.optionalKey(Schema.String),
+  use: Schema.optionalKey(Schema.String),
+  doubts: Schema.optionalKey(Schema.String),
+  file: Schema.optionalKey(Schema.String),
+  notes: Schema.Array(DiscoveryNote),
+  hasArchive: Schema.optionalKey(Schema.Boolean),
+  /** Oldest first. */
+  sessions: Schema.Array(
+    Schema.Struct({ ...DiscoverySession.fields, report: Schema.optionalKey(DiscoveryReport) }),
+  ),
+});
+export type DiscoveryIdeaDetail = typeof DiscoveryIdeaDetail.Type;
+
+/** What only the owner can give. Everything else a session decides by itself. */
+export const DiscoveryNeedKind = Schema.Literals(["spend", "outside", "access"]);
+export type DiscoveryNeedKind = typeof DiscoveryNeedKind.Type;
+
+export const DiscoveryNeed = Schema.Struct({
+  id: Schema.String,
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  kind: DiscoveryNeedKind,
+  what: Schema.String,
+  why: Schema.optionalKey(Schema.String),
+  /** The idea stands still until this is answered. Otherwise the work goes on without it. */
+  blocks: Schema.Boolean,
+  askedAt: IsoDateTime,
+});
+export type DiscoveryNeed = typeof DiscoveryNeed.Type;
+
+export const DISCOVERY_MAX_AT_ONCE = 12;
+export const DiscoveryEngine = Schema.Struct({
+  /** Off, what is running finishes and nothing new starts. */
+  on: Schema.Boolean,
+  /** Search for more questions when the queue is short. Requires a goal. */
+  scout: Schema.optionalKey(Schema.Boolean),
+  atOnce: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: DISCOVERY_MAX_AT_ONCE })),
+  /** In order of preference. A result is read by a different one than wrote it. */
+  researchers: Schema.Array(DiscoveryResearcher).check(Schema.isMaxLength(32)),
+});
+export type DiscoveryEngine = typeof DiscoveryEngine.Type;
+
+/** Why nothing is starting although the engine is on. */
+export const DiscoveryTrouble = Schema.Struct({
+  why: Schema.Literals(["limits", "errors", "no_researcher"]),
+  /** The last error, as the session reported it. */
+  text: Schema.optionalKey(Schema.String),
+  until: Schema.optionalKey(IsoDateTime),
+});
+export type DiscoveryTrouble = typeof DiscoveryTrouble.Type;
+
+export const DiscoveryBoard = Schema.Struct({
+  projectId: ProjectId,
+  enabled: Schema.Boolean,
+  /** What the owner is looking for and what counts, in their words. */
+  goal: Schema.String,
+  engine: DiscoveryEngine,
+  trouble: Schema.optionalKey(DiscoveryTrouble),
+  /** The thread the owner talks to about the research. */
+  leadThreadId: Schema.optionalKey(ThreadId),
+  /** Every idea, in the order the engine takes them, ended ones newest first. */
+  ideas: Schema.Array(DiscoveryIdea),
+  needs: Schema.Array(DiscoveryNeed),
+  /** Ideas carried over from the older board that nobody has sorted yet. */
+  unsorted: Schema.optionalKey(NonNegativeInt),
+});
+export type DiscoveryBoard = typeof DiscoveryBoard.Type;
+
+/** One thing at work in the project now, whoever started it. */
+export const DiscoveryRunning = Schema.Struct({
+  id: Schema.String,
+  /** `task` was handed out by another thread. `chat` is any other thread that is working. */
+  kind: Schema.Literals([...DiscoverySessionKind.literals, "task", "chat"]),
+  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  title: Schema.String,
+  threadId: Schema.optionalKey(ThreadId),
+  environmentId: Schema.optionalKey(EnvironmentId),
+  machine: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
+  effort: Schema.optionalKey(Schema.String),
+  startedAt: IsoDateTime,
+  /** What it last said it was doing. */
+  doing: Schema.optionalKey(Schema.String),
+  /** It asked something in its thread and waits for the answer. */
+  asks: Schema.optionalKey(Schema.Boolean),
+  /** Agents it started that are at work now. */
+  helpers: Schema.optionalKey(NonNegativeInt),
+  /** Its machine did not answer, so whether it still runs is not known. */
+  unreachable: Schema.optionalKey(Schema.Boolean),
+  idle: Schema.optionalKey(Schema.Boolean),
+});
+export type DiscoveryRunning = typeof DiscoveryRunning.Type;
+
+export const DiscoveryRunningResult = Schema.Struct({ running: Schema.Array(DiscoveryRunning) });
+export type DiscoveryRunningResult = typeof DiscoveryRunningResult.Type;
+
+export const DiscoveryNavigation = Schema.Struct({
+  projectId: ProjectId,
+  /** Shown with the board, so the sidebar leaves it out of the other threads. */
+  leadThreadId: Schema.optionalKey(ThreadId),
+  on: Schema.Boolean,
+  needsYou: NonNegativeInt,
+  /** When the newest result passed its checks, for a mark until the owner has looked. */
+  foundAt: Schema.optionalKey(IsoDateTime),
+});
+export type DiscoveryNavigation = typeof DiscoveryNavigation.Type;
+
+export const DiscoveryBoardsResult = Schema.Struct({
+  /** Projects whose board is on. */
+  boards: Schema.Array(DiscoveryNavigation),
+});
+export type DiscoveryBoardsResult = typeof DiscoveryBoardsResult.Type;
 
 export const DiscoveryCloudMachine = Schema.Struct({
   id: Schema.String,
@@ -299,456 +413,97 @@ export const DiscoveryCloud = Schema.Struct({
 });
 export type DiscoveryCloud = typeof DiscoveryCloud.Type;
 
-/**
- * The stages one kind of idea goes through toward a goal, first to last. An idea names the path it
- * follows and the stage it is at, and the board shows the rest as the work still ahead.
- */
-export const DiscoveryPath = Schema.Struct({
-  name: Schema.String,
-  steps: Schema.Array(Schema.String),
-  /**
-   * The stage after `steps` where the result has to be big enough for the goal's bar. Passing the
-   * stages before it shows a claim is true; this one is whether it matters.
-   */
-  bar: Schema.optionalKey(Schema.String),
-});
-export type DiscoveryPath = typeof DiscoveryPath.Type;
-
-/** A path's stages in order, the bar last. */
-export const discoveryPathStages = (path: DiscoveryPath): ReadonlyArray<string> =>
-  path.bar === undefined ? path.steps : [...path.steps, path.bar];
-
-/**
- * Where a goal stands and what its lead would do next. The standing heads the goal on the board,
- * and each move is shown on the tile of the idea it names.
- */
-export const DiscoveryPlan = Schema.Struct({
-  /** Where the goal stands, in a sentence or two. */
-  standing: Schema.String,
-  /** Most important first. */
-  next: Schema.Array(
-    Schema.Struct({
-      text: Schema.String,
-      ideaId: Schema.optionalKey(DiscoveryIdeaId),
-      /**
-       * What the owner last said about this move from the board. `text` is the choice they
-       * pressed on a question about the move's idea, or the start of what they typed. It stays
-       * while the lead keeps the move as written.
-       */
-      said: Schema.optionalKey(
-        Schema.Struct({
-          answer: Schema.Literals(["go", "not_now", "note"]),
-          text: Schema.optionalKey(Schema.String),
-          at: IsoDateTime,
-        }),
-      ),
-    }),
-  ),
-  at: IsoDateTime,
-});
-export type DiscoveryPlan = typeof DiscoveryPlan.Type;
-
-/**
- * What the board last did to keep a goal moving while the owner is away. The board writes it; no
- * agent can. It wakes the goal's deputy, or its lead while it has none.
- */
-export const DiscoveryDrive = Schema.Struct({
-  /**
-   * `woke`: the goal stopped with moves it could make, and was sent back to work. `stalled`: it
-   * was sent back and stopped again with nothing new recorded, so it is left alone.
-   */
-  state: Schema.Literals(["woke", "stalled"]),
-  /** Wake-ups in a row after which nothing new was recorded. */
-  stalls: NonNegativeInt,
-  /** The goal's records at that time; a different one later means work was recorded. */
-  mark: Schema.String,
-  at: IsoDateTime,
-});
-export type DiscoveryDrive = typeof DiscoveryDrive.Type;
-
-export const DiscoveryBrief = Schema.Struct({
-  goal: Schema.String,
-  bar: Schema.optionalKey(Schema.String),
-  edge: Schema.optionalKey(Schema.String),
-  rules: Schema.Array(Schema.String),
-  paths: Schema.optionalKey(Schema.Array(DiscoveryPath)),
-  /** What reaching the end is called, such as `Problem solved`. Every idea's steps end at it. */
-  finish: Schema.optionalKey(Schema.String),
-  plan: Schema.optionalKey(DiscoveryPlan),
-  /** The owner paused the goal: the board wakes none of its threads until it is resumed. */
-  paused: Schema.optionalKey(Schema.Boolean),
-  drive: Schema.optionalKey(DiscoveryDrive),
-  /**
-   * The thread that runs the goal's work under its lead: the board sends it every thread's report
-   * and every wake-up, so the lead hears only what the deputy brings it. The board starts it.
-   */
-  deputyThreadId: Schema.optionalKey(ThreadId),
-});
-export type DiscoveryBrief = typeof DiscoveryBrief.Type;
-
-/**
- * One effort on a board, with its own aim, rules, lead and deputy. A project can hold unrelated efforts,
- * so a thread is on the goal it joined or the goal of the thread that started it.
- */
-export const DiscoveryGoal = Schema.Struct({
-  id: DiscoveryGoalId,
-  name: Schema.String,
-  ...DiscoveryBrief.fields,
-  /** The thread the owner talks to about this goal. */
-  leadThreadId: Schema.NullOr(ThreadId),
-});
-export type DiscoveryGoal = typeof DiscoveryGoal.Type;
-
-export const DiscoveryEndedCounts = Schema.Struct({
-  won: NonNegativeInt,
-  killedByTest: NonNegativeInt,
-  ruledOutBySource: NonNegativeInt,
-  shelved: NonNegativeInt,
-  untested: NonNegativeInt,
-});
-export type DiscoveryEndedCounts = typeof DiscoveryEndedCounts.Type;
-
-/**
- * A change to the work as it was recorded, kept so the owner can see what happened without asking.
- * A finding is a reported intermediate result, independent of whether the work is now waiting.
- * A check alone is not a win. It can have a negative verdict.
- */
-export const DiscoveryUpdate = Schema.Struct({
-  sequence: NonNegativeInt,
-  at: IsoDateTime,
-  ideaId: DiscoveryIdeaId,
-  name: Schema.String,
-  kind: Schema.Literals([
-    "win",
-    "target",
-    "breakthrough",
-    "finding",
-    "evidence",
-    "failed_check",
-    "withdrawn",
-    "step",
-    "gain",
-    "check",
-    "attempt",
-    "blocked",
-    "unblocked",
-    "setback",
-    "ended",
-    "reopened",
-    "opened",
-  ]),
-  /** A stage name or the agent's actual report, paired only with a comparable previous one. */
-  before: Schema.optionalKey(Schema.String),
-  after: Schema.optionalKey(Schema.String),
-  note: Schema.optionalKey(Schema.String),
-  /** The original outcome on an ending or a follow-up to that ending. */
-  how: Schema.optionalKey(DiscoveryEndingHow),
-  /** Kept in the chronology after a verdict, reversal or recovery displaced this result. */
-  superseded: Schema.optionalKey(Schema.Boolean),
-});
-export type DiscoveryUpdate = typeof DiscoveryUpdate.Type;
-
-/** A question the owner answered, kept a few days so the board can say what they chose. */
-export const DiscoveryAnswered = Schema.Struct({
-  id: Schema.String,
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  question: Schema.String,
-  /** The option they picked, or the words they typed. */
-  answer: Schema.String,
-  at: IsoDateTime,
-});
-export type DiscoveryAnswered = typeof DiscoveryAnswered.Type;
-
-export const DiscoveryReviewCadence = Schema.Literals([0, 10, 25, 50]);
-export const DiscoveryDirector = Schema.Struct({
-  every: DiscoveryReviewCadence,
-  progress: NonNegativeInt,
-  active: Schema.optionalKey(ThreadId),
-  failed: Schema.optionalKey(Schema.Boolean),
-  reports: Schema.Array(
-    Schema.Struct({
-      threadId: ThreadId,
-      at: IsoDateTime,
-      text: Schema.String,
-    }),
-  ),
-});
-export type DiscoveryDirector = typeof DiscoveryDirector.Type;
-
-export const DiscoveryBoard = Schema.Struct({
+export const DiscoveryMachineInput = Schema.Struct({
   projectId: ProjectId,
-  enabled: Schema.Boolean,
-  director: Schema.optionalKey(DiscoveryDirector),
-  /** Oldest first. */
-  goals: Schema.Array(DiscoveryGoal),
-  /** Ideas being worked on, sorted by `DISCOVERY_STATUSES`. */
-  ideas: Schema.Array(DiscoveryIdea),
-  decisions: Schema.Array(DiscoveryDecision),
-  /** Open errands, and those ticked off in the last day so a tick can be undone. */
-  errands: Schema.Array(DiscoveryErrand),
-  /** The last day's, newest first. */
-  decided: Schema.Array(DiscoveryDecided),
-  /** Running first, then those stopped in the last day so a stop can be undone. */
-  compute: Schema.Array(DiscoveryCompute),
-  /** What the owner wrote from the board in the last days and the replies, oldest first. */
-  talk: Schema.Array(DiscoveryTalk),
-  /** Newest first. Older hosts supply only the current state. */
-  updates: Schema.optionalKey(Schema.Array(DiscoveryUpdate)),
-  /** The last days' answers, newest first. Older hosts leave it out. */
-  answered: Schema.optionalKey(Schema.Array(DiscoveryAnswered)),
-  ended: DiscoveryEndedCounts,
+  environmentId: EnvironmentId,
+  search: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 });
-export type DiscoveryBoard = typeof DiscoveryBoard.Type;
+export type DiscoveryMachineInput = typeof DiscoveryMachineInput.Type;
+
+export const DiscoveryMachine = Schema.Struct({
+  projects: Schema.Array(
+    Schema.Struct({ id: ProjectId, title: Schema.String, workspaceRoot: Schema.String }),
+  ),
+  providers: Schema.Array(OrchestratorMcpProviderCapability),
+});
+export type DiscoveryMachine = typeof DiscoveryMachine.Type;
 
 export const DiscoveryProjectInput = Schema.Struct({ projectId: ProjectId });
 export type DiscoveryProjectInput = typeof DiscoveryProjectInput.Type;
 
-export const DiscoveryNavigation = Schema.Struct({
+export const DiscoveryIdeaInput = Schema.Struct({ projectId: ProjectId, ideaId: DiscoveryIdeaId });
+export type DiscoveryIdeaInput = typeof DiscoveryIdeaInput.Type;
+
+const OwnerText = Schema.String.check(Schema.isMaxLength(8_000));
+
+export const DiscoverySetBoardInput = Schema.Struct({
   projectId: ProjectId,
-  leads: Schema.Array(ThreadId),
-  deputies: Schema.Array(ThreadId),
-  /** Standalone conversations and roots. Children inherit membership locally. */
-  roots: Schema.Array(ThreadId),
-  /** The History counter includes old conversations even when their shells aren't loaded. */
-  settledRoots: Schema.optionalKey(Schema.Array(Schema.Struct({ id: ThreadId, at: IsoDateTime }))),
-  total: NonNegativeInt,
+  enabled: Schema.optionalKey(Schema.Boolean),
+  goal: Schema.optionalKey(OwnerText),
+  on: Schema.optionalKey(Schema.Boolean),
+  scout: Schema.optionalKey(Schema.Boolean),
+  atOnce: Schema.optionalKey(DiscoveryEngine.fields.atOnce),
+  researchers: Schema.optionalKey(DiscoveryEngine.fields.researchers),
+  leadThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
+  /** Rebuild a converted board from the project's threads, or leave it as it is. */
+  sort: Schema.optionalKey(Schema.Literals(["start", "skip"])),
 });
-export type DiscoveryNavigation = typeof DiscoveryNavigation.Type;
+export type DiscoverySetBoardInput = typeof DiscoverySetBoardInput.Type;
 
-const DiscoveryThreadStatus = Schema.Literals(["running", "finished", "idle", "unknown"]);
-export const DiscoveryThread = Schema.Struct({
-  id: ThreadId,
-  external: Schema.optionalKey(Schema.Boolean),
-  goalId: Schema.optionalKey(DiscoveryGoalId),
-  status: Schema.optionalKey(DiscoveryThreadStatus),
-  title: Schema.String,
-  updatedAt: IsoDateTime,
-  settled: Schema.optionalKey(Schema.Boolean),
-  model: Schema.optionalKey(Schema.String),
-  role: Schema.Literals(["lead", "deputy", "worker", "standalone", "side_chat", "director"]),
-  ideaIds: Schema.Array(DiscoveryIdeaId),
-  parentId: Schema.optionalKey(ThreadId),
-});
-export type DiscoveryThread = typeof DiscoveryThread.Type;
-export const DiscoveryLinkedThread = Schema.Struct({
-  ...DiscoveryThread.fields,
-  environmentId: EnvironmentId,
-  machine: Schema.String,
-  parentId: ThreadId,
-  parentEnvironmentId: Schema.optionalKey(EnvironmentId),
-  pending: Schema.optionalKey(Schema.Boolean),
-  status: DiscoveryThreadStatus,
-});
-export type DiscoveryLinkedThread = typeof DiscoveryLinkedThread.Type;
-export const DiscoveryDirectory = Schema.Struct({
-  threads: Schema.Array(DiscoveryThread),
-  linked: Schema.optionalKey(Schema.Array(DiscoveryLinkedThread)),
-});
-export type DiscoveryDirectory = typeof DiscoveryDirectory.Type;
-
-const MissionStrategy = Schema.Literals(["exploration", "invention", "persistence"]);
-const MissionText = Schema.String.check(Schema.isMaxLength(500));
-
-export const DiscoveryMissionJob = Schema.Struct({
-  key: MissionText,
-  strategy: MissionStrategy,
-  state: Schema.Literals([
-    "offered",
-    "draining",
-    "running",
-    "uncertain",
-    "completed",
-    "failed",
-    "interrupted",
-    "cancelled",
-    "excluded",
-  ]),
-  charged: Schema.Boolean,
-  ideaIds: Schema.Array(DiscoveryIdeaId),
-  model: MissionText,
-  role: Schema.Literals(["blind", "worker", "verifier"]),
-  at: IsoDateTime,
-  taskId: Schema.optionalKey(MissionText),
-  runId: Schema.optionalKey(MissionText),
-  threadId: Schema.optionalKey(ThreadId),
-  environmentId: Schema.optionalKey(EnvironmentId),
-  evidence: Schema.optionalKey(MissionText),
-  withdrawn: Schema.optionalKey(MissionText),
-  blocker: Schema.optionalKey(MissionText),
-});
-export type DiscoveryMissionJob = typeof DiscoveryMissionJob.Type;
-
-/** A proposal can differ from the reservation. It carries no authority to start a task. */
-export const DiscoveryMissionChoice = Schema.Struct({
-  key: MissionText,
-  actual: Schema.Literals(["reserved", "skipped", "held"]),
-  proposal: Schema.Literals(["hold", "diagnose", "wait", "prefer", "continue"]),
-  reason: MissionText,
-  skipped: Schema.optionalKey(MissionText),
-});
-export type DiscoveryMissionChoice = typeof DiscoveryMissionChoice.Type;
-
-export const DiscoveryMissions = Schema.Union([
-  Schema.Struct({ source: Schema.Literals(["unpaired", "unavailable"]) }),
-  Schema.Struct({
-    source: Schema.Literal("paired"),
-    asOf: IsoDateTime,
-    paused: Schema.Boolean,
-    total: NonNegativeInt,
-    unconfirmed: Schema.optionalKey(NonNegativeInt),
-    capacity: Schema.Array(
-      Schema.Struct({
-        strategy: MissionStrategy,
-        charged: NonNegativeInt,
-        limit: NonNegativeInt,
-      }),
-    ),
-    jobs: Schema.Array(DiscoveryMissionJob),
-    decisions: Schema.Array(
-      Schema.Struct({
-        at: IsoDateTime,
-        total: NonNegativeInt,
-        options: Schema.Array(DiscoveryMissionChoice),
-        otherCharges: Schema.Record(Schema.String, NonNegativeInt),
-      }),
-    ),
-    holds: Schema.Array(Schema.Struct({ key: MissionText, reason: MissionText })),
-  }),
-]);
-export type DiscoveryMissions = typeof DiscoveryMissions.Type;
-
-export const DiscoveryBoardsResult = Schema.Struct({
-  navigation: Schema.optionalKey(Schema.Array(DiscoveryNavigation)),
-  /** Projects whose board is on. */
-  projectIds: Schema.Array(ProjectId),
-  /** Latest still-relevant result per board, so the sidebar need not subscribe to the work. */
-  highlights: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({
-        projectId: ProjectId,
-        win: NonNegativeInt,
-        wins: Schema.optionalKey(Schema.Array(NonNegativeInt)),
-        breakthrough: Schema.optionalKey(NonNegativeInt),
-        blocked: Schema.optionalKey(NonNegativeInt),
-        progress: NonNegativeInt,
-      }),
-    ),
-  ),
-});
-export type DiscoveryBoardsResult = typeof DiscoveryBoardsResult.Type;
-
-export const DiscoverySetEnabledInput = Schema.Struct({
+export const DiscoveryAddIdeaInput = Schema.Struct({
   projectId: ProjectId,
-  reviewEvery: Schema.optionalKey(DiscoveryReviewCadence),
-  reviewNow: Schema.optionalKey(Schema.Boolean),
-  enabled: Schema.Boolean,
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  question: Schema.optionalKey(OwnerText),
+  area: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
 });
-export type DiscoverySetEnabledInput = typeof DiscoverySetEnabledInput.Type;
+export type DiscoveryAddIdeaInput = typeof DiscoveryAddIdeaInput.Type;
 
-const OwnerNote = Schema.String.check(Schema.isMaxLength(8_000));
-
-export const DiscoveryAnswerDecisionInput = Schema.Struct({
-  projectId: ProjectId,
-  decisionId: Schema.String,
-  /** The owner already dealt with it elsewhere. Close it without sending work again. */
-  handled: Schema.optionalKey(Schema.Boolean),
-  /** A revised question can keep its id and option labels while changing the consequences. */
-  expectedAskedAt: Schema.optionalKey(IsoDateTime),
-  /** Reject a click if an agent replaced the button in the meantime. */
-  expectedOption: Schema.optionalKey(Schema.String),
-  /** Index into the decision's `options`. Absent when the owner typed a reply instead. */
-  option: Schema.optionalKey(NonNegativeInt),
-  note: Schema.optionalKey(OwnerNote),
-});
-export type DiscoveryAnswerDecisionInput = typeof DiscoveryAnswerDecisionInput.Type;
-
-export const DiscoverySetErrandInput = Schema.Struct({
-  projectId: ProjectId,
-  errandId: Schema.String,
-  expectedCreatedAt: Schema.optionalKey(IsoDateTime),
-  done: Schema.Boolean,
-});
-export type DiscoverySetErrandInput = typeof DiscoverySetErrandInput.Type;
-
-export const DiscoverySetComputeInput = Schema.Struct({
-  projectId: ProjectId,
-  computeId: Schema.String,
-  running: Schema.Boolean,
-});
-export type DiscoverySetComputeInput = typeof DiscoverySetComputeInput.Type;
-
-export const DiscoverySetIdeaInput = Schema.Struct({
+export const DiscoverySteerInput = Schema.Struct({
   projectId: ProjectId,
   ideaId: DiscoveryIdeaId,
-  action: Schema.Literals(["shelve", "reopen"]),
-  note: Schema.optionalKey(OwnerNote),
+  /**
+   * `first` takes it next. `set_aside` stops its sessions and leaves it. `push` works on it again
+   * after it ended or stopped. `note` is only for the researchers. `sent` records that a found
+   * result went out.
+   */
+  action: Schema.Literals(["first", "unprioritize", "set_aside", "push", "note", "sent", "unsent"]),
+  note: Schema.optionalKey(OwnerText),
 });
-export type DiscoverySetIdeaInput = typeof DiscoverySetIdeaInput.Type;
+export type DiscoverySteerInput = typeof DiscoverySteerInput.Type;
 
-export const DiscoveryListEndedInput = Schema.Struct({
+export const DiscoveryAnswerInput = Schema.Struct({
   projectId: ProjectId,
-  how: Schema.optionalKey(DiscoveryEndingHow),
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
+  needId: Schema.String,
+  answer: Schema.Literals(["yes", "no"]),
+  note: Schema.optionalKey(OwnerText),
 });
-export type DiscoveryListEndedInput = typeof DiscoveryListEndedInput.Type;
-
-export const DiscoveryListEndedResult = Schema.Struct({
-  /** Newest first, capped; `total` counts every match. */
-  ideas: Schema.Array(DiscoveryIdea),
-  total: NonNegativeInt,
-});
-export type DiscoveryListEndedResult = typeof DiscoveryListEndedResult.Type;
-
-/**
- * The owner's words about one idea, about a goal as a whole, or about an open question before
- * answering it. One of the three is named. With `tidy` and a goal, the board's own request to
- * rewrite that goal's badly written ideas is sent in place of `text`.
- */
-export const DiscoveryTellLeadInput = Schema.Struct({
-  projectId: ProjectId,
-  goalId: Schema.optionalKey(DiscoveryGoalId),
-  ideaId: Schema.optionalKey(DiscoveryIdeaId),
-  /** An open question the owner asks about. It stays open; the answer comes back to the board. */
-  decisionId: Schema.optionalKey(Schema.String),
-  text: Schema.optionalKey(OwnerNote),
-  tidy: Schema.optionalKey(Schema.Boolean),
-  /** One move of the goal's plan, by its place in `next`, answered or written about. */
-  move: Schema.optionalKey(
-    Schema.Struct({
-      index: NonNegativeInt,
-      answer: Schema.optionalKey(Schema.Literals(["go", "not_now"])),
-    }),
-  ),
-  /** Pauses the goal, or resumes it, and tells its lead. */
-  hold: Schema.optionalKey(Schema.Boolean),
-});
-export type DiscoveryTellLeadInput = typeof DiscoveryTellLeadInput.Type;
+export type DiscoveryAnswerInput = typeof DiscoveryAnswerInput.Type;
 
 export const DiscoveryFailureReason = Schema.Literals([
   "project_not_found",
+  "machine_unavailable",
+  "duplicate",
+  "invalid",
   "board_off",
   "not_found",
-  "no_lead_thread",
-  "goal_required",
-  "request_link_required",
-  "send_failed",
+  "no_researcher",
   "storage",
 ]);
 export type DiscoveryFailureReason = typeof DiscoveryFailureReason.Type;
 
 export class DiscoveryError extends Schema.TaggedError<DiscoveryError>()("DiscoveryError", {
   reason: DiscoveryFailureReason,
+  cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
     return {
+      duplicate: "This idea is already on the board.",
+      invalid: "This action is unavailable for the current state of the board.",
+      machine_unavailable: "Could not read projects and models on that linked machine.",
       project_not_found: "The project was not found.",
       board_off: "Discovery is off for this project.",
-      not_found: "That item is no longer on the board.",
-      no_lead_thread: "No thread has worked on this yet, so there is nowhere to send it.",
-      goal_required: "A new goal needs its goal text.",
-      request_link_required:
-        "There are open requests here. Read the board and pass their exact ids in answers if settled, or [] for a separate choice. Leave uncertain requests and held stops open.",
-      send_failed: "The message could not be sent to the thread.",
+      not_found: "That is no longer on the board.",
+      no_researcher: "Choose at least one model to do the research first.",
       storage: "The Discovery board could not be read or saved.",
     }[this.reason];
   }

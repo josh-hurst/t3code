@@ -134,12 +134,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.studioPlayStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.studioPlayStop]: AuthOrchestrationOperateScope,
   // Board answers and notes are sent into threads as the owner's messages.
-  [WS_METHODS.discoverySetEnabled]: AuthOrchestrationOperateScope,
-  [WS_METHODS.discoveryAnswerDecision]: AuthOrchestrationOperateScope,
-  [WS_METHODS.discoverySetErrand]: AuthOrchestrationOperateScope,
-  [WS_METHODS.discoverySetIdea]: AuthOrchestrationOperateScope,
-  [WS_METHODS.discoverySetCompute]: AuthOrchestrationOperateScope,
-  [WS_METHODS.discoveryTellLead]: AuthOrchestrationOperateScope,
+  [WS_METHODS.discoverySetBoard]: AuthOrchestrationOperateScope,
+  [WS_METHODS.discoveryAddIdea]: AuthOrchestrationOperateScope,
+  [WS_METHODS.discoverySteer]: AuthOrchestrationOperateScope,
+  [WS_METHODS.discoveryAnswer]: AuthOrchestrationOperateScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

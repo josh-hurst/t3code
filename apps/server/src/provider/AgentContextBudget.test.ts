@@ -378,8 +378,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
                 return (
                   enabledWhen !== McpInvocationContext.hiddenFromThreads &&
                   enabledWhen !== McpInvocationContext.linkedCallersOnly &&
-                  enabledWhen !== McpInvocationContext.hiddenWhileDiscoveryOff &&
-                  enabledWhen !== McpInvocationContext.discoveryOrLinked
+                  enabledWhen !== McpInvocationContext.hiddenWhileDiscoveryOff
                 );
               })
               .map(({ tool }) => ({

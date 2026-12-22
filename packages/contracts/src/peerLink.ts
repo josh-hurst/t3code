@@ -124,6 +124,8 @@ export const PeerLinkThreadDirectory = Schema.Array(
     updatedAt: Schema.String,
     status: Schema.Literals(["idle", "running", "finished"]),
     pending: Schema.Boolean,
+    /** What it last said it was doing. */
+    doing: Schema.optionalKey(Schema.String),
   }),
 );
 export type PeerLinkThreadDirectory = typeof PeerLinkThreadDirectory.Type;

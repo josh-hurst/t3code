@@ -1,585 +1,630 @@
-import { useAtomValue } from "@effect/atom-react";
-import { AuthAdministrativeClientScopes } from "@t3tools/contracts";
-import { discoveryEndedTotal } from "@t3tools/client-runtime/state/discovery";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { DiscoveryBoard, DiscoveryGoal, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { discoveryActivity, discoveryGroups } from "@t3tools/client-runtime/state/discovery";
+import type { DiscoveryBoard, DiscoveryIdea, DiscoveryRunning } from "@t3tools/contracts";
+import { formatModelSlugName } from "@t3tools/shared/model";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
+import { T, useGT, useMessages, Var } from "gt-react";
 import {
-  ArchiveIcon,
-  TelescopeIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  InboxIcon,
-  LayoutGridIcon,
-  MessagesSquareIcon,
-  NewspaperIcon,
+  ArrowUpRightIcon,
+  ChevronRightIcon,
+  HistoryIcon,
+  MessageCircleIcon,
   PauseIcon,
   PlayIcon,
-  RefreshCwIcon,
+  PlusIcon,
+  ServerIcon,
+  Settings2Icon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { useDiscoverySeen } from "../../state/discovery";
-import { environmentSession, sessionHasScope } from "../../state/session";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { discoveryEnvironment, useDiscoverySeen } from "../../state/discovery";
+import { useEnvironmentQuery } from "../../state/query";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { ConversationLink } from "./DiscoveryConversations";
 import {
-  DISCOVERY_STATUS_LABEL,
-  discoveryByProgress,
-  discoveryIdeasByGoal,
-  discoveryNews,
-  discoveryNext,
-  type discoveryActions,
+  ideaSummary,
+  kindLabel,
+  matchesIdea,
+  statusLabel,
+  statusTone,
 } from "./discoveryBoard.logic";
-import { DiscoveryReview } from "./DiscoveryReview";
-import { DiscoveryInbox } from "./DiscoveryInbox";
-import { DiscoveryReplyBox, DiscoveryTalkList, useDiscoveryTell } from "./DiscoveryReply";
-import { DiscoveryMissions } from "./DiscoveryMissions";
-import { DiscoveryDirectory } from "./DiscoveryDirectory";
-import { DiscoveryGoalThreads } from "./DiscoveryThreads";
-import { DiscoveryTile } from "./DiscoveryTile";
-import { DiscoveryResultMark, DiscoveryTimeline } from "./DiscoveryTimeline";
-import { DiscoveryMachines } from "./DiscoveryCloud";
-import { DiscoveryEndedList } from "./DiscoveryEndedList";
+import { DiscoveryEffort } from "./DiscoveryEffort";
+import { DiscoveryRequest } from "./DiscoveryNeeds";
+import type { DiscoverySearch } from "./DiscoveryPage";
+import type { DiscoveryActions } from "./useDiscoveryActions";
 
-export function DiscoverySectionHeading({
+const PAGE = 12;
+
+function Section({
   title,
   note,
+  count,
+  folded = false,
+  forceOpen = false,
+  notePinned = false,
+  children,
 }: {
   readonly title: ReactNode;
   readonly note?: ReactNode;
+  readonly count: number;
+  readonly folded?: boolean;
+  readonly forceOpen?: boolean;
+  /** Shows the note while the section is folded too. */
+  readonly notePinned?: boolean;
+  readonly children: ReactNode;
 }) {
+  const [open, setOpen] = useState(!folded);
+  const shown = open || forceOpen;
+  const heading = (
+    <>
+      <span className="text-sm font-semibold text-foreground">{title}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+    </>
+  );
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-4 pb-1.5">
-      <h2 className="m-0 text-xs font-semibold text-foreground">{title}</h2>
-      {note === undefined ? null : <span className="text-xs text-muted-foreground">{note}</span>}
-    </div>
+    <section>
+      <h2 className="mb-1.5 px-4">
+        {folded ? (
+          <button
+            type="button"
+            aria-expanded={shown}
+            onClick={() => setOpen(!open)}
+            className="flex cursor-pointer items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            {heading}
+            <ChevronRightIcon
+              aria-hidden="true"
+              className={cn("size-3.5 text-muted-foreground", shown && "rotate-90")}
+            />
+          </button>
+        ) : (
+          <span className="flex items-center gap-2">{heading}</span>
+        )}
+      </h2>
+      {note && (shown || notePinned) ? (
+        <div className="mb-2 px-4 text-xs text-muted-foreground">{note}</div>
+      ) : null}
+      {shown ? children : null}
+    </section>
   );
 }
 
-interface BoardProps {
-  readonly environmentId: EnvironmentId;
-  readonly board: DiscoveryBoard;
-  readonly canOperate: boolean;
-  readonly onOpenIdea: (ideaId: string) => void;
+function Rows({ children }: { readonly children: ReactNode }) {
+  return (
+    <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border bg-card">
+      {children}
+    </ul>
+  );
 }
 
-type PanelProps = BoardProps & { readonly threads: ReadonlyArray<EnvironmentThreadShell> };
-
-function GoalPanel({
-  environmentId,
-  board,
-  threads,
-  goal,
-  canOperate,
-  onOpenIdea,
-}: PanelProps & { readonly goal: DiscoveryGoal }) {
+function RunningRow({
+  row,
+  actions,
+  open,
+}: {
+  readonly row: DiscoveryRunning;
+  readonly actions: DiscoveryActions;
+  readonly open: (id: string) => void;
+}) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}:00Z`);
-  const tell = useDiscoveryTell(environmentId, board.projectId);
-  const [state, setState] = useState<
-    { kind: "idle" | "asking" | "asked" | "holding" } | { kind: "failed"; message: string }
-  >({ kind: "idle" });
-  const plan = goal.plan;
-  const moves = goal.paused
-    ? []
-    : (plan?.next.filter((move) => {
-        if (!move.ideaId) return move.said?.answer !== "not_now";
-        const idea = board.ideas.find((row) => row.id === move.ideaId);
-        return idea && discoveryNext(idea, goal) === move;
-      }) ?? []);
-  const talk = board.talk.filter(
-    (line) => line.goalId === goal.id && line.ideaId === undefined && line.decisionId === undefined,
-  );
-  const [showChat, setShowChat] = useState(false);
-  const [allMoves, setAllMoves] = useState(false);
-  const action = async (kind: "asking" | "holding") => {
-    setState({ kind });
-    const failure = await tell(
-      kind === "asking"
-        ? { goalId: goal.id, tidy: true }
-        : { goalId: goal.id, hold: goal.paused !== true },
-    );
-    setState(
-      failure === null
-        ? { kind: kind === "asking" ? "asked" : "idle" }
-        : { kind: "failed", message: failure || gt`It could not be sent.` },
-    );
-  };
-  const busy = !canOperate || state.kind === "asking" || state.kind === "holding";
+  const { environmentId } = actions;
+  const { ideaId, threadId } = row;
+  const title = row.title || m(kindLabel[row.kind]);
+  const link = threadId
+    ? { via: environmentId, environmentId: row.environmentId ?? environmentId, id: threadId, title }
+    : undefined;
+  const details = [
+    row.title ? m(kindLabel[row.kind]) : null,
+    row.model ? formatModelSlugName(row.model) : null,
+    row.effort,
+    row.machine,
+    row.helpers ? gt`${{ count: row.helpers }} helpers` : null,
+  ];
   return (
-    <>
-      <div className="px-4 pt-2.5 pb-3">
-        {plan ? (
-          <>
-            <p className="m-0 leading-relaxed">{plan.standing}</p>
-            <p className="m-0 mt-1 text-xs text-muted-foreground">{gt`Updated ${{ when: formatRelativeTimeLabel(plan.at, m, now) }}`}</p>
-          </>
-        ) : (
-          <p className="m-0 leading-relaxed">{goal.goal}</p>
-        )}
-        {goal.paused ? (
-          <p className="m-0 mt-2 text-xs text-warning-foreground">
-            <T>Paused. No agent on this goal is woken until you resume it.</T>
-          </p>
-        ) : goal.drive?.state === "stalled" ? (
-          <p className="m-0 mt-2 text-xs text-warning-foreground">
-            <T>
-              Work stalled after two retries. The board will try again when the next result comes
-              in.
-            </T>
-          </p>
-        ) : null}
-        <DiscoveryGoalThreads
-          environmentId={environmentId}
-          board={board}
-          goal={goal}
-          threads={threads}
-        />
-        <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1">
-          <Button size="xs" variant="ghost" disabled={busy} onClick={() => void action("holding")}>
-            {goal.paused ? (
-              <>
-                <PlayIcon />
-                <T context="button: lets a paused goal's agents work again">Resume</T>
-              </>
-            ) : (
-              <>
-                <PauseIcon />
-                <T context="button: stops the board from waking a goal's agents">Pause</T>
-              </>
-            )}
-          </Button>
-          <Button size="xs" variant="ghost" disabled={busy} onClick={() => void action("asking")}>
-            <RefreshCwIcon />
-            <T>Ask for an update</T>
-          </Button>
+    <li className="px-4 py-3 text-sm">
+      <div className="flex items-baseline gap-3">
+        <div className="min-w-0 flex-1 font-medium wrap-anywhere">
+          {ideaId ? (
+            <button
+              type="button"
+              onClick={() => open(ideaId)}
+              className="cursor-pointer text-left underline-offset-2 hover:underline"
+            >
+              {title}
+            </button>
+          ) : link ? (
+            <ConversationLink {...link} className="underline-offset-2 hover:underline">
+              {title}
+            </ConversationLink>
+          ) : (
+            title
+          )}
         </div>
-        {state.kind === "asked" ? (
-          <p className="m-0 mt-1 text-xs text-success-foreground" role="status">
-            <T>Asked. The board changes as the lead writes.</T>
-          </p>
-        ) : state.kind === "failed" ? (
-          <p className="m-0 mt-1 text-xs text-destructive-foreground" role="status">
-            {state.message}
-          </p>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {formatDuration(now - Date.parse(row.startedAt), m)}
+        </span>
+        {link ? (
+          <ConversationLink
+            {...link}
+            className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <T>Thread</T>
+            <ArrowUpRightIcon className="size-3.5" aria-hidden="true" />
+          </ConversationLink>
         ) : null}
       </div>
-      <section className="border-t px-4 py-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
-          <h3 className="m-0 text-xs font-semibold">
-            <T>Talk to the lead</T>
-          </h3>
-          {talk.length > 0 ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-expanded={showChat}
-              onClick={() => setShowChat(!showChat)}
-            >
-              <MessagesSquareIcon />
-              {showChat ? <T>Hide replies</T> : gt`Messages · ${{ count: talk.length }}`}
-            </Button>
+      {row.doing ? (
+        <p className="mt-0.5 line-clamp-2 text-foreground/80 wrap-anywhere">{row.doing}</p>
+      ) : null}
+      <div className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">
+        {details.filter(Boolean).join(" · ")}
+      </div>
+    </li>
+  );
+}
+
+function IdeaRow({
+  idea,
+  fresh,
+  open,
+}: {
+  readonly idea: DiscoveryIdea;
+  readonly fresh?: boolean | undefined;
+  readonly open: (id: string) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { ending, waiting, sent } = idea;
+  const line = ideaSummary(idea);
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => open(idea.id)}
+        className="block w-full cursor-pointer px-4 py-3 text-left text-sm outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="flex items-start gap-3">
+          <span className="min-w-0 flex-1 font-medium wrap-anywhere">{idea.title}</span>
+          {fresh ? (
+            <Badge variant="success">
+              <T>New</T>
+            </Badge>
           ) : null}
-        </div>
-        <DiscoveryReplyBox
-          send={async (text) => {
-            const error = await tell({ goalId: goal.id }, text);
-            if (error === null) setShowChat(true);
-            return error;
-          }}
-          canOperate={canOperate}
-          inline
-          placeholder={gt`Ask the lead or tell it something`}
-          label={gt`A message to the lead thread`}
-          sendLabel={<T context="verb, sends a typed reply">Send</T>}
-          sentLabel={<T>Sent. The reply appears below.</T>}
-        />
-        {showChat && talk.length > 0 ? (
-          <div className="mt-3">
-            <DiscoveryTalkList environmentId={environmentId} lines={talk.toReversed()} />
-          </div>
+          <Badge variant={statusTone(idea)}>{m(statusLabel(idea))}</Badge>
+        </span>
+        {line ? (
+          <span className="mt-0.5 line-clamp-2 text-foreground/80 wrap-anywhere">{line}</span>
         ) : null}
-      </section>
-      {moves.length > 0 ? (
-        <section className="border-t px-4 py-3">
-          <h3 className="m-0 mb-1.5 text-xs font-semibold">
-            <T>Up next</T>
-          </h3>
-          <ol className="m-0 list-none divide-y divide-border/65 p-0">
-            {(allMoves ? moves : moves.slice(0, 3)).map((move) => {
-              const idea = board.ideas.find((item) => item.id === move.ideaId);
-              const description = (
-                <>
-                  {idea ? (
-                    <span className="block font-medium text-foreground">{idea.name}</span>
-                  ) : null}
-                  <span>{move.text}</span>
-                </>
-              );
-              return (
-                <li
-                  key={`${move.ideaId ?? ""}\n${move.text}`}
-                  className="py-2 text-xs leading-relaxed text-muted-foreground first:pt-0 last:pb-0"
-                >
-                  {idea ? (
-                    <button
-                      type="button"
-                      className="cursor-pointer rounded text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                      onClick={() => onOpenIdea(idea.id)}
-                    >
-                      {description}
-                    </button>
-                  ) : (
-                    description
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          {moves.length > 3 ? (
-            <div className="-ml-2 mt-1.5">
-              <Button
-                size="xs"
-                variant="ghost"
-                aria-expanded={allMoves}
-                onClick={() => setAllMoves(!allMoves)}
-              >
-                {allMoves ? <T>Show less</T> : gt`Show all ${{ count: moves.length }} next steps`}
-              </Button>
-            </div>
-          ) : null}
-        </section>
+        {ending?.reopen && ending.how !== "found" ? (
+          <span className="mt-0.5 line-clamp-1 text-xs text-muted-foreground wrap-anywhere">
+            {gt`Worth another look if: ${{ condition: ending.reopen }}`}
+          </span>
+        ) : null}
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          <DiscoveryEffort idea={idea} />
+          {" · "}
+          {waiting?.until
+            ? gt`until ${{ when: formatDateTimeTimestamp(waiting.until, timestampFormat) }}`
+            : formatRelativeTimeLabel(idea.stateAt, m, now)}
+          {sent ? ` · ${sent.to ? gt`Sent to ${{ name: sent.to }}` : gt`Sent`}` : null}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function Ideas({
+  ideas,
+  through,
+  open,
+}: {
+  readonly ideas: ReadonlyArray<DiscoveryIdea>;
+  readonly through?: number;
+  readonly open: (id: string) => void;
+}) {
+  const gt = useGT();
+  const [limit, setLimit] = useState(PAGE);
+  return (
+    <>
+      <Rows>
+        {ideas.slice(0, limit).map((idea) => (
+          <IdeaRow
+            key={idea.id}
+            idea={idea}
+            open={open}
+            fresh={through !== undefined && !!idea.ending && Date.parse(idea.ending.at) > through}
+          />
+        ))}
+      </Rows>
+      {ideas.length > limit ? (
+        <div className="mt-1.5 px-2">
+          <Button size="sm" variant="ghost" onClick={() => setLimit(ideas.length)}>
+            {gt`Show all ${{ count: ideas.length }}`}
+          </Button>
+        </div>
       ) : null}
     </>
   );
 }
 
-function DiscoverySidePanel(props: PanelProps) {
+function Overview({
+  board,
+  actions,
+  go,
+  running,
+}: {
+  readonly board: DiscoveryBoard;
+  readonly actions: DiscoveryActions;
+  readonly go: (next: DiscoverySearch) => void;
+  readonly running: number;
+}) {
   const gt = useGT();
-  const [selected, setSelected] = useState<string>();
-  const [open, setOpen] = useState(false);
-  const goals = props.board.goals;
-  const goal = goals.find((g) => g.id === selected) ?? goals[0];
-  const Chevron = open ? ChevronUpIcon : ChevronDownIcon;
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { engine, trouble, leadThreadId, goal } = board;
+  const { environmentId, canOperate, busy } = actions;
+  const until = trouble?.until && formatDateTimeTimestamp(trouble.until, timestampFormat);
   return (
-    <aside className="flex min-w-0 flex-col gap-3 @4xl/page:sticky @4xl/page:top-4 @4xl/page:max-h-[calc(100dvh-5.5rem)] @4xl/page:w-80 @4xl/page:shrink-0 @6xl/page:w-92">
-      <div className="@4xl/page:hidden">
-        <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <MessagesSquareIcon />
-          <T>Goal and lead</T>
-          <Chevron />
+    <header className="space-y-3 px-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                engine.on ? "bg-success" : "bg-muted-foreground/50",
+              )}
+            />
+            {engine.on ? <T>Research is on</T> : <T>Research is paused</T>}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {engine.on
+              ? gt`Up to ${{ count: engine.atOnce }} sessions at once. Follow-ups, checks and write-ups start by themselves.`
+              : running > 0
+                ? gt`Nothing new starts. What is running now will finish.`
+                : gt`Nothing starts until you turn it on.`}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant={engine.on ? "outline" : "default"}
+          disabled={!canOperate || busy}
+          onClick={() => {
+            if (!engine.on && !engine.researchers.length) go({ view: "start" });
+            else void actions.setBoard({ on: !engine.on });
+          }}
+        >
+          {engine.on ? <PauseIcon /> : <PlayIcon />}
+          {engine.on ? <T>Pause</T> : <T>Start research</T>}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!canOperate}
+          onClick={() => go({ view: "add" })}
+        >
+          <PlusIcon />
+          <T>Add idea</T>
         </Button>
       </div>
-      <div className={cn("min-h-0 flex-col gap-3 @4xl/page:flex", open ? "flex" : "hidden")}>
-        {goal ? (
-          <section className="min-h-0 overflow-y-auto overscroll-y-contain rounded-xl border bg-card wrap-anywhere">
-            <div className="flex min-w-0 items-center justify-between gap-2 px-4 pt-3">
-              {goals.length > 1 ? (
-                <Select value={goal.id} onValueChange={(value) => setSelected(value ?? undefined)}>
-                  <SelectTrigger size="sm" className="w-auto max-w-full" aria-label={gt`Goal`}>
-                    <SelectValue>{goal.name}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {goals.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
-                        {g.name}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              ) : (
-                <h2 className="m-0 text-sm font-semibold">{goal.name}</h2>
-              )}
-            </div>
-            <GoalPanel key={goal.id} {...props} goal={goal} />
-          </section>
+      {engine.on && trouble ? (
+        <p className="text-sm text-warning-foreground wrap-anywhere" role="status">
+          {trouble.why === "limits"
+            ? gt`Nothing can start: every model has reached its usage limit.`
+            : trouble.why === "errors"
+              ? gt`Nothing can start: recent sessions kept failing.`
+              : gt`Nothing can start: none of the chosen models is available.`}
+          {trouble.text ? ` ${trouble.text}` : null}
+          {until ? ` ${gt`Next try: ${{ when: until }}.`}` : null}
+        </p>
+      ) : null}
+      {goal ? (
+        <p className="line-clamp-3 text-sm text-muted-foreground wrap-anywhere">{goal}</p>
+      ) : null}
+      <div className="-ml-2 flex flex-wrap gap-1">
+        {leadThreadId ? (
+          <ConversationLink
+            via={environmentId}
+            environmentId={environmentId}
+            id={leadThreadId}
+            title={gt`Open research chat`}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 text-xs font-medium hover:bg-accent"
+          >
+            <MessageCircleIcon className="size-3.5" aria-hidden="true" />
+            <T>Research chat</T>
+          </ConversationLink>
         ) : null}
-        <DiscoveryMachines
-          environmentId={props.environmentId}
-          board={props.board}
-          canOperate={props.canOperate}
-        />
+        <Button size="xs" variant="ghost" onClick={() => go({ view: "history" })}>
+          <HistoryIcon />
+          <T>History</T>
+        </Button>
+        <Button size="xs" variant="ghost" onClick={() => go({ view: "machines" })}>
+          <ServerIcon />
+          <T>Machines</T>
+        </Button>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={!canOperate}
+          onClick={() => go({ view: "settings" })}
+        >
+          <Settings2Icon />
+          <T>Goal and models</T>
+        </Button>
       </div>
-    </aside>
+    </header>
   );
 }
 
-function Ideas({
+/** What needs the owner, what runs, what came of it, what follows and what ended, on one page. */
+export function DiscoveryBoardView({
   board,
-  fresh,
   actions,
-  onOpenIdea,
-}: Pick<BoardProps, "board" | "onOpenIdea"> & {
-  readonly fresh: ReadonlyMap<string, ReactNode>;
-  readonly actions: ReturnType<typeof discoveryActions>;
+  connected,
+  open,
+  go,
+}: {
+  readonly board: DiscoveryBoard;
+  readonly actions: DiscoveryActions;
+  readonly connected: boolean;
+  readonly open: (ideaId: string) => void;
+  readonly go: (next: DiscoverySearch) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
-  const needle = query.trim().toLocaleLowerCase();
-  const choices = [...new Set(board.ideas.map((idea) => idea.status))];
-  const groups = discoveryIdeasByGoal(board);
-  const current = choices.find((value) => value === filter);
-  const shown = groups.flatMap(({ goal, ideas }) => {
-    const matches = ideas.filter(
-      (idea) =>
-        (!current || idea.status === current) &&
-        (needle === "" ||
-          [idea.name, idea.headline, idea.detail, goal?.name].some((text) =>
-            text?.toLocaleLowerCase().includes(needle),
-          )),
-    );
-    if (matches.length === 0) return [];
-    return (
-      <section key={goal?.id ?? ""} className="flex flex-col gap-2">
-        {groups.length > 1 ? (
-          <h2 className="m-0 text-sm font-semibold">
-            {goal?.name ?? <T>No goal</T>}
-            <span className="ml-2 text-xs font-normal text-muted-foreground">{matches.length}</span>
-          </h2>
-        ) : null}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-2.5">
-          {discoveryByProgress(
-            matches,
-            (idea) => fresh.has(idea.id) || !!discoveryNext(idea, goal),
-          ).map((idea) => (
-            <DiscoveryTile
-              key={idea.id}
-              idea={idea}
-              finish={goal?.finish}
-              next={discoveryNext(idea, goal)?.text}
-              questions={actions.decisions.filter((decision) => decision.ideaId === idea.id).length}
-              fresh={fresh.get(idea.id)}
-              onOpen={() => onOpenIdea(idea.id)}
-            />
-          ))}
-        </div>
-      </section>
-    );
-  });
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-40">
-          <Input
-            type="search"
-            size="sm"
-            aria-label={gt`Search ideas`}
-            placeholder={gt`Search ideas`}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        <Select value={current ?? "all"} onValueChange={(value) => setFilter(value ?? "all")}>
-          <SelectTrigger size="sm" className="w-auto max-w-full" aria-label={gt`Filter by status`}>
-            <SelectValue>
-              {current ? m(DISCOVERY_STATUS_LABEL[current]) : gt`All statuses`}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup>
-            <SelectItem value="all">
-              <T>All statuses</T>
-            </SelectItem>
-            {choices.map((status) => (
-              <SelectItem key={status} value={status}>
-                {m(DISCOVERY_STATUS_LABEL[status])}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      </div>
-      {shown.length > 0 ? (
-        shown
-      ) : (
-        <p className="m-0 text-sm text-muted-foreground">
-          <T>No matching ideas.</T>
-        </p>
-      )}
-      <p className="m-0 text-xs text-muted-foreground">
-        <T>Drop threads here from the sidebar to import past research.</T>
-      </p>
-    </div>
-  );
-}
-
-export type DiscoveryView = "updates" | "ideas" | "inbox" | "shelf" | "threads" | "missions";
-
-export function DiscoveryBoardView({
-  view: requested,
-  outcome,
-  onOutcome,
-  onView,
-  actions,
-  threads,
-  members,
-  ...props
-}: PanelProps & {
-  readonly members: ReadonlySet<ThreadId>;
-  readonly actions: ReturnType<typeof discoveryActions>;
-  readonly view: DiscoveryView;
-  readonly outcome: string | undefined;
-  readonly onOutcome: (filter: string | undefined) => void;
-  readonly onView: (view: DiscoveryView) => void;
-}) {
-  const gt = useGT();
-  const { environmentId, board, onOpenIdea } = props;
-  const owner = useAtomValue(environmentSession.sessionStateAtom(environmentId), (session) =>
-    AuthAdministrativeClientScopes.every((scope) => sessionHasScope(session, scope)),
-  );
-  const view = requested === "missions" && !owner ? "updates" : requested;
   const seen = useDiscoverySeen();
-  const through = seen.through(environmentId, board.projectId);
-  const news = discoveryNews(board, through);
-  const fresh = news.filter((item) => item.sequence > through);
-  const sections = [
-    {
-      id: "updates",
-      label: gt`Updates`,
-      Icon: NewspaperIcon,
-      count: fresh.length || undefined,
-      tone: "bg-info/10 text-info-foreground",
-    },
-    {
-      id: "ideas",
-      label: gt`Ideas`,
-      Icon: LayoutGridIcon,
-      count: board.ideas.length,
-      tone: "text-muted-foreground",
-    },
-    {
-      id: "inbox",
-      label: gt`Needs you`,
-      Icon: InboxIcon,
-      count: actions.count || undefined,
-      tone: "bg-warning/12 text-warning-foreground",
-    },
-    {
-      id: "missions",
-      label: gt`Missions`,
-      Icon: TelescopeIcon,
-      count: undefined,
-      tone: "",
-    },
-    {
-      id: "threads",
-      label: gt`Threads`,
-      Icon: MessagesSquareIcon,
-      count: undefined,
-      tone: "",
-    },
-    {
-      id: "shelf",
-      label: gt`Shelf`,
-      Icon: ArchiveIcon,
-      count: discoveryEndedTotal(board.ended),
-      tone: "text-muted-foreground",
-    },
-  ] as const;
+  const [text, setText] = useState("");
+  const [area, setArea] = useState<string | null>(null);
+  const { environmentId, projectId } = actions;
+  const activity = useEnvironmentQuery(
+    connected ? discoveryEnvironment.running({ environmentId, input: { projectId } }) : null,
+    m,
+  );
+  const query = text.trim().toLowerCase();
+  const areas = [...new Set(board.ideas.map((idea) => idea.area))].toSorted();
+  const picked = area !== null && areas.includes(area) ? area : null;
+  const filtering = query !== "" || picked !== null;
+  const ideas = board.ideas.filter(
+    (idea) =>
+      (picked === null || idea.area === picked) && (query === "" || matchesIdea(idea, query)),
+  );
+  const kept = new Set(ideas.map((idea) => idea.id));
+  const rows = activity.data?.running ?? [];
+  const visible = rows.filter(
+    (row) =>
+      !filtering ||
+      (row.ideaId !== undefined && kept.has(row.ideaId)) ||
+      (picked === null &&
+        [row.title, row.doing, row.model, row.machine].some((value) =>
+          value?.toLowerCase().includes(query),
+        )),
+  );
+  const { live, idle, asks, unknown } = discoveryActivity(visible);
+  const groups = discoveryGroups(ideas, visible);
+  const titles = new Map(board.ideas.map((idea) => [idea.id, idea.title]));
+  const needs = board.needs.filter(
+    (need) => !filtering || (need.ideaId !== undefined && kept.has(need.ideaId)),
+  );
+  const runningRows = (items: ReadonlyArray<DiscoveryRunning>) => (
+    <Rows>
+      {items.map((row) => (
+        <RunningRow key={row.id} row={row} actions={actions} open={open} />
+      ))}
+    </Rows>
+  );
   return (
-    <div className="flex min-w-0 flex-col-reverse gap-3 @4xl/page:flex-row @4xl/page:items-start @4xl/page:gap-5">
-      <div className="@container/discovery min-w-0 flex-1">
-        <nav
-          aria-label={gt`Discovery`}
-          className={cn(
-            "sticky top-0 z-10 mb-3 gap-x-1 border-b bg-background @2xl/discovery:mb-4 @2xl/discovery:flex @2xl/discovery:flex-wrap @2xl/discovery:justify-start @2xl/discovery:gap-x-5",
-            owner ? "grid grid-cols-3" : "flex flex-wrap justify-between",
-          )}
-        >
-          {sections
-            .filter(({ id }) => id !== "missions" || owner)
-            .map(({ id, label, Icon, count, tone }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onView(id)}
-                aria-current={view === id ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 border-b-2 py-2 font-medium outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @sm/discovery:gap-1.5 @2xl/discovery:py-2.5",
-                  owner && "@max-sm/discovery:text-xs",
-                  view === id
-                    ? "border-foreground text-foreground"
-                    : "border-transparent text-muted-foreground",
-                )}
-              >
-                {id === "updates" && fresh[0] ? (
-                  <DiscoveryResultMark update={fresh[0]} compact />
-                ) : (
-                  <Icon
-                    aria-hidden="true"
-                    className="hidden size-3.5 shrink-0 @md/discovery:block"
-                  />
-                )}
-                <span className="[overflow-wrap:anywhere]">{label}</span>
-                {count !== undefined ? (
-                  <span
-                    className={cn(
-                      "rounded-md px-1 text-xs font-medium tabular-nums",
-                      (id === "shelf" || id === "ideas") && "hidden @sm/discovery:inline",
-                      tone,
-                    )}
-                  >
-                    {count}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-        </nav>
-        {view === "missions" ? (
-          <DiscoveryMissions {...props} threads={threads} members={members} />
-        ) : view === "threads" ? (
-          <DiscoveryDirectory
-            environmentId={environmentId}
-            board={board}
-            threads={threads}
-            members={members}
-            onOpenIdea={onOpenIdea}
-          />
-        ) : view === "ideas" ? (
-          <Ideas
-            board={board}
-            fresh={
-              new Map(
-                fresh.map((item) => [
-                  item.ideaId,
-                  <DiscoveryResultMark key={item.ideaId} update={item} />,
-                ]),
-              )
-            }
-            actions={actions}
-            onOpenIdea={onOpenIdea}
-          />
-        ) : view === "inbox" ? (
-          <DiscoveryInbox {...props} actions={actions} />
-        ) : view === "shelf" ? (
-          <DiscoveryEndedList environmentId={environmentId} board={board} onOpenIdea={onOpenIdea} />
-        ) : (
-          <>
-            <DiscoveryReview environmentId={environmentId} board={board} />
-            <DiscoveryTimeline
-              picked={outcome}
-              setPicked={onOutcome}
-              environmentId={environmentId}
-              board={board}
-              news={news}
-              through={through}
-              onSeen={() =>
-                seen.mark(environmentId, board.projectId, board.updates?.[0]?.sequence ?? 0)
-              }
-              onOpenIdea={onOpenIdea}
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-gutter-both">
+      <div className="mx-auto w-full max-w-4xl space-y-6 px-2 py-5 sm:px-4">
+        <Overview board={board} actions={actions} go={go} running={rows.length} />
+        {board.ideas.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 px-4">
+            <div className="min-w-0 flex-1 basis-48">
+              <Input
+                type="search"
+                size="sm"
+                value={text}
+                aria-label={gt`Search ideas`}
+                placeholder={gt`Search ideas and reasons`}
+                onChange={(event) => setText(event.target.value)}
+              />
+            </div>
+            {areas.length > 1 ? (
+              <Select value={picked ?? ""} onValueChange={(value) => setArea(value || null)}>
+                <SelectTrigger size="sm" className="w-auto max-w-full" aria-label={gt`Area`}>
+                  <SelectValue>{picked ?? gt`All areas`}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  <SelectItem value="">
+                    <T>All areas</T>
+                  </SelectItem>
+                  {areas.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            ) : null}
+          </div>
+        ) : null}
+        {query ? (
+          <div className="px-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => go({ view: "history", q: text.trim() })}
+            >
+              <HistoryIcon />
+              {gt`Search earlier threads and attempts for “${{ query: text.trim() }}”`}
+            </Button>
+          </div>
+        ) : null}
+
+        {needs.length + asks.length > 0 ? (
+          <Section title={<T>Needs you</T>} count={needs.length + asks.length}>
+            <div className="space-y-2">
+              {needs.map((need) => (
+                <DiscoveryRequest
+                  key={need.id}
+                  need={need}
+                  actions={actions}
+                  title={need.ideaId && titles.get(need.ideaId)}
+                  open={open}
+                />
+              ))}
+              {asks.length > 0 ? runningRows(asks) : null}
+            </div>
+          </Section>
+        ) : null}
+
+        {live.length > 0 || !filtering ? (
+          <Section title={<T>Running now</T>} count={live.length}>
+            {live.length > 0 ? (
+              runningRows(live)
+            ) : (
+              <p className="px-4 text-sm text-muted-foreground" role="status">
+                {activity.error ??
+                  (activity.data
+                    ? gt`Nothing is running.`
+                    : connected
+                      ? gt`Checking what is running…`
+                      : gt`Unavailable while the environment is offline.`)}
+              </p>
+            )}
+          </Section>
+        ) : null}
+        {idle.length > 0 ? (
+          <Section
+            title={<T>Open but not working</T>}
+            count={idle.length}
+            note={<T>These threads wait for a computation, another thread or their next turn.</T>}
+          >
+            {runningRows(idle)}
+          </Section>
+        ) : null}
+        {unknown.length > 0 ? (
+          <Section
+            title={<T>Not confirmed</T>}
+            count={unknown.length}
+            note={<T>Their machine did not answer, so they may or may not still be running.</T>}
+          >
+            {runningRows(unknown)}
+          </Section>
+        ) : null}
+        {groups.current.length > 0 ? (
+          <Section title={<T>In progress, next session due</T>} count={groups.current.length}>
+            <Ideas ideas={groups.current} open={open} />
+          </Section>
+        ) : null}
+
+        {groups.found.length > 0 ? (
+          <Section
+            title={<T>Verified results</T>}
+            count={groups.found.length}
+            note={<T>Each passed an independent check, and a search found no earlier match.</T>}
+          >
+            <Ideas
+              ideas={groups.found}
+              through={seen.through(environmentId, projectId)}
+              open={open}
             />
-          </>
-        )}
+          </Section>
+        ) : null}
+        {groups.next.length > 0 ? (
+          <Section title={<T>Up next</T>} count={groups.next.length}>
+            <Ideas ideas={groups.next} open={open} />
+          </Section>
+        ) : null}
+        {groups.waiting.length > 0 ? (
+          <Section title={<T>Waiting</T>} count={groups.waiting.length}>
+            <Ideas ideas={groups.waiting} open={open} />
+          </Section>
+        ) : null}
+        {groups.carried.length > 0 ? (
+          <Section
+            title={<T>From the previous board</T>}
+            count={groups.carried.length}
+            folded
+            forceOpen={filtering}
+            notePinned
+            note={
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 basis-60">
+                  <T>
+                    These were still open or were dropped without a test. When research starts, the
+                    first session reads the old threads and decides what to resume, what is dead and
+                    why.
+                  </T>
+                </span>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={!actions.canOperate || actions.busy}
+                  onClick={() => void actions.setBoard({ sort: "skip" })}
+                >
+                  <T>Keep them set aside</T>
+                </Button>
+                {board.engine.on ? null : (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={
+                      !actions.canOperate || actions.busy || rows.some((row) => row.kind === "sort")
+                    }
+                    onClick={() => {
+                      if (board.engine.researchers.length) void actions.setBoard({ sort: "start" });
+                      else go({ view: "settings" });
+                    }}
+                  >
+                    <T>Review them now</T>
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            <Ideas ideas={groups.carried} open={open} />
+          </Section>
+        ) : null}
+        {groups.dead.length > 0 ? (
+          <Section title={<T>Dead ends</T>} count={groups.dead.length} folded forceOpen={filtering}>
+            <Ideas ideas={groups.dead} open={open} />
+          </Section>
+        ) : null}
+        {groups.aside.length > 0 ? (
+          <Section
+            title={<T>Set aside</T>}
+            count={groups.aside.length}
+            folded
+            forceOpen={filtering}
+          >
+            <Ideas ideas={groups.aside} open={open} />
+          </Section>
+        ) : null}
+        {board.ideas.length === 0 ? (
+          <p className="px-4 text-sm text-muted-foreground">
+            <T>
+              No ideas yet. Add one, or start research with a goal and let a model look for them.
+            </T>
+          </p>
+        ) : filtering && ideas.length === 0 && visible.length === 0 ? (
+          <p className="px-4 text-sm text-muted-foreground">
+            <T>
+              No idea on the board matches. <Var>{query ? gt`Earlier threads may.` : null}</Var>
+            </T>
+          </p>
+        ) : null}
       </div>
-      {view !== "threads" && view !== "missions" ? (
-        <DiscoverySidePanel {...props} threads={threads} />
-      ) : null}
     </div>
   );
 }

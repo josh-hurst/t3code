@@ -24,7 +24,7 @@ export function discoveryPacket(opening: string): DiscoveryPacket | undefined {
   return undefined;
 }
 
-export const packetOpening = (sql: SqlClient.SqlClient, threadId: ThreadId) =>
+const packetOpening = (sql: SqlClient.SqlClient, threadId: ThreadId) =>
   sql<{ readonly opening: string | null; readonly at: string; readonly runId: RunId | null }>`
     SELECT created_at AS 'at', run_id AS runId, substr(json_extract(payload_json, '$.text'), 1, 384) AS opening
     FROM orchestration_v2_projection_messages
@@ -105,15 +105,3 @@ export const packetNote = (packet: DiscoveryPacket) =>
       : packet === "blind"
         ? "[T3 Code: blind measurement. Use only the frozen instructions, allowed inputs, and your own fresh output directory. Ignore project context. Do not seek earlier results, the board, or thread history. If exposed, stop. Begin your final reply with exactly one line BLIND: CLEAN if you stayed within the packet and never saw an earlier answer, or BLIND: EXPOSED if exposed or uncertain.]"
         : "[T3 Code: scoped research. Follow only the assignment and its declared files. Report the result in your assigned output. The coordinator records it on the board.]";
-
-export function verificationResult(summary: string | null) {
-  const match =
-    /^BLIND: CLEAN\r?\nCHECK: (SUPPORTED|REFUTED|INCONCLUSIVE)\r?\nOBSERVATION: ([^\r\n]{1,120})\r?\nSOURCE: ([^\r\n]{1,75})$/.exec(
-      summary?.trim() ?? "",
-    );
-  if (!match || !match[2]?.trim() || !match[3]?.trim()) return;
-  return {
-    outcome: match[1],
-    finding: match[2].trim() + " (" + match[3].trim() + ")",
-  };
-}

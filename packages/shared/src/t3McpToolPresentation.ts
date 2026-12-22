@@ -455,22 +455,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   t3_discovery_board: tool(["Read", "Reading", "Read", "the Discovery board"], "discovery-board"),
   t3_discovery_idea: tool(["Update", "Updating", "Updated", "a Discovery idea"], "discovery-board"),
-  t3_discovery_ask: tool(["Add", "Adding", "Added", "a Discovery board item"], "discovery-board"),
-  t3_discovery_tell: tool(["Send", "Sending", "Sent", "a Discovery message"], "discovery-board"),
-  t3_discovery_compute: tool(
-    ["Record", "Recording", "Recorded", "Discovery cloud machines"],
-    "discovery-board",
-  ),
-  t3_discovery_exchange: tool(
-    ["Transfer", "Transferring", "Transferred", "Discovery packet"],
-    "discovery-board",
-  ),
-  t3_discovery_dispatch: tool(
-    ["Dispatch", "Dispatching", "Dispatched", "Discovery work"],
-    "discovery-board",
-  ),
-  t3_discovery_import: tool(
-    ["Import", "Importing", "Imported", "a Discovery idea"],
+  t3_discovery_engine: tool(
+    ["Configure", "Configuring", "Configured", "Discovery research"],
     "discovery-board",
   ),
   t3_widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),

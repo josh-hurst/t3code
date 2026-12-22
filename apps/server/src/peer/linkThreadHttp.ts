@@ -139,6 +139,7 @@ const directoryRoute = HttpRouter.add(
         const waiting =
           t.blockedOnThreadWait || backgroundWorkHoldsCompletion(t.pendingBackgroundTasks ?? []);
         const active = ["preparing", "queued", "starting", "running", "waiting"].includes(status);
+        const doing = t.activityDescription ?? t.progress?.line;
         return {
           id: t.id,
           title: t.title,
@@ -155,6 +156,7 @@ const directoryRoute = HttpRouter.add(
                 ? "finished"
                 : "idle",
           pending: t.pendingRuntimeRequest != null,
+          ...(doing && { doing }),
         };
       });
     return withLinkExpiry(

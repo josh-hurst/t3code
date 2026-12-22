@@ -5,8 +5,6 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
-  AuthAdministrativeClientScopes,
-  AuthStandardClientScopes,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProviderDriverKind,
@@ -408,36 +406,34 @@ it.effect("pairs a client with a linked environment only for one that may hand o
   }).pipe(Effect.scoped),
 );
 
-it.effect("keeps mission choices and queue receipts in the administrative session", () =>
+it.effect("only an operator can start autonomous Discovery sessions", () =>
   Effect.gen(function* () {
-    const tag = WS_METHODS.discoveryMissions;
+    const tag = WS_METHODS.discoverySetBoard;
     const group = WsRpcGroup.omit(
       ...[...WsRpcGroup.requests.keys()].filter(
         (key): key is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof tag> => key !== tag,
       ),
     );
-    let reads = 0;
+    let starts = 0;
     const handler = group.toLayerHandler(tag, () =>
       Effect.sync(() => {
-        reads++;
-        return { source: "unpaired" as const };
+        starts++;
       }),
     );
     const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
       RpcTest.makeClient(group).pipe(
         Effect.provide(Layer.merge(handler, RpcAuthorization.layer(scopes))),
       );
-    const params = { projectId: ProjectId.make("research") };
-    for (const scopes of [[AuthOrchestrationReadScope] as const, AuthStandardClientScopes]) {
-      const client = yield* clientWith(scopes);
-      expect(yield* client[tag](params).pipe(Effect.flip)).toMatchObject({
-        _tag: "EnvironmentAuthorizationError",
-      });
-    }
-    expect(reads).toBe(0);
-    const owner = yield* clientWith(AuthAdministrativeClientScopes);
-    expect(yield* owner[tag](params)).toEqual({ source: "unpaired" });
-    expect(reads).toBe(1);
+    const params = { projectId: ProjectId.make("research"), on: true };
+    const reader = yield* clientWith([AuthOrchestrationReadScope]);
+    expect(yield* reader[tag](params).pipe(Effect.flip)).toMatchObject({
+      _tag: "EnvironmentAuthorizationError",
+      requiredPermission: AuthOrchestrationOperateScope,
+    });
+    expect(starts).toBe(0);
+    const operator = yield* clientWith([AuthOrchestrationOperateScope]);
+    yield* operator[tag](params);
+    expect(starts).toBe(1);
   }).pipe(Effect.scoped),
 );
 

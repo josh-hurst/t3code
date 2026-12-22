@@ -1,490 +1,499 @@
-import { discoveryWayCounts } from "@t3tools/client-runtime/state/discovery";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type {
-  DiscoveryBoard,
-  DiscoveryIdea,
-  DiscoveryWay,
-  EnvironmentId,
+  DiscoveryIdeaDetail,
+  DiscoveryNeed,
+  DiscoveryRunning,
+  DiscoverySteerInput,
 } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
-import type { ReactNode } from "react";
+import { formatModelSlugName } from "@t3tools/shared/model";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
+import { T, useGT, useMessages } from "gt-react";
+import { ArrowUpRightIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
-import { cn } from "../../lib/utils";
-import { discoveryEnvironment } from "../../state/discovery";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
+import { discoveryEnvironment } from "../../state/discovery";
+import { useEnvironmentQuery } from "../../state/query";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
-import { DiscoveryInbox } from "./DiscoveryInbox";
 import {
-  DISCOVERY_ENDING_BADGE,
-  DISCOVERY_ENDING_LABEL,
-  discoveryActions,
-  discoveryNext,
-  type discoveryRequests,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogTitle,
+} from "../ui/dialog";
+import { Textarea } from "../ui/textarea";
+import { DiscoveryArchive } from "./DiscoveryArchive";
+import { ConversationLink } from "./DiscoveryConversations";
+import {
+  ideaSummary,
+  kindLabel,
+  outcomeLabel,
+  outcomeTone,
+  statusLabel,
+  statusTone,
 } from "./discoveryBoard.logic";
-import { DiscoveryReplyBox, DiscoveryTalkList, useDiscoveryTell } from "./DiscoveryReply";
-import { DiscoveryPayoffLine, DiscoveryStatusPill, DiscoverySteps } from "./DiscoveryTile";
-import { DiscoveryIdeaHistory } from "./DiscoveryTimeline";
+import { DiscoveryEffort } from "./DiscoveryEffort";
+import { DiscoveryRequest } from "./DiscoveryNeeds";
+import type { DiscoveryActions } from "./useDiscoveryActions";
 
-function Stamp({
-  value,
+type Session = DiscoveryIdeaDetail["sessions"][number];
+
+const RELATIVE_FILE = /^(?!.*(?:^|\/)\.\.(?:\/|$))[\w.-]+(?:\/[\w.-]+)+$/;
+
+function Text({
   label,
-  warn = false,
+  text,
+  project,
 }: {
-  readonly value: ReactNode;
-  readonly label: ReactNode;
-  readonly warn?: boolean;
+  readonly label?: ReactNode;
+  readonly text: string | undefined;
+  readonly project: EnvironmentProject;
 }) {
+  if (!text) return null;
   return (
-    <div className="rounded-md border bg-secondary px-2.5 py-2">
-      <div className={cn("text-base font-semibold", warn && "text-warning-foreground")}>
-        {value}
-      </div>
-      <div className="text-2xs text-muted-foreground">{label}</div>
+    <div className="min-w-0 wrap-anywhere">
+      {label ? <h4 className="text-xs font-medium text-muted-foreground">{label}</h4> : null}
+      <ChatMarkdown text={text} cwd={project.workspaceRoot} environmentId={project.environmentId} />
     </div>
   );
 }
 
-function WayChip({ way }: { readonly way: DiscoveryWay }) {
-  const gt = useGT();
-  const attempts = gt`${plural(
-    { count: way.attempts },
-    {
-      one: part`${{ count: way.attempts }} attempt`,
-      other: part`${{ count: way.attempts }} attempts`,
-    },
-  )}`;
-  const note =
-    way.state === "untried"
-      ? way.source === "user"
-        ? gt`your hunch · never run`
-        : way.source === "rescuer"
-          ? gt`found by a rescue round · never run`
-          : gt`never run`
-      : way.note === undefined
-        ? attempts
-        : `${attempts} · ${way.note}`;
+/** A path opens in the files viewer when it is on this machine. Elsewhere it is only named. */
+function Files({
+  files,
+  project,
+  elsewhere,
+}: {
+  readonly files: ReadonlyArray<string>;
+  readonly project: EnvironmentProject;
+  readonly elsewhere: boolean;
+}) {
   return (
-    <span
-      className={cn(
-        "rounded-md border px-2 py-0.5 text-xs",
-        way.state === "closed" && "border-transparent bg-secondary",
-        way.state === "open" && "border-info/70",
-        way.state === "untried" &&
-          (way.source === "user"
-            ? "border-dashed border-warning/70"
-            : "border-dashed text-muted-foreground"),
-      )}
-    >
-      {way.name}
-      <span
-        className={cn(
-          "ml-1.5",
-          way.state === "closed" && "text-destructive-foreground",
-          way.state === "open" && "text-info-foreground",
-          way.state === "untried" && way.source === "user" && "text-warning-foreground",
-        )}
-      >
-        {note}
-      </span>
-    </span>
+    <ul className="space-y-0.5 wrap-anywhere">
+      {files.map((file) => (
+        <li key={file}>
+          {!elsewhere && RELATIVE_FILE.test(file) ? (
+            <ChatMarkdown
+              inline
+              text={`[${file}](./${file})`}
+              cwd={project.workspaceRoot}
+              environmentId={project.environmentId}
+            />
+          ) : (
+            <code className="text-xs">{file}</code>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function EvidenceSource({
-  source,
-  cwd,
-  environmentId,
+function SessionReport({
+  session,
+  project,
 }: {
-  readonly source: string;
-  readonly cwd: string;
-  readonly environmentId: EnvironmentId;
+  readonly session: Session;
+  readonly project: EnvironmentProject;
 }) {
-  const links = source.split(", ");
-  const toLink = (target: string) => {
-    if (/^t3-thread:\/\/v2\/[\w:./%-]+$/.test(target)) return `[](${target})`;
-    if (
-      /^(?:[\w.-]+\/)+[\w.-]+\.[\w-]+(?::\d+)?$/.test(target) &&
-      !target.split("/").includes("..")
-    )
-      return `[${target}](./${target})`;
-    return undefined;
-  };
-  const markdown = links.map(toLink);
+  const { report } = session;
+  if (!report) return null;
+  const { learned, tried, statement, weakest, next, files, sources } = report;
   return (
-    <div className="mt-0.5 text-2xs text-muted-foreground [overflow-wrap:anywhere]">
-      {markdown.every(Boolean) ? (
-        <ChatMarkdown inline environmentId={environmentId} text={markdown.join(" · ")} cwd={cwd} />
-      ) : (
-        source
-      )}
-    </div>
-  );
-}
-
-function Evidence({
-  idea,
-  cwd,
-  environmentId,
-}: {
-  readonly idea: DiscoveryIdea;
-  readonly cwd: string;
-  readonly environmentId: EnvironmentId;
-}) {
-  const gt = useGT();
-  const dimensions = [
-    ["validity", gt`Scientific validity`],
-    ["magnitude", gt`Size of the effect`],
-    ["applicability", gt`Real-world applicability`],
-    ["commercial", gt`Commercial potential`],
-    ["potential", gt`Room to improve`],
-  ] as const;
-  return (
-    <details open={!!idea.assessment} className="group text-xs">
-      <summary className="cursor-pointer text-sm font-semibold">
-        <T>Evidence and potential</T>
-        {!idea.assessment ? (
-          <span className="ml-2 text-xs font-normal text-muted-foreground">
-            <T>Not assessed</T>
-          </span>
-        ) : null}
+    <details className="mt-1.5">
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+        <T>Full report</T>
       </summary>
-      <dl className="mt-1 mb-0 divide-y divide-border">
-        {dimensions.map(([key, label]) => {
-          const entry = idea.assessment?.[key];
-          return (
-            <div
-              key={key}
-              className="grid gap-0.5 py-1.5 @sm/discovery:grid-cols-[minmax(7rem,30%)_1fr] @sm/discovery:gap-3"
-            >
-              <dt className="font-medium text-muted-foreground">{label}</dt>
-              <dd className="m-0 min-w-0 [overflow-wrap:anywhere]">
-                {entry ? (
-                  entry.summary
-                ) : (
-                  <span className="text-muted-foreground">
-                    <T>Unknown</T>
-                  </span>
-                )}
-                {entry?.source ? (
-                  <EvidenceSource environmentId={environmentId} source={entry.source} cwd={cwd} />
-                ) : null}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      <div className="mt-2 space-y-3">
+        <Text label={<T>Claim</T>} text={statement} project={project} />
+        <Text label={<T>What it learned</T>} text={learned} project={project} />
+        {tried?.length ? (
+          <div>
+            <h4 className="text-xs font-medium text-muted-foreground">
+              <T>What it tried</T>
+            </h4>
+            <ul className="mt-1 space-y-1.5 wrap-anywhere">
+              {tried.map(({ approach, result }) => (
+                <li key={`${approach}\n${result}`}>
+                  <span className="font-medium">{approach}</span>
+                  <span className="block text-muted-foreground">{result}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <Text label={<T>Weakest point</T>} text={weakest} project={project} />
+        <Text label={<T>What it would do next</T>} text={next} project={project} />
+        {files?.length ? (
+          <div>
+            <h4 className="text-xs font-medium text-muted-foreground">
+              <T>Files</T>
+            </h4>
+            <Files files={files} project={project} elsewhere={!!session.environmentId} />
+          </div>
+        ) : null}
+        {sources?.length ? (
+          <Text
+            label={<T>Sources</T>}
+            text={sources.map((source) => `- ${source}`).join("\n")}
+            project={project}
+          />
+        ) : null}
+      </div>
     </details>
   );
 }
 
-/** One idea opened up: the effort the server counted, every way named for it, and how it ended. */
-export function DiscoveryIdeaView({
-  cwd,
-  environmentId,
-  board,
-  requests,
-  idea,
-  canOperate,
+/** What the thread of an unfinished session is doing, in the words the board lists it under. */
+function LiveBadge({ activity }: { readonly activity: DiscoveryRunning | undefined }) {
+  if (activity?.unreachable) {
+    return (
+      <Badge variant="secondary">
+        <T>Not confirmed</T>
+      </Badge>
+    );
+  }
+  if (activity?.asks) {
+    return (
+      <Badge variant="warning">
+        <T>Asks you something</T>
+      </Badge>
+    );
+  }
+  if (activity?.idle) {
+    return (
+      <Badge variant="secondary">
+        <T>Open but not working</T>
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="info">
+      <T>Running</T>
+    </Badge>
+  );
+}
+
+function SessionRow({
+  session,
+  activity,
+  project,
 }: {
-  readonly environmentId: EnvironmentId;
-  readonly cwd: string;
-  readonly board: DiscoveryBoard;
-  readonly requests: ReturnType<typeof discoveryRequests>;
-  readonly idea: DiscoveryIdea;
-  readonly canOperate: boolean;
+  readonly session: Session;
+  readonly activity: DiscoveryRunning | undefined;
+  readonly project: EnvironmentProject;
+}) {
+  const m = useMessages();
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { kind, outcome, model, effort, threadId, startedAt, endedAt, headline, title } = session;
+  const minutes = session.minutes ?? (endedAt ? undefined : (now - Date.parse(startedAt)) / 60_000);
+  const { environmentId } = project;
+  return (
+    <li className="px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-medium wrap-anywhere">{title ?? m(kindLabel[kind])}</span>
+        {outcome ? (
+          <Badge variant={outcomeTone[outcome]}>{m(outcomeLabel[outcome])}</Badge>
+        ) : endedAt ? null : (
+          <LiveBadge activity={activity} />
+        )}
+        {threadId ? (
+          <ConversationLink
+            via={environmentId}
+            environmentId={session.environmentId ?? environmentId}
+            id={threadId}
+            title={title ?? m(kindLabel[kind])}
+            className="ml-auto flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <T>Thread</T>
+            <ArrowUpRightIcon className="size-3.5" aria-hidden="true" />
+          </ConversationLink>
+        ) : null}
+      </div>
+      {headline ? <p className="mt-0.5 wrap-anywhere">{headline}</p> : null}
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        {[
+          formatDateTimeTimestamp(startedAt, timestampFormat),
+          model ? formatModelSlugName(model) : null,
+          effort,
+          minutes === undefined ? null : formatDuration(minutes * 60_000, m),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <SessionReport session={session} project={project} />
+    </li>
+  );
+}
+
+function Standing({
+  detail,
+  project,
+}: {
+  readonly detail: DiscoveryIdeaDetail;
+  readonly project: EnvironmentProject;
+}) {
+  const gt = useGT();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { idea, summary, use, doubts, file, sessions } = detail;
+  const { ending, waiting, size, sent } = idea;
+  const line = ideaSummary(idea);
+  const writer = sessions.findLast((session) => session.kind === "write");
+  return (
+    <section className="space-y-2 rounded-xl border bg-card px-4 py-3">
+      {line ? <p className="font-medium wrap-anywhere">{line}</p> : null}
+      {ending?.reopen ? (
+        <p className="text-muted-foreground wrap-anywhere">
+          {gt`Worth another look if: ${{ condition: ending.reopen }}`}
+        </p>
+      ) : null}
+      {waiting?.until ? (
+        <p className="text-muted-foreground">
+          {gt`The engine looks again ${{ when: formatDateTimeTimestamp(waiting.until, timestampFormat) }}.`}
+        </p>
+      ) : null}
+      <Text label={<T>What it means</T>} text={summary} project={project} />
+      <Text label={<T>What to do with it</T>} text={use} project={project} />
+      <Text label={<T>Remaining doubts</T>} text={doubts} project={project} />
+      {file ? (
+        <div>
+          <h4 className="text-xs font-medium text-muted-foreground">
+            <T>Write-up</T>
+          </h4>
+          <Files files={[file]} project={project} elsewhere={!!writer?.environmentId} />
+        </div>
+      ) : null}
+      {size ? (
+        <p className="text-muted-foreground wrap-anywhere">
+          {gt`Why it matters: ${{ reason: size.why }}`}
+        </p>
+      ) : null}
+      {sent ? (
+        <p className="text-muted-foreground">
+          {sent.to
+            ? gt`Sent to ${{ name: sent.to }} on ${{ when: formatDateTimeTimestamp(sent.at, timestampFormat) }}`
+            : gt`Sent on ${{ when: formatDateTimeTimestamp(sent.at, timestampFormat) }}`}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function Steer({
+  detail,
+  actions,
+}: {
+  readonly detail: DiscoveryIdeaDetail;
+  readonly actions: DiscoveryActions;
+}) {
+  const gt = useGT();
+  const [note, setNote] = useState("");
+  const { idea } = detail;
+  const disabled = !actions.canOperate || actions.busy;
+  const text = note.trim();
+  const act = async (action: DiscoverySteerInput["action"], withNote = false) => {
+    const input = { ideaId: idea.id, action, ...(withNote && text ? { note: text } : {}) };
+    if ((await actions.steer(input)) && withNote) setNote("");
+  };
+  const canPush = idea.ending || (idea.state === "waiting" && idea.waiting?.on !== "owner");
+  return (
+    <DialogFooter>
+      <div className="w-full">
+        <Textarea
+          size="sm"
+          rows={2}
+          maxLength={8000}
+          value={note}
+          disabled={!actions.canOperate}
+          aria-label={gt`Note for the researchers`}
+          placeholder={
+            canPush
+              ? gt`What should the next session know or try? (optional)`
+              : gt`Tell the researchers something, or say why you set it aside`
+          }
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </div>
+      {idea.ending ? null : (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => void act("set_aside", true)}
+        >
+          <T>Set aside</T>
+        </Button>
+      )}
+      {idea.priority ? (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => void act("unprioritize")}
+        >
+          <T>Back to normal order</T>
+        </Button>
+      ) : idea.state === "next" ? (
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => void act("first")}>
+          <T>Do this next</T>
+        </Button>
+      ) : null}
+      <Button
+        size="sm"
+        variant={canPush ? "outline" : "default"}
+        disabled={disabled || !text}
+        onClick={() => void act("note", true)}
+      >
+        <T>Add note</T>
+      </Button>
+      {canPush ? (
+        <Button
+          size="sm"
+          variant={idea.state === "found" ? "outline" : "default"}
+          disabled={disabled}
+          onClick={() => void act("push", true)}
+        >
+          <T>Work on it again</T>
+        </Button>
+      ) : null}
+      {idea.state === "found" ? (
+        <Button
+          size="sm"
+          variant={idea.sent ? "outline" : "default"}
+          disabled={disabled}
+          onClick={() => void act(idea.sent ? "unsent" : "sent")}
+        >
+          {idea.sent ? <T>Mark as not sent</T> : <T>Mark as sent</T>}
+        </Button>
+      ) : null}
+    </DialogFooter>
+  );
+}
+
+/** One idea opened up: where it stands and why, then every session that led there. */
+export function DiscoveryIdeaView({
+  ideaId,
+  actions,
+  project,
+  needs,
+}: {
+  readonly ideaId: string;
+  readonly actions: DiscoveryActions;
+  readonly project: EnvironmentProject;
+  readonly needs: ReadonlyArray<DiscoveryNeed>;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const now = Date.parse(`${useNowMinute()}:00Z`);
-  const setIdea = useAtomCommand(discoveryEnvironment.setIdea);
-  const tell = useDiscoveryTell(environmentId, board.projectId);
-  const ways = discoveryWayCounts(idea);
-  const decisions = board.decisions.filter((decision) => decision.ideaId === idea.id);
-  const talk = board.talk.filter(
-    (line) => line.ideaId === idea.id && line.decisionId === undefined,
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { environmentId, projectId } = actions;
+  const query = useEnvironmentQuery(
+    discoveryEnvironment.idea({ environmentId, input: { projectId, ideaId } }),
+    m,
   );
-  const updates = (board.updates ?? []).filter((update) => update.ideaId === idea.id);
-  const ending = idea.ending;
-  const actions = discoveryActions(
-    {
-      ideas: ending ? [] : [idea],
-      decisions,
-      errands: board.errands.filter((item) => item.ideaId === idea.id),
-    },
-    requests.filter(
-      (request) =>
-        !ending &&
-        idea.threadId &&
-        (request.id === idea.threadId || request.workers?.has(idea.threadId)),
-    ),
+  const running = useEnvironmentQuery(
+    discoveryEnvironment.running({ environmentId, input: { projectId } }),
+    m,
   );
-  const latest = updates[0];
-  const sameReport = !ending && latest?.after !== undefined && latest.after === idea.headline;
-  const sameEnd =
-    ending &&
-    latest &&
-    (latest.kind === "ended" || latest.kind === "win") &&
-    latest.after &&
-    ending.reason.startsWith(latest.after);
-  const history = sameReport || sameEnd ? updates.slice(1) : updates;
-  const background = [
-    ending && idea.detail !== ending.reason ? idea.detail : undefined,
-    idea.about !== ending?.reason && idea.about !== idea.detail ? idea.about : undefined,
-  ].filter((text): text is string => !!text);
-  const goal = board.goals.find((candidate) => candidate.id === idea.goalId);
-  const next = discoveryNext(idea, goal);
-  const act = (action: "shelve" | "reopen") =>
-    void setIdea({
-      environmentId,
-      input: { projectId: board.projectId, ideaId: idea.id, action },
-    });
+  const detail = query.data;
+  if (!detail) {
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>
+            <T>Idea</T>
+          </DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <p className="text-sm text-muted-foreground" role="status">
+            {query.error ?? gt`Loading…`}
+          </p>
+        </DialogPanel>
+      </>
+    );
+  }
+  const { idea, question, why, notes, sessions, hasArchive } = detail;
+  const asked = needs.filter((need) => need.ideaId === idea.id);
   return (
     <>
       <DialogHeader>
         <div className="mr-7 flex flex-wrap items-center gap-2">
-          <DialogTitle>{idea.name}</DialogTitle>
-          {idea.withdrawn ? (
-            <Badge variant="destructive">
-              <T>Evidence unavailable</T>
-            </Badge>
-          ) : ending === undefined ? (
-            <DiscoveryStatusPill status={idea.status} />
-          ) : (
-            <Badge variant={DISCOVERY_ENDING_BADGE[ending.how]}>
-              {m(DISCOVERY_ENDING_LABEL[ending.how])}
-            </Badge>
-          )}
+          <DialogTitle>{idea.title}</DialogTitle>
+          <Badge variant={statusTone(idea)}>{m(statusLabel(idea))}</Badge>
         </div>
-        {idea.withdrawn ? (
-          <p className="m-0 text-sm text-destructive-foreground">{idea.withdrawn}</p>
-        ) : null}
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          {goal && board.goals.length > 1 ? <span>{goal.name}</span> : null}
-          {idea.payoff ? (
-            <span>
-              <DiscoveryPayoffLine payoff={idea.payoff} />
-            </span>
-          ) : null}
-          <span>
-            {" "}
-            {gt`started ${{ when: formatRelativeTimeLabel(idea.createdAt, m, now) }} · last written ${{ updated: formatRelativeTimeLabel(idea.updatedAt, m, now) }}`}
-          </span>
-        </div>
+        <DialogDescription>
+          {idea.area} · <DiscoveryEffort idea={idea} />
+        </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        <div className="@container/discovery flex min-w-0 flex-col gap-4 text-row-title wrap-anywhere">
-          {ending === undefined ? null : (
-            <section>
-              <h3 className="m-0 mb-1 text-sm font-semibold">
-                <T>How it ended</T>
+        <div className="space-y-5 text-sm">
+          {asked.map((need) => (
+            <DiscoveryRequest key={need.id} need={need} actions={actions} />
+          ))}
+          <Standing detail={detail} project={project} />
+          {question !== idea.title || why ? (
+            <section className="space-y-2">
+              <h3 className="font-semibold">
+                <T>The question</T>
               </h3>
-              <div className="rounded-xl border bg-card px-4 py-3">
-                {idea.headline && idea.headline !== ending.reason ? (
-                  <p className="m-0 mb-1 text-base font-semibold">{idea.headline}</p>
-                ) : null}
-                <p className="m-0">{ending.reason}</p>
-                {ending.reopenWhen === undefined ? null : (
-                  <p className="m-0 mt-1 text-xs text-muted-foreground">
-                    <T>
-                      Pick it up again when: <Var>{ending.reopenWhen}</Var>
-                    </T>
-                  </p>
-                )}
-                {ending.leftBehind === undefined ? null : (
-                  <p className="m-0 mt-1 text-xs text-muted-foreground">
-                    <T>
-                      Left behind: <Var>{ending.leftBehind}</Var>
-                    </T>
-                  </p>
-                )}
-              </div>
-            </section>
-          )}
-          {!ending && (idea.headline || idea.detail || next) ? (
-            <section className="rounded-xl border bg-card px-4 py-3">
-              {sameReport ? (
-                <DiscoveryIdeaHistory updates={[latest]} />
-              ) : idea.headline ? (
-                <p className="m-0 text-base font-semibold">{idea.headline}</p>
-              ) : null}
-              {idea.detail && (!sameReport || latest.note !== idea.detail) ? (
-                <p className="m-0 mt-1 leading-relaxed">{idea.detail}</p>
-              ) : null}
-              {next ? (
-                <p className="m-0 mt-2 text-muted-foreground">
-                  <span className="font-medium text-foreground">
-                    <T context="label before what will be done next on an idea">Next</T>
-                  </span>{" "}
-                  {next.text}
-                </p>
-              ) : null}
+              {question === idea.title ? null : <Text text={question} project={project} />}
+              <Text text={why} project={project} />
             </section>
           ) : null}
-          {actions.count > 0 || actions.done.length > 0 ? (
-            <DiscoveryInbox
-              environmentId={environmentId}
-              board={board}
-              canOperate={canOperate}
-              actions={actions}
-            />
-          ) : null}
-          <Evidence idea={idea} cwd={cwd} environmentId={environmentId} />
-          {history.length > 0 ? (
-            <section>
-              <h3 className="m-0 mb-2 text-sm font-semibold">
-                <T>What happened</T>
-              </h3>
-              <DiscoveryIdeaHistory updates={history.slice(0, 3)} />
-              {history.length > 3 ? (
-                <details className="mt-2 text-xs">
-                  <summary className="mb-2 cursor-pointer font-medium text-muted-foreground">
-                    <T>Show earlier activity</T>
-                  </summary>
-                  <DiscoveryIdeaHistory updates={history.slice(3)} />
-                </details>
-              ) : null}
-            </section>
-          ) : null}
-          {idea.ending !== undefined ||
-          (idea.status === "waiting_on_you" && !decisions.length) ? null : (
-            <section className="rounded-xl border bg-card px-4 py-3">
-              <DiscoveryReplyBox
-                send={(text) => tell({ ideaId: idea.id }, text)}
-                canOperate={canOperate}
-                placeholder={gt`Say what to do next, push back or add a hunch. It goes to the thread working on this.`}
-                label={gt`A note about this idea`}
-                sendLabel={<T context="verb, sends a typed reply">Send</T>}
-                sentLabel={<T>Sent. The reply appears below.</T>}
-              />
-              {talk.length === 0 ? null : (
-                <div className="mt-3 border-t pt-3">
-                  <DiscoveryTalkList environmentId={environmentId} lines={talk} />
-                </div>
-              )}
-            </section>
-          )}
-          {idea.steps.length > 0 ? (
-            <section>
-              <h3 className="m-0 mb-2 text-sm font-semibold">
-                <T context="the steps of a piece of work">Steps</T>
-              </h3>
-              <div className="px-2">
-                <DiscoverySteps idea={idea} finish={goal?.finish} />
-              </div>
-            </section>
-          ) : null}
-          {background.length ? (
-            <details>
-              <summary className="mb-1 cursor-pointer text-sm font-semibold">
-                <T>Background</T>
-              </summary>
-              {background.map((text) => (
-                <p key={text} className="m-0 mt-1 leading-relaxed">
-                  {text}
-                </p>
-              ))}
-            </details>
-          ) : null}
-          <section className="rounded-xl border bg-card pb-3">
-            <div className="grid grid-cols-2 gap-2 px-4 pt-3 @xl/discovery:grid-cols-4">
-              <Stamp
-                value={`${ways.tried} / ${ways.total}`}
-                label={<T context="ways of attacking a problem">ways tried</T>}
-              />
-              <Stamp value={idea.effort.attempts} label={<T>attempts recorded</T>} />
-              <Stamp
-                value={`${idea.effort.threads} / ${idea.effort.models}`}
-                label={<T>threads / models that worked on it</T>}
-              />
-              <Stamp
-                value={
-                  idea.effort.checkedByOther ? (
-                    <T context="a second model checked the result">Yes</T>
-                  ) : (
-                    <T context="no second model checked the result">No</T>
-                  )
-                }
-                label={<T>checked by another model</T>}
-                warn={!idea.effort.checkedByOther}
-              />
-            </div>
-            <p className="m-0 px-4 pt-2 pb-3 text-xs text-muted-foreground">
-              {idea.imported === true ? (
-                <T>
-                  Imported from old threads. The ways and attempts are what an agent read there. T3
-                  Code checked which threads and models they were.
-                </T>
-              ) : (
-                <T>
-                  T3 Code counts these from the threads that wrote to the idea. An agent cannot set
-                  them.
-                </T>
-              )}
-            </p>
-            <details className="border-t px-4 pt-2">
-              <summary className="cursor-pointer text-sm font-medium">
-                <T>What was tried</T>
-              </summary>
-              <p className="m-0 mt-1 text-xs text-muted-foreground">
-                <T>
-                  A way counts as run dry after three attempts. Only a test or a source closes one.
-                </T>
+          <section>
+            <h3 className="mb-1.5 font-semibold">
+              <T>What happened</T>
+            </h3>
+            {sessions.length ? (
+              <ul className="divide-y divide-border/60 rounded-xl border bg-card">
+                {sessions.toReversed().map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    activity={running.data?.running.find((row) => row.id === session.id)}
+                    project={project}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">
+                <T>No session has worked on this yet.</T>
               </p>
-              <div className="mt-3">
-                {idea.ways.length === 0 ? (
-                  <p className="m-0 text-xs text-muted-foreground">
-                    <T>No way has been named for this idea yet.</T>
-                  </p>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap gap-1.5">
-                      {idea.ways.map((way) => (
-                        <WayChip key={way.name} way={way} />
-                      ))}
-                    </div>
-                    <p className="m-0 mt-2.5 text-xs text-muted-foreground">
-                      <T>
-                        Filled: closed by a test or a source. Outlined: tried and still open.
-                        Dashed: named and never tried.
-                      </T>
-                    </p>
-                  </>
-                )}
-              </div>
-            </details>
+            )}
           </section>
+          {notes.length ? (
+            <section>
+              <h3 className="mb-1.5 font-semibold">
+                <T>Notes</T>
+              </h3>
+              <ul className="divide-y divide-border/60 rounded-xl border bg-card">
+                {notes.toReversed().map((entry) => (
+                  <li key={`${entry.at}\n${entry.text}`} className="px-4 py-3">
+                    <p className="whitespace-pre-line wrap-anywhere">{entry.text}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {entry.by === "owner" ? gt`You` : gt`Agent`} ·{" "}
+                      {formatDateTimeTimestamp(entry.at, timestampFormat)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {hasArchive ? (
+            <section>
+              <h3 className="mb-1.5 font-semibold">
+                <T>From the previous board</T>
+              </h3>
+              <DiscoveryArchive actions={actions} ideaId={ideaId} />
+            </section>
+          ) : null}
         </div>
       </DialogPanel>
-      <DialogFooter variant="bare">
-        {ending === undefined ? (
-          <Button size="sm" variant="outline" disabled={!canOperate} onClick={() => act("shelve")}>
-            <T context="verb, puts an idea on the shelf">Shelve</T>
-          </Button>
-        ) : (
-          <Button size="sm" disabled={!canOperate} onClick={() => act("reopen")}>
-            <T context="verb, puts a shelved idea back on the board">Reopen</T>
-          </Button>
-        )}
-        {idea.threadId === undefined ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            render={
-              <Link
-                to="/$environmentId/$threadId"
-                params={{ environmentId, threadId: idea.threadId }}
-              />
-            }
-          >
-            <T>Open thread</T>
-          </Button>
-        )}
-      </DialogFooter>
+      <Steer detail={detail} actions={actions} />
     </>
   );
 }

@@ -1910,6 +1910,8 @@ export const layer: Layer.Layer<
       const discoveryNote = packet
         ? `\n\n${packetNote(packet)}`
         : plainMessage &&
+            projection.thread.workflowRun == null &&
+            projection.thread.lineage.relationshipToParent !== "subagent" &&
             Option.isSome(discoverySql) &&
             (yield* discoveryEnabled(discoverySql.value, projection.thread.projectId))
           ? `\n\n${DISCOVERY_TURN_NOTE}`

@@ -78,7 +78,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { applyHtmlRenderComposeToComposer } from "./files/htmlRenderCompose.logic";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import { parseDiscoveryOrigin, type UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { awaitingQuestionBannerItem } from "./chat/AwaitingQuestionBanner";
@@ -3015,6 +3015,16 @@ export default function ChatView(props: ChatViewProps) {
     if (origin === null) return null;
     if (origin.kind === "workflow") {
       const { environmentId: env, runId: run, workflow, step } = origin.run;
+      const discovery = parseDiscoveryOrigin(origin.run);
+      if (discovery) {
+        const { projectId: project, ideaId: idea } = discovery;
+        return {
+          kind: "discovery" as const,
+          title: gt`Discovery`,
+          description: gt`Open Discovery`,
+          open: (): void => void navigate({ to: "/discovery", search: { env, project, idea } }),
+        };
+      }
       const title = `${workflow} · ${step}`;
       return {
         kind: origin.kind,
@@ -3063,7 +3073,9 @@ export default function ChatView(props: ChatViewProps) {
             : {}),
           ...(originLink.kind === "workflow"
             ? { relation: { label: gt`Step of the workflow run`, actionLabel: gt`Open run` } }
-            : {}),
+            : originLink.kind === "discovery"
+              ? { relation: { label: gt`Research session`, actionLabel: originLink.description } }
+              : {}),
           ...(originLink.open === undefined ? {} : { open: openOriginStable }),
         };
   const activeThreadHasCompactableConversation = hasCompactableConversation({

@@ -410,21 +410,22 @@ import {
   StudioPlayStopInput,
 } from "./studioPlay.ts";
 import {
-  DiscoveryAnswerDecisionInput,
+  DiscoveryAddIdeaInput,
+  DiscoveryArchive,
+  DiscoveryArchiveInput,
+  DiscoveryAnswerInput,
   DiscoveryBoard,
   DiscoveryBoardsResult,
-  DiscoveryDirectory,
-  DiscoveryMissions,
   DiscoveryCloud,
   DiscoveryError,
-  DiscoveryListEndedInput,
-  DiscoveryListEndedResult,
+  DiscoveryIdeaDetail,
+  DiscoveryIdeaInput,
+  DiscoveryMachine,
+  DiscoveryMachineInput,
   DiscoveryProjectInput,
-  DiscoverySetComputeInput,
-  DiscoverySetEnabledInput,
-  DiscoverySetErrandInput,
-  DiscoverySetIdeaInput,
-  DiscoveryTellLeadInput,
+  DiscoveryRunningResult,
+  DiscoverySetBoardInput,
+  DiscoverySteerInput,
 } from "./discovery.ts";
 import {
   ServerConfigStreamEvent,
@@ -690,18 +691,17 @@ export const WS_METHODS = {
   studioPlayStart: "studioPlay.start",
   studioPlayStop: "studioPlay.stop",
 
-  discoveryBoards: "discovery.boards",
-  discoveryDirectory: "discovery.directory",
-  discoveryMissions: "discovery.missions",
+  discoverySubscribeBoards: "discovery.subscribeBoards",
   discoverySubscribeBoard: "discovery.subscribeBoard",
-  discoveryListEnded: "discovery.listEnded",
-  discoverySetEnabled: "discovery.setEnabled",
-  discoveryAnswerDecision: "discovery.answerDecision",
-  discoverySetErrand: "discovery.setErrand",
-  discoverySetIdea: "discovery.setIdea",
-  discoverySetCompute: "discovery.setCompute",
+  discoverySubscribeRunning: "discovery.subscribeRunning",
+  discoverySubscribeIdea: "discovery.subscribeIdea",
+  discoveryArchive: "discovery.archive",
+  discoveryMachine: "discovery.machine",
+  discoverySetBoard: "discovery.setBoard",
+  discoveryAddIdea: "discovery.addIdea",
+  discoverySteer: "discovery.steer",
+  discoveryAnswer: "discovery.answer",
   discoveryCloud: "discovery.cloud",
-  discoveryTellLead: "discovery.tellLead",
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
@@ -2457,10 +2457,11 @@ const WsStudioPlayStopRpc = Rpc.make(WS_METHODS.studioPlayStop, {
 
 const DiscoveryRpcError = Schema.Union([DiscoveryError, EnvironmentAuthorizationError]);
 
-const WsDiscoveryBoardsRpc = Rpc.make(WS_METHODS.discoveryBoards, {
+const WsDiscoverySubscribeBoardsRpc = Rpc.make(WS_METHODS.discoverySubscribeBoards, {
   payload: Schema.Struct({}),
   success: DiscoveryBoardsResult,
   error: DiscoveryRpcError,
+  stream: true,
 });
 
 const WsDiscoverySubscribeBoardRpc = Rpc.make(WS_METHODS.discoverySubscribeBoard, {
@@ -2470,49 +2471,49 @@ const WsDiscoverySubscribeBoardRpc = Rpc.make(WS_METHODS.discoverySubscribeBoard
   stream: true,
 });
 
-const WsDiscoveryMissionsRpc = Rpc.make(WS_METHODS.discoveryMissions, {
+const WsDiscoverySubscribeRunningRpc = Rpc.make(WS_METHODS.discoverySubscribeRunning, {
   payload: DiscoveryProjectInput,
-  success: DiscoveryMissions,
+  success: DiscoveryRunningResult,
+  error: DiscoveryRpcError,
+  stream: true,
+});
+
+const WsDiscoveryMachineRpc = Rpc.make(WS_METHODS.discoveryMachine, {
+  payload: DiscoveryMachineInput,
+  success: DiscoveryMachine,
   error: DiscoveryRpcError,
 });
 
-const WsDiscoveryDirectoryRpc = Rpc.make(WS_METHODS.discoveryDirectory, {
-  payload: Schema.Struct({
-    ...DiscoveryProjectInput.fields,
-    linkedOnly: Schema.optionalKey(Schema.Boolean),
-  }),
-  success: DiscoveryDirectory,
+const WsDiscoveryArchiveRpc = Rpc.make(WS_METHODS.discoveryArchive, {
+  payload: DiscoveryArchiveInput,
+  success: DiscoveryArchive,
   error: DiscoveryRpcError,
 });
 
-const WsDiscoveryListEndedRpc = Rpc.make(WS_METHODS.discoveryListEnded, {
-  payload: DiscoveryListEndedInput,
-  success: DiscoveryListEndedResult,
+const WsDiscoverySubscribeIdeaRpc = Rpc.make(WS_METHODS.discoverySubscribeIdea, {
+  stream: true,
+  payload: DiscoveryIdeaInput,
+  success: DiscoveryIdeaDetail,
   error: DiscoveryRpcError,
 });
 
-const WsDiscoverySetEnabledRpc = Rpc.make(WS_METHODS.discoverySetEnabled, {
-  payload: DiscoverySetEnabledInput,
+const WsDiscoverySetBoardRpc = Rpc.make(WS_METHODS.discoverySetBoard, {
+  payload: DiscoverySetBoardInput,
   error: DiscoveryRpcError,
 });
 
-const WsDiscoveryAnswerDecisionRpc = Rpc.make(WS_METHODS.discoveryAnswerDecision, {
-  payload: DiscoveryAnswerDecisionInput,
+const WsDiscoveryAddIdeaRpc = Rpc.make(WS_METHODS.discoveryAddIdea, {
+  payload: DiscoveryAddIdeaInput,
   error: DiscoveryRpcError,
 });
 
-const WsDiscoverySetErrandRpc = Rpc.make(WS_METHODS.discoverySetErrand, {
-  payload: DiscoverySetErrandInput,
+const WsDiscoverySteerRpc = Rpc.make(WS_METHODS.discoverySteer, {
+  payload: DiscoverySteerInput,
   error: DiscoveryRpcError,
 });
 
-const WsDiscoverySetIdeaRpc = Rpc.make(WS_METHODS.discoverySetIdea, {
-  payload: DiscoverySetIdeaInput,
-  error: DiscoveryRpcError,
-});
-
-const WsDiscoverySetComputeRpc = Rpc.make(WS_METHODS.discoverySetCompute, {
-  payload: DiscoverySetComputeInput,
+const WsDiscoveryAnswerRpc = Rpc.make(WS_METHODS.discoveryAnswer, {
+  payload: DiscoveryAnswerInput,
   error: DiscoveryRpcError,
 });
 
@@ -2520,11 +2521,6 @@ const WsDiscoveryCloudRpc = Rpc.make(WS_METHODS.discoveryCloud, {
   payload: Schema.Struct({}),
   success: DiscoveryCloud,
   error: EnvironmentAuthorizationError,
-});
-
-const WsDiscoveryTellLeadRpc = Rpc.make(WS_METHODS.discoveryTellLead, {
-  payload: DiscoveryTellLeadInput,
-  error: DiscoveryRpcError,
 });
 
 const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
@@ -3338,18 +3334,17 @@ export const WsRpcGroup = RpcGroup.make(
   WsStudioPlayAvailabilityRpc,
   WsStudioPlayStartRpc,
   WsStudioPlayStopRpc,
-  WsDiscoveryBoardsRpc,
-  WsDiscoveryDirectoryRpc,
-  WsDiscoveryMissionsRpc,
+  WsDiscoverySubscribeBoardsRpc,
   WsDiscoverySubscribeBoardRpc,
-  WsDiscoveryListEndedRpc,
-  WsDiscoverySetEnabledRpc,
-  WsDiscoveryAnswerDecisionRpc,
-  WsDiscoverySetErrandRpc,
-  WsDiscoverySetIdeaRpc,
-  WsDiscoverySetComputeRpc,
+  WsDiscoverySubscribeRunningRpc,
+  WsDiscoveryArchiveRpc,
+  WsDiscoveryMachineRpc,
+  WsDiscoverySubscribeIdeaRpc,
+  WsDiscoverySetBoardRpc,
+  WsDiscoveryAddIdeaRpc,
+  WsDiscoverySteerRpc,
+  WsDiscoveryAnswerRpc,
   WsDiscoveryCloudRpc,
-  WsDiscoveryTellLeadRpc,
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,

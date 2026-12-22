@@ -598,10 +598,6 @@ function resolveDraggedOrders(input: {
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
-  readonly discoveryHistory: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly history: readonly string[];
-  }>;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
@@ -804,10 +800,6 @@ function useSidebarThreads(input: {
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
-  const groupedHistory = input.discoveryHistory.reduce((sum, { environmentId, history }) => {
-    const before = olderSettledShelf.environments.get(environmentId)?.older?.before;
-    return before ? sum + history.filter((at) => at < before).length : sum;
-  }, 0);
   const shelves = deriveThreadListShelves({
     workingThreads,
     snoozedThreads,
@@ -819,10 +811,7 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: Math.max(
-      0,
-      olderSettledShelf.unloadedCount(partition.visibleThreads) - groupedHistory,
-    ),
+    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
@@ -1977,7 +1966,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeys,
     activeKeys,
   } = useSidebarThreads({
-    discoveryHistory: isSearchingThreads ? [] : researchProjects,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -2008,7 +1996,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       !group.memberProjectRefs.every((member) =>
         researchProjects.some(
           (entry) =>
-            entry.project.id === member.projectId && entry.environmentId === member.environmentId,
+            entry.ref.projectId === member.projectId &&
+            entry.ref.environmentId === member.environmentId,
         ),
       ),
   });
