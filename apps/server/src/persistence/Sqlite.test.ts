@@ -12,6 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
+import { forkMigrationManifest } from "./ForkMigrations.ts";
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 import * as SqlitePersistence from "./Sqlite.ts";
 
@@ -183,6 +184,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig",
       assert.deepEqual(yield* fs.readFile(dbPath), main);
       assert.deepEqual(yield* fs.readFile(`${dbPath}-wal`), wal);
     }).pipe(Effect.provide(layerT3Home)),
+  );
+
+  it.effect("runs pending fork migrations when upstream's are all recorded", () =>
+    Effect.gen(function* () {
+      yield* migrateTo(BUILD_MIGRATION_HEAD);
+      const { dbPath } = yield* ServerConfig.ServerConfig;
+
+      const recorded = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        return yield* sql<{ readonly migration_id: number; readonly name: string }>`
+          SELECT migration_id, name FROM t3_fork_migrations ORDER BY migration_id
+        `;
+      }).pipe(Effect.provide(SqlitePersistence.layerFromPath(dbPath)));
+
+      assert.deepStrictEqual(
+        recorded.map((row) => [row.migration_id, row.name] as const),
+        forkMigrationManifest,
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerT3Home)),
   );
 
   it.effect("opens a current T3 home while a running server owns it", () =>
