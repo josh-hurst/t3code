@@ -4079,7 +4079,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     };
     return lookup().catch(() => relativePath);
   };
-  const openMarkdownLink = (href: string, imageEmbed = false, reply?: MarkdownLinkReply) => {
+  const openMarkdownLink = (
+    href: string,
+    imageEmbed = false,
+    reply?: MarkdownLinkReply,
+    withGallery?: (source: FilePreviewSource) => FilePreviewSource,
+  ) => {
     markdownLinkRequest.current?.abort();
     const request = new AbortController();
     markdownLinkRequest.current = request;
@@ -4123,7 +4128,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           scope,
           preview.kind === "video"
             ? { video: preview.source }
-            : { file: imageEmbed ? withThreadImageGallery(preview.source) : preview.source },
+            : { file: withGallery ? withGallery(preview.source) : preview.source },
         );
       };
       const resource = "resource" in media.source ? media.source.resource : null;
@@ -4230,7 +4235,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ),
     onLinkPress: (href, reply) => onMarkdownLinkPress(href, false, reply),
     linkCustomization: enrichedThreadLinkCustomization,
-    onImagePress: (href) => onMarkdownLinkPress(href, true),
+    onImagePress: (href) => onMarkdownLinkPress(href, true, undefined, withThreadImageGallery),
     resolveImageSource,
     windowsDrivePaths,
     ...(detailRef

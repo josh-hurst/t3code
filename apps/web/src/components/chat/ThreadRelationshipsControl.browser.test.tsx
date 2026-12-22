@@ -169,7 +169,10 @@ it.each([["merge", "Could not merge back"]])(
 
     const runAction = async () => {
       if (action === "merge") {
-        await screen.getByRole("button", { name: "Merge back to source conversation" }).click();
+        // The fork's shorter top bar lets the error toast reach the button's center in this layout.
+        await screen
+          .getByRole("button", { name: "Merge back to source conversation" })
+          .click({ position: { x: 6, y: 6 } });
       } else {
         await screen.getByRole("button", { name: "More thread actions" }).click();
         await page.getByRole("menuitem", { name: "Disconnect agent session" }).click();
