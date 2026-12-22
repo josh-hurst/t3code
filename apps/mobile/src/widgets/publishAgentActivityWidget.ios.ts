@@ -3,7 +3,9 @@ import { PROJECT_FAVICON_MAX_DATA_URL_LENGTH } from "@t3tools/client-runtime/pro
 import { Atom } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import { getMessages } from "gt-react-native";
+import { Appearance } from "react-native";
+import type { MessageResolver } from "../i18n/messages";
 import { resolveProjectIconSymbol } from "../lib/projectIcon";
 import { appAtomRegistry } from "../state/atom-registry";
 import {
@@ -18,7 +20,7 @@ let last: { readonly source: AgentActivityWidgetSource; readonly publishedAt: nu
 
 export async function publishAgentActivityWidget(
   source: AgentActivityWidgetSource,
-  resolve: MessageResolver = m,
+  resolve?: MessageResolver,
 ) {
   const publishedAt = Date.now();
   last = { source, publishedAt };
@@ -33,26 +35,28 @@ export async function republishAgentActivityWidget(resolve: MessageResolver) {
 async function updateTimeline(
   source: AgentActivityWidgetSource,
   publishedAt: number,
-  resolve: MessageResolver,
+  resolve: MessageResolver | undefined,
 ) {
   const current = ++generation;
   unsubscribe?.();
   unsubscribe = undefined;
   if (!requireOptionalNativeModule("ExpoWidgets")) return;
   const { default: widget } = await import("./AgentActivityWidget");
+  const m = resolve ?? (await getMessages());
   if (generation !== current) return;
-  const timeline = agentActivityWidgetTimeline(source, publishedAt, resolve);
+  const timeline = agentActivityWidgetTimeline(source, publishedAt, m);
   const rows = source.kind === "snapshot" ? source.aggregate?.activities : undefined;
   if (!rows?.length) {
     widget.updateTimeline(timeline);
     return;
   }
 
-  const [{ projectChipIconForThreadAtom }, { environmentProjects }] = await Promise.all([
-    import("../state/entities"),
+  const [{ readThreadProjectChipImage }, { environmentProjects }] = await Promise.all([
+    import("../features/threads/useThreadChipIcons"),
     import("../state/projects"),
   ]);
   if (generation !== current) return;
+  const scheme = Appearance.getColorScheme() === "dark" ? "dark" : "light";
   const artwork = Atom.make((get) => {
     const projects = get(environmentProjects.projectsAtom);
     const icons: Record<string, string> = {};
@@ -68,8 +72,10 @@ async function updateTimeline(
         icons[key] = typeof symbol.name === "string" ? symbol.name : symbol.name.ios;
         continue;
       }
-      const uri = get(
-        projectChipIconForThreadAtom(scopeThreadRef(row.environmentId, row.threadId)),
+      const uri = readThreadProjectChipImage(
+        get,
+        scopeThreadRef(row.environmentId, row.threadId),
+        scheme,
       );
       // Asset URLs can carry temporary access tokens. Only share the cached image bytes with WidgetKit.
       if (!uri?.startsWith("data:image/") || uri.length > PROJECT_FAVICON_MAX_DATA_URL_LENGTH)

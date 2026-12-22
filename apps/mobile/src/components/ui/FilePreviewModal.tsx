@@ -1,9 +1,8 @@
 import * as Dialog from "./Dialog";
 import { requireNativeModule } from "expo";
-import { msg, useGT } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useId } from "react";
 
-import { m } from "../../i18n/messages";
 import type {
   FilePreviewModalProps,
   FilePreviewViewerProps,
@@ -35,6 +34,8 @@ function NativeFilePreview(props: {
   readonly onOpenError?: (error: unknown) => void;
   readonly onPresent?: (isFinished: () => boolean) => void;
 }) {
+  const m = useMessages();
+  const readMessages = useEffectEvent(() => m);
   const gt = useGT();
   const identifier = useId();
   const { uri, name, sourceIdentifier } = props.source;
@@ -53,7 +54,7 @@ function NativeFilePreview(props: {
     onPresent(() => NativeControls.isFilePreviewFinished(identifier));
     void NativeControls.presentFile(
       uri,
-      name ?? m(msg({ context: "noun, preview window title" })`Preview`),
+      name ?? readMessages()(msg({ context: "noun, preview window title" })`Preview`),
       sourceIdentifier ?? "",
       identifier,
     )

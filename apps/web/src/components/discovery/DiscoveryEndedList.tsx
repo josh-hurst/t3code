@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useEnvironmentQuery } from "../../state/query";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -145,7 +145,7 @@ export function DiscoveryEndedList({
                     <Badge variant="warning">{gt`Evidence withdrawn`}</Badge>
                   ) : null}
                   <span className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
-                    {formatRelativeTimeLabel(ending.at, now, m)}
+                    {formatRelativeTimeLabel(ending.at, m, now)}
                   </span>
                 </div>
                 <p className="m-0 mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">

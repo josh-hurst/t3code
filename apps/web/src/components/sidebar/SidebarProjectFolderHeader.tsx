@@ -6,9 +6,11 @@ import { CSS } from "@dnd-kit/utilities";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { memo } from "react";
+import { memo, useState } from "react";
 
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
@@ -68,6 +70,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const gt = useGT();
   const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
+  const [cutOffName, setCutOffName] = useState<string | null>(null);
   const rowId = sidebarFolderRowId(group.projectKey);
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sidebarFolderSortableId(group.projectKey),
@@ -127,9 +130,25 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
           className="size-4 shrink-0"
         />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90">
+        <SharedTooltipTrigger
+          render={
+            <span
+              ref={(name) => {
+                if (name === null) return;
+                return observeResize(name, () =>
+                  setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
+                );
+              }}
+              className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90"
+              dir={textDirection(group.displayName)}
+            />
+          }
+          label={group.displayName}
+          align="start"
+          disabled={cutOffName !== group.displayName}
+        >
           {group.displayName}
-        </span>
+        </SharedTooltipTrigger>
         {dot ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>

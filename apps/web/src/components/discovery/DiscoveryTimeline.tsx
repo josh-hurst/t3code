@@ -32,7 +32,8 @@ import { useState, type ReactNode } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { formatFullTimestamp, formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { formatFullTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -161,8 +162,8 @@ function Time({ at, snapshot = false }: { readonly at: string; readonly snapshot
         }
       >
         {snapshot
-          ? gt`Updated ${{ when: formatRelativeTimeLabel(at, now, m) }}`
-          : formatRelativeTimeLabel(at, now, m)}
+          ? gt`Updated ${{ when: formatRelativeTimeLabel(at, m, now) }}`
+          : formatRelativeTimeLabel(at, m, now)}
       </TooltipTrigger>
       <TooltipPopup>{formatFullTimestamp(at, format)}</TooltipPopup>
     </Tooltip>

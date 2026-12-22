@@ -21,7 +21,7 @@ import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2Pe
 
 // Older coordinators could finish before their first write to the board. Only
 // recognize their assignment, never a keyword in a title or a later reply.
-export function discoveryAssignment(opening: string) {
+function discoveryAssignment(opening: string) {
   return (
     discoveryPacket(opening) !== undefined ||
     /^(?:You are the coordinator of one hill climb in this project\. The climb's slug is |You are the dedicated subject deputy for the [\w-]+ candidate search .{0,180} under Discovery campaign, goal |Import these threads into this project's Discovery board\.)/.test(

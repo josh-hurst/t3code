@@ -37,6 +37,14 @@ describe("OtelEnvironment", () => {
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
+    {
+      name: "trims whitespace around keys and values without touching encoded spaces",
+      env: {
+        OTEL_RESOURCE_ATTRIBUTES: "team=core, host.name = build-7 ,message=%20kept%20",
+      },
+      resourceAttributes: { team: "core", "host.name": "build-7", message: " kept " },
+      warnings: [],
+    },
   ])("resource attributes: $name", ({ env, resourceAttributes, warnings }) =>
     Effect.gen(function* () {
       const resolved = yield* load(env);
@@ -220,46 +228,9 @@ describe("OtelEnvironment", () => {
   });
 });
 
-describe("isRelayTracingEnabled", () => {
-  it("is always disabled regardless of environment flags", () => {
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({}));
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ T3CODE_TELEMETRY_ENABLED: "true" }));
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ OTEL_SDK_DISABLED: "true" }));
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "true",
-        T3CODE_OTEL_SDK_DISABLED: "false",
-      }),
-    );
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "true",
-      }),
-    );
+describe("telemetry in this fork", () => {
+  it("is always off", () => {
+    assert.isFalse(OtelEnvironment.isRelayTracingEnabled());
+    assert.strictEqual(OtelEnvironment.resolveTelemetryStatus().effectiveTier, "off");
   });
-
-  it.effect("product opt-out beats SDK enable without disabling user-configured tracing", () =>
-    Effect.gen(function* () {
-      const env = {
-        T3CODE_TELEMETRY_ENABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "false",
-        OTEL_SDK_DISABLED: "true",
-        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://user.example.test/v1/traces",
-      };
-      assert.isFalse(OtelEnvironment.isRelayTracingEnabled(env));
-
-      const otel = yield* load(env);
-      assert.isFalse(otel.disabled);
-      assert.deepStrictEqual(
-        otel.traces,
-        OtelEnvironment.OtelSignal.Export({
-          url: env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
-          variable: "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-          protocol: "http/protobuf",
-          headers: undefined,
-        }),
-      );
-    }),
-  );
 });

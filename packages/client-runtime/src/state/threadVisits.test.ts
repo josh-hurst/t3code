@@ -1,12 +1,33 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { it as effectIt } from "@effect/vitest";
+import {
+  EnvironmentId,
+  ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2ShellStreamItem,
+  ThreadId,
+  type OrchestrationV2Command,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import type { VisitThreadInput } from "../operations/commands.ts";
-import { claimThreadOpen } from "./threadSearch.ts";
-import { createThreadVisitTracker } from "./threadVisits.ts";
+import { recordRpcStream } from "../../testkit/story/Runner.ts";
+import * as Story from "../../testkit/story/Story.ts";
+import * as EnvironmentShells from "./environmentShells.ts";
+import { v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { makeThreadOpenLedger, ThreadOpens } from "./threadSearch.ts";
+import { createThreadVisitTracker, layer, ThreadViewing, ThreadVisits } from "./threadVisits.ts";
 
 const environmentId = EnvironmentId.make("env-visits");
 
@@ -24,7 +45,6 @@ function at(seconds: number) {
   return `2026-01-01T00:00:${String(seconds).padStart(2, "0")}.000Z`;
 }
 
-// claimThreadOpen dedupes per thread in module state, so each test opens its own thread.
 function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> | null) {
   vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
   const threadId = ThreadId.make(threadName);
@@ -42,7 +62,9 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
   let pendingResult: Effect.Effect<void, string> | undefined;
   const attempts: Array<VisitThreadInput> = [];
   const sessionGenerationAtom = Atom.make(1);
+  const threadOpens = makeThreadOpenLedger();
   const tracker = createThreadVisitTracker({
+    threadOpens,
     threadShellAtom: () => shellAtom,
     sessionGenerationAtom: () => sessionGenerationAtom,
     visit: {
@@ -72,6 +94,7 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
   const registry = AtomRegistry.make();
   return {
     ref,
+    threadOpens,
     visits,
     stays,
     setLooking: (value: boolean) => {
@@ -157,14 +180,14 @@ it("holds nothing after a glance, and leaves the watermark where it was when not
 
 it("does not resend the open a palette pick already sent", () => {
   using t = setup("thread-palette", { updatedAt: at(10), lastVisitedAt: at(0), latestRun: null });
-  claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
+  t.threadOpens.claim(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
   t.leave(t.mount());
   expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10) }]);
 });
 
 it("keeps a mark-unread made on the open thread until new activity lands", () => {
   using t = setup("thread-unread", { updatedAt: at(10), lastVisitedAt: at(10), latestRun: null });
-  claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
+  t.threadOpens.claim(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
   let unmount = t.mount();
   t.update({ lastVisitedAt: at(5) });
   t.leave(unmount);
@@ -197,7 +220,7 @@ it("waits for the shell and records local visits for servers without tracking", 
 it("sends the open when the shell arrives after the thread is shown", () => {
   using t = setup("thread-shell-missing", null);
   const unmount = t.mount();
-  expect(claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1))).toBe(false);
+  expect(t.threadOpens.claim(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1))).toBe(false);
   expect(t.visits).toEqual([]);
 
   t.update({ updatedAt: at(10), lastVisitedAt: at(0), latestRun: null });
@@ -314,3 +337,109 @@ it("sends a fresh open when returning to a thread within the ten-minute dedupe w
     { threadId: t.ref.threadId, visitedAt: at(10), opened: true },
   ]);
 });
+
+const encodeShellStreamItem = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellStreamItem));
+
+effectIt.effect(
+  "tracks a thread as a service through real runtime, retrying a rejected open and marking read on leaving",
+  () => {
+    const box = Story.Host.define("env-visits-service", {
+      label: "Visits Box",
+      httpBaseUrl: "https://env-visits-service.example.test",
+    });
+    const threadId = ThreadId.make("thread-service");
+    const thread = { ...v2ThreadShell, id: threadId };
+    let rejectNextVisit = true;
+
+    return Story.make({ name: "thread-visits-service", hosts: [box] })(
+      Story.Client.registerBearer(box),
+      Story.Client.awaitConnected(box, { minGeneration: 1 }),
+      Story.do("reject the open, reconnect, look at the thread and leave it", (state) =>
+        Effect.gen(function* () {
+          const host = state.host(box);
+          const commands = yield* Queue.unbounded<OrchestrationV2Command>();
+          const viewing = yield* SubscriptionRef.make(false);
+          const shellStream = yield* recordRpcStream(
+            host,
+            ORCHESTRATION_V2_WS_METHODS.subscribeShell,
+            { encode: encodeShellStreamItem },
+          );
+          host.setRpcHandler(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, ({ socket, request }) =>
+            Effect.gen(function* () {
+              const command = request.payload as OrchestrationV2Command;
+              yield* Queue.offer(commands, command);
+              if (rejectNextVisit) {
+                rejectNextVisit = false;
+                socket.sendExitDie(request.id, "rejected");
+              } else {
+                socket.sendExitSuccess(request.id, { sequence: 2 });
+              }
+            }),
+          );
+          const visitsLayer = layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                state.runtimeLayer(),
+                Layer.succeed(ThreadViewing, { changes: SubscriptionRef.changes(viewing) }),
+                ThreadOpens.layer,
+              ),
+            ),
+          );
+          const services = yield* Layer.build(visitsLayer);
+          const visits = Context.get(services, ThreadVisits);
+          const shells = Context.get(state.runtimeContext(), EnvironmentShells.EnvironmentShells);
+
+          const shellAt = (snapshotSequence: number, seconds: number) => ({
+            kind: "snapshot" as const,
+            snapshot: {
+              ...v2ShellSnapshot,
+              snapshotSequence,
+              threads: [
+                {
+                  ...thread,
+                  updatedAt: DateTime.makeUnsafe(at(seconds)),
+                  lastVisitedAt: DateTime.makeUnsafe(at(0)),
+                },
+              ],
+            },
+          });
+          const awaitShell = (sequence: number) =>
+            shells.changes(box.environmentId).pipe(
+              Stream.filter((current) =>
+                Option.exists(current.snapshot, (snap) => snap.snapshotSequence >= sequence),
+              ),
+              Stream.runHead,
+            );
+
+          // Opening marks nothing read, even while nobody looks.
+          const tracking = yield* visits
+            .track({ environmentId: box.environmentId, threadId })
+            .pipe(Effect.forkScoped);
+          const subscription = yield* shellStream.take();
+          subscription.send(shellAt(1, 10), { kind: "synchronized" });
+          const open = { type: "thread.visit", threadId, visitedAt: at(0), opened: true };
+          expect(yield* Queue.take(commands)).toMatchObject(open);
+
+          // A rejected open waits for a newer session, whatever the shell does meanwhile.
+          subscription.send(shellAt(2, 20));
+          yield* awaitShell(2);
+          yield* TestClock.adjust("10 seconds");
+          expect(yield* Queue.size(commands)).toBe(0);
+          yield* Story.Client.reconnect(box, { minGeneration: 2 }).run(state);
+          expect(yield* Queue.take(commands)).toMatchObject(open);
+
+          yield* SubscriptionRef.set(viewing, true);
+          yield* TestClock.adjust("1 second");
+          expect(yield* Queue.size(commands)).toBe(0);
+          yield* Fiber.interrupt(tracking);
+          expect(yield* Queue.take(commands)).toMatchObject({
+            type: "thread.visit",
+            threadId,
+            visitedAt: at(20),
+            stay: { lookedMs: 1_000 },
+          });
+        }),
+      ),
+    );
+  },
+);

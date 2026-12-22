@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import type { OtlpEndpointSource } from "@t3tools/contracts";
+import type { OtlpEndpointSource, ServerTelemetryStatus } from "@t3tools/contracts";
 
 import { OtlpHeadersFromString, OtlpProtocol, type SignalExport } from "./observability.ts";
 
@@ -91,6 +91,7 @@ const resourceAttributes = Config.Record(
   Schema.StringFromUriComponent,
   Schema.StringFromUriComponent,
   RESOURCE_ATTRIBUTES,
+  { trim: true },
 ).pipe(
   Config.map((value): ResourceAttributes => ({ value })),
   Config.orElse(() =>
@@ -318,35 +319,13 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
   Effect.orDie,
 );
 
-// Variables CI services set on their runners. `CI=false` or `CI=0` means not CI.
-const CI_VARIABLES = [
-  "CI",
-  "GITHUB_ACTIONS",
-  "GITLAB_CI",
-  "CIRCLECI",
-  "TRAVIS",
-  "BUILDKITE",
-  "JENKINS_URL",
-  "TEAMCITY_VERSION",
-  "TF_BUILD",
-  "BITBUCKET_BUILD_NUMBER",
-  "CODEBUILD_BUILD_ID",
-  "DRONE",
-  "APPVEYOR",
-] as const;
+// Telemetry and relay OTLP trace export are disabled in this fork, whatever a host has saved.
+export const resolveTelemetryStatus = (): ServerTelemetryStatus => ({
+  effectiveTier: "off",
+  configuredTier: "off",
+});
 
-/**
- * CI runs are not installs, so telemetry is off there unless `T3CODE_TELEMETRY_ENABLED` says otherwise.
- * @public The fork's disabled analytics no longer calls this; kept to match upstream.
- */
-export const isCiEnvironment = (env: Readonly<Record<string, string | undefined>>) =>
-  CI_VARIABLES.some((name) => {
-    const value = env[name]?.trim().toLowerCase();
-    return value !== undefined && value !== "" && value !== "false" && value !== "0";
-  });
-
-// Relay OTLP trace export is disabled in this fork.
-export const isRelayTracingEnabled = (_env: Readonly<Record<string, string | undefined>>) => false;
+export const isRelayTracingEnabled = () => false;
 
 export type SignalName = "traces" | "metrics" | "logs";
 

@@ -12,6 +12,7 @@ type WorkingThreadInput = Pick<
   | "hasPendingApprovals"
   | "hasPendingUserInput"
   | "pendingSubagentRequest"
+  | "pendingGuestMessageCount"
   | "interactionMode"
   | "latestRun"
   | "runtime"
@@ -19,6 +20,12 @@ type WorkingThreadInput = Pick<
 >;
 
 export function isThreadWorking(thread: WorkingThreadInput): boolean {
+  if ((thread.pendingGuestMessageCount ?? 0) > 0) return false;
+  return isThreadRunWorking(thread);
+}
+
+/** Like `isThreadWorking`, but a pending guest request does not pause the run itself. */
+export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return false;
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
@@ -67,7 +74,7 @@ const ORDER_CLOCK_SKEW_MS = 60_000;
 // Shells are immutable, so an unchanged row keeps its key while others stream updates.
 const inboxKeys = new WeakMap<InboxThreadInput, { at: number | undefined; key: string }>();
 
-export function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
+function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {
   const cached = inboxKeys.get(thread);
   if (cached !== undefined && cached.at === observedReturnAt) return cached.key;
   const key = computeInboxThreadSortKey(thread, observedReturnAt);
@@ -119,12 +126,11 @@ const originReturns = new Map<string, number>();
 // This client then uses the return it saw before. A client that never saw it uses the formation
 // time: the latest place the thread could have had, and exact when it opened the child mid-run.
 function inboxOriginAt(thread: InboxThreadInput, formedAt: number): number {
-  const run = [thread.latestRun?.requestedAt, thread.latestRun?.completedAt].map(
-    (at) => toSortableTimestamp(at ?? undefined) ?? 0,
-  );
+  const requestedAt = toSortableTimestamp(thread.latestRun?.requestedAt ?? undefined) ?? 0;
+  const completedAt = toSortableTimestamp(thread.latestRun?.completedAt ?? undefined) ?? 0;
   const key = `${thread.environmentId}:${thread.id}:${formedAt}`;
-  if (run.some((at) => at > formedAt)) return originReturns.get(key) ?? formedAt;
-  const returnedAt = Math.max(...run);
+  if (requestedAt > formedAt || completedAt > formedAt) return originReturns.get(key) ?? formedAt;
+  const returnedAt = requestedAt > completedAt ? requestedAt : completedAt;
   if (formedAt !== Number.POSITIVE_INFINITY) originReturns.set(key, returnedAt);
   return returnedAt;
 }
@@ -184,6 +190,7 @@ export function createInboxReturnTracker() {
   let lastWorkingKeys: ReadonlySet<string> | null = null;
   const orderedAts = new Map<string, string | null>();
   const returns = new Map<string, number>();
+  let observed: ((thread: ThreadKeyInput) => number | undefined) | null = null;
   return {
     observe(
       threads: ReadonlyArray<
@@ -194,31 +201,42 @@ export function createInboxReturnTracker() {
         lastWorkingKeys = null;
         orderedAts.clear();
         returns.clear();
+        observed = null;
         return () => undefined;
       }
       // oxlint-disable-next-line effecttsgo/global-date -- Return order compares wall-clock times across web and native clients.
       const at = Date.now();
       const working = new Set<string>();
       const present = new Set<string>();
+      let returnsChanged = false;
       for (const thread of threads) {
         const key = keyOf(thread);
         present.add(key);
         if (isThreadWorking(thread)) working.add(key);
-        else if (lastWorkingKeys?.has(key)) returns.set(key, at);
+        else if (lastWorkingKeys?.has(key)) {
+          returns.set(key, at);
+          returnsChanged = true;
+        }
         // A move seen after the return replaces it, whatever the client and server clocks say.
         const orderedAt = thread.activeOrderAt ?? null;
-        if (orderedAts.has(key) && orderedAts.get(key) !== orderedAt) returns.delete(key);
+        if (orderedAts.has(key) && orderedAts.get(key) !== orderedAt && returns.delete(key)) {
+          returnsChanged = true;
+        }
         orderedAts.set(key, orderedAt);
       }
       for (const key of orderedAts.keys()) {
         if (!present.has(key)) {
           orderedAts.delete(key);
-          returns.delete(key);
+          if (returns.delete(key)) returnsChanged = true;
         }
       }
       lastWorkingKeys = working;
-      const observed = new Map(returns);
-      return (thread) => observed.get(keyOf(thread));
+      // The same function while no return changed, so a list memoized on it does not rebuild.
+      if (observed === null || returnsChanged) {
+        const snapshot = new Map(returns);
+        observed = (thread) => snapshot.get(keyOf(thread));
+      }
+      return observed;
     },
     returnedAt: (thread: ThreadKeyInput) => returns.get(keyOf(thread)),
   };

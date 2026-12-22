@@ -151,6 +151,7 @@ function PoolFill({
     >
       {size.width > 0 && size.height > 0 ? (
         // Numeric canvas dimensions clear Android SVG geometry cached before a segment resized.
+        // The shapes are numeric too: iOS resolves percentages against the canvas size it first drew.
         <Svg width={size.width} height={size.height} accessible={false}>
           <Defs>
             {pool.refills.map(({ member }, index) => (
@@ -173,18 +174,18 @@ function PoolFill({
           {pool.refills.map(({ member, start, width }, index) => (
             <Rect
               key={member.account.key}
-              x={`${start}%`}
-              width={`${width}%`}
-              height="100%"
+              x={(size.width * start) / 100}
+              width={(size.width * width) / 100}
+              height={size.height}
               fill={`url(#${patternId}-${index})`}
             />
           ))}
           {pool.segments.map(({ member, start, width }) => (
             <Rect
               key={member.account.key}
-              x={`${start}%`}
-              width={`${width}%`}
-              height="100%"
+              x={(size.width * start) / 100}
+              width={(size.width * width) / 100}
+              height={size.height}
               fill={colorOf(member.account)}
               opacity={0.35}
             />

@@ -17,6 +17,7 @@ import { useRankedNewThreadProjectEntries } from "~/hooks/useRankedNewThreadProj
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "~/lib/chatThreadActions";
+import { readNewThreadProjectRef } from "~/lib/newThreadProject";
 import {
   buildSidebarProjectPickerEntries,
   type SidebarProjectSnapshot,
@@ -54,6 +55,8 @@ interface PickerItem {
 
 export interface SidebarNewThreadButtonProps {
   readonly projectGroups: ReadonlyArray<SidebarProjectSnapshot>;
+  /** The sidebar leaves out some environments, so the open project may not be on offer. */
+  readonly hasEnvironmentFilter: boolean;
   readonly scopeGroups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly scopedProjectGroups: ReadonlyArray<SidebarProjectSnapshot>;
   readonly boringSidebarEnabled: boolean;
@@ -71,6 +74,7 @@ export interface SidebarNewThreadButtonProps {
 
 export function SidebarNewThreadButton({
   projectGroups,
+  hasEnvironmentFilter,
   scopeGroups,
   scopedProjectGroups,
   boringSidebarEnabled,
@@ -164,15 +168,25 @@ export function SidebarNewThreadButton({
           );
         });
 
+  const directProjectGroups =
+    hasEnvironmentFilter && scopeGroups.length === 1
+      ? scopeGroups
+      : // The folder sidebar's header button always opens the picker.
+        boringSidebarEnabled && !tide
+        ? []
+        : scopedProjectGroups;
   const directScopedProjectRef = resolveScopedNewThreadProjectRef({
     shiftKey: false,
-    // The folder sidebar's header button always opens the picker.
-    scopedProjectGroups: boringSidebarEnabled && !tide ? [] : scopedProjectGroups,
+    scopedProjectGroups: directProjectGroups,
     viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
   });
   const createsDirectly =
     directScopedProjectRef !== null ||
-    shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length);
+    shouldCreateNewThreadInCurrentProject(
+      hasEnvironmentFilter,
+      scopeGroups.length,
+      projectGroups.length,
+    );
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (createsDirectly ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
@@ -199,13 +213,12 @@ export function SidebarNewThreadButton({
   const startDirectNewThread = (shiftKey: boolean) => {
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey,
-      // The folder sidebar's header button always opens the picker.
-      scopedProjectGroups: boringSidebarEnabled && !tide ? [] : scopedProjectGroups,
+      scopedProjectGroups: directProjectGroups,
       viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
     });
     if (scopedProjectRef) {
       if (isMobile) setOpenMobile(false);
-      void newThreadContext.handleNewThread(scopedProjectRef);
+      void newThreadContext.handleNewThread(readNewThreadProjectRef(scopedProjectRef));
       return;
     }
     // With no current or open project, such as when every project is archived, pick one.
@@ -213,7 +226,7 @@ export function SidebarNewThreadButton({
       activeDraftThread: newThreadContext.activeDraftThread,
       activeThread: newThreadContext.activeThread ?? undefined,
       defaultProjectRef: newThreadContext.defaultProjectRef,
-      handleNewThread: newThreadContext.handleNewThread,
+      handleNewThread: (ref) => newThreadContext.handleNewThread(readNewThreadProjectRef(ref)),
     }).then((started) => {
       if (started) {
         if (isMobile) setOpenMobile(false);
@@ -294,7 +307,9 @@ export function SidebarNewThreadButton({
         const entry = projectEntryByKey.get(item.value);
         if (!entry) return;
         void newThreadContext.handleNewThread(
-          scopeProjectRef(entry.targetProject.environmentId, entry.targetProject.id),
+          readNewThreadProjectRef(
+            scopeProjectRef(entry.targetProject.environmentId, entry.targetProject.id),
+          ),
         );
       }}
     >

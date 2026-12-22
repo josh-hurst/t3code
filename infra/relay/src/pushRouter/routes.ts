@@ -147,13 +147,17 @@ export const routes = (settings: { origin: string; accountId: string; bundleId: 
               threadId,
               environmentPublicKey: link.environmentPublicKey,
             };
-            yield* signatures.verify({ ...target, request }).pipe(
+            const proof = yield* signatures.verify({ ...target, request }).pipe(
               Effect.catchTags({
                 EnvironmentPublishSignatureInvalid: () => Effect.fail(unauthorized),
                 EnvironmentPublishSignatureExpired: () => Effect.fail(unauthorized),
               }),
             );
-            return yield* publisher.publish({ ...target, state: request.state });
+            return yield* publisher.publish({
+              ...target,
+              state: request.state,
+              proofJti: proof.jti,
+            });
           }),
         ),
       );

@@ -14,7 +14,6 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
-import { m } from "~/i18n/messages";
 import { randomUUID } from "~/lib/utils";
 import {
   rightPanelHostRef,
@@ -69,7 +68,7 @@ export function StudioPlayPanel(props: {
         ? { kind: "sent", startedAt: result.value.startedAt }
         : {
             kind: "failed",
-            message: studioPlayStartFailureMessage(squashAtomCommandFailure(result), m),
+            message: studioPlayStartFailureMessage(squashAtomCommandFailure(result), resolve),
           },
     );
   };

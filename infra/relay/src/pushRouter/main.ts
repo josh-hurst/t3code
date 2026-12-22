@@ -67,6 +67,7 @@ const config = RelayConfig.RelayConfiguration.of({
   clerkJwtAudience: "",
   managedEndpointBaseDomain: undefined,
   managedEndpointNamespace: undefined,
+  managedEndpointConnectorTokenKey: unusedSecret,
 });
 const tokenVerification = RelayTokens.layer.pipe(
   Layer.provide(CloudMintSigner.layer),

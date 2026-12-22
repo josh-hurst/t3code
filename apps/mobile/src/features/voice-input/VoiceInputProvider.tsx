@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react-native";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { AudioModule, RecordingPresets, type RecordingStatus } from "expo-audio";
@@ -20,6 +21,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { getNativeShowcaseScene } from "../showcase/nativeShowcaseScene";
 import {
+  resolveVoiceInputState,
   voiceInputBlocksSubmission,
   type VoiceTranscriber,
 } from "@t3tools/client-runtime/voice-input";
@@ -37,6 +39,7 @@ import {
 } from "./voiceDestination";
 import { subscribeAppActive } from "../../lib/appState";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
+import { whenLaunchSettled } from "../../lib/launchSettled";
 import {
   acquireAudioSession,
   activateAudioSession,
@@ -70,13 +73,19 @@ function liveDictationEnabled(): boolean {
   return !AsyncResult.isSuccess(preferences) || preferences.value.liveDictationEnabled !== false;
 }
 
-/** "checking" until the first availability probe settles; re-probed on foreground. */
+/**
+ * "checking" until the first availability probe settles; re-probed on foreground. The Android
+ * probe binds Google's speech service, so it waits until the launch splash is gone.
+ */
 export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   VoiceTranscriber | null | "checking"
 >({
   label: "mobile:voice-input:transcriber",
   initial: "checking",
-  read: () => getLocalVoiceTranscriber(liveDictationEnabled).catch(() => null),
+  read: async () => {
+    if (Platform.OS === "android") await whenLaunchSettled();
+    return getLocalVoiceTranscriber(liveDictationEnabled).catch(() => null);
+  },
 }).pipe(Atom.keepAlive);
 
 export const rawAudioChoiceAtom = Atom.make((get) => {
@@ -167,6 +176,7 @@ export const voiceInputAtom = Atom.make((get) => {
   const session: VoiceInputSession = new VoiceInputSession({
     recorder,
     retryFailedRecording: true,
+    recordingDurationMillis: () => recorder.getStatus()?.durationMillis,
     canStart: (rawAudio) =>
       rawAudio ? registry.get(rawAudioChoiceAtom) === true : registry.get(voiceInputAvailableAtom),
     getTranscriber: () => {
@@ -268,8 +278,10 @@ export function useGlobalVoiceInput() {
   const { session, audioLevels } = useAtomValue(voiceInputAtom);
   const isTranscriberAvailable = useAtomValue(voiceInputAvailableAtom);
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const m = useMessages();
   return {
     ...snapshot,
+    state: resolveVoiceInputState(snapshot.state, m),
     ownerFocused: snapshot.ownerKey !== null && snapshot.focusedOwners.has(snapshot.ownerKey),
     isAvailable: isTranscriberAvailable,
     canRetry: !snapshot.rawAudio && isTranscriberAvailable,

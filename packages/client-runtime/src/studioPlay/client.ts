@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- This browser and WebView transport runs without an Effect runtime.
 
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { DeviceFrameSink } from "../device/frame.ts";
@@ -103,7 +103,7 @@ export function createStudioPlayClient(
   events: StudioPlayEvents,
   options: StudioPlayClientOptions = {},
 ): StudioPlayClient {
-  const resolve = options.resolve ?? mFallback;
+  const resolve = options.resolve ?? mSource;
   const path = options.path ?? "/ws";
   const sink = "present" in output ? output : canvasSink(output);
 

@@ -6,8 +6,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 /**
- * `false` once the environment or a managed policy opted out. Until the desktop has read the
- * login shell, a shell-profile opt-out is still unknown, so tracing stays off.
+ * Always `false`: the fork never exports relay traces. Until the desktop has read the login shell,
+ * a shell-profile opt-out is still unknown, so tracing stays off then too.
  */
 export const allowedFor = (
   env: Readonly<Record<string, string | undefined>>,
@@ -15,7 +15,7 @@ export const allowedFor = (
 ) =>
   policy?.limits?.telemetry !== false &&
   env.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING !== "1" &&
-  isRelayTracingEnabled(env);
+  isRelayTracingEnabled();
 
 /** Relay trace export is disabled in this fork. */
 export const relayLayer = (

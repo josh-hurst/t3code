@@ -23,7 +23,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { useDiscoverySeen } from "../../state/discovery";
 import { environmentSession, sessionHasScope } from "../../state/session";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -118,7 +118,7 @@ function GoalPanel({
         {plan ? (
           <>
             <p className="m-0 leading-relaxed">{plan.standing}</p>
-            <p className="m-0 mt-1 text-xs text-muted-foreground">{gt`Updated ${{ when: formatRelativeTimeLabel(plan.at, now, m) }}`}</p>
+            <p className="m-0 mt-1 text-xs text-muted-foreground">{gt`Updated ${{ when: formatRelativeTimeLabel(plan.at, m, now) }}`}</p>
           </>
         ) : (
           <p className="m-0 leading-relaxed">{goal.goal}</p>

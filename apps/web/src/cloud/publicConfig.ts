@@ -62,10 +62,6 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
 export function setServerRelayTelemetry(_allowed: boolean | null): void {}
 
 /** Relay trace export is disabled in this fork. */
-export function relayTelemetryEnabled(): boolean | null {
-  return false;
-}
-
 export function resolveRelayTracingConfig(): {
   readonly tracesUrl: string;
   readonly tracesDataset: string;

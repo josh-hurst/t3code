@@ -6,6 +6,7 @@ import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
+import { projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
@@ -17,6 +18,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   canSnooze,
   hasQueuedTurnStart,
+  laterWhenLabel,
   QUEUED_TURN_START_GRACE_MS,
   snoozeWakeLabel,
   threadLaterAt,
@@ -40,6 +42,7 @@ import {
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type ProjectIconColor,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -103,11 +106,8 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../../state/session";
-import {
-  formatRelativeTime,
-  formatShortTimestamp,
-  parseTimestampDate,
-} from "../../timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
+import { formatShortTimestamp, parseTimestampDate } from "../../timestampFormat";
 import { resolveTideRowLead, resolveTideRowTime } from "./tideSidebar.logic";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -125,6 +125,7 @@ import {
   animateSidebarLayoutChanges,
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
+  type SidebarSection,
   resolveThreadLastVisitedAt,
   resolveWorkingStartedAt,
   sidebarRowMessagePreview,
@@ -149,7 +150,7 @@ import {
   ThreadSearchPullRequestNumber,
 } from "../ThreadStatusIndicators";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
-import { useThreadShell } from "../../state/entities";
+import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import {
   TideOwedLabel,
@@ -196,6 +197,8 @@ import {
 } from "./sidebarRowLayout";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
@@ -215,12 +218,6 @@ export type SidebarProviderEntry = Pick<
   | "acpRegistryIconUrl"
   | "models"
 >;
-function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
-  const parts = formatRelativeTime(timestamp, nowMs, resolve);
-  if (parts === null) return "";
-  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
-}
-
 function PendingSyncLabel() {
   return (
     <SharedTooltipTrigger
@@ -243,7 +240,37 @@ export function RelativeTimeLabel(props: { timestamp: string | null }) {
   const m = useMessages();
   return props.timestamp === null
     ? null
-    : compactSidebarTimeLabel(props.timestamp, Date.parse(`${nowMinute}:00.000Z`), m);
+    : formatCompactRelativeTime(props.timestamp, m, Date.parse(`${nowMinute}:00.000Z`));
+}
+
+export function SnoozeWakeLabel(props: { snoozedUntil: string }) {
+  const nowMinute = useNowMinute();
+  const m = useMessages();
+  return snoozeWakeLabel(props.snoozedUntil, { now: `${nowMinute}:00.000Z` }, m);
+}
+
+/** A search result's wake time while it is snoozed, its last activity otherwise. */
+function SearchResultTimeLabel(props: { thread: SidebarThreadSummary; showsLater: boolean }) {
+  const nowMinute = useNowMinute();
+  const laterLabel = props.showsLater
+    ? threadLaterLabel(props.thread, { now: `${nowMinute}:00.000Z` })
+    : null;
+  if (laterLabel === null)
+    return <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(props.thread)} />;
+  return (
+    <>
+      <AlarmClockIcon aria-hidden className="size-3" />
+      {laterLabel}
+    </>
+  );
+}
+
+/** When a Later row comes back, counted on the minute tick. */
+function LaterWakeLabel(props: { thread: SidebarThreadSummary; bare?: boolean }) {
+  const nowMinute = useNowMinute();
+  const label = laterWhenLabel(props.thread, { now: `${nowMinute}:00.000Z` });
+  if (label === null) return null;
+  return props.bare ? label : laterTimeText(label);
 }
 
 /** A standing check's next scheduled run, from the task bound to the thread; nothing without one. */
@@ -339,7 +366,8 @@ function WorkingDurationLabel(props: { environmentId: EnvironmentId; startedMs: 
     workingDurationShownMs(
       toServerClock(props.environmentId, secondTick.getSnapshot()) - props.startedMs,
     );
-  const shownMs = useSyncExternalStore(secondTick.subscribe, readShownMs, readShownMs);
+  const clock = visibleClock(secondTick, useOwnerWindow());
+  const shownMs = useSyncExternalStore(clock.subscribe, readShownMs, readShownMs);
   const messages = useMessages();
   return <span className="tabular-nums">{formatWorkingDurationLabel(shownMs, messages)}</span>;
 }
@@ -356,8 +384,8 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
   );
 }
 
-// The compact provider's instance badge hangs 0.1875rem past the icon's right and bottom edges.
-// A clipped line ending in it keeps that much room past its right edge without moving its items.
+// The compact provider's account tab ring reaches past the icon's right edge, and the tab hangs
+// below it. A clipped line ending in it keeps room past its right edge without moving its items.
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
 
 export function SidebarProviderStack(props: {
@@ -470,7 +498,8 @@ function SidebarThreadTooltip({
       <ThreadHoverCard
         title={thread.title}
         footer={
-          supportsMultiplePullRequests && thread.pullRequests.length > 0 ? (
+          supportsMultiplePullRequests &&
+          thread.pullRequests.some((link) => link.source !== "stack-dismissed") ? (
             <div className="border-t border-border/60 pt-2 pl-0.5 text-xs text-muted-foreground">
               <ThreadPullRequestsMiniList
                 environmentId={thread.environmentId}
@@ -527,7 +556,12 @@ function SidebarThreadTooltip({
                 className="size-3 shrink-0"
               />
             ) : null}
-            <div className="min-w-0 truncate text-foreground/75">{projectDisplayName}</div>
+            <div
+              className="min-w-0 truncate text-foreground/75"
+              dir={textDirection(projectDisplayName)}
+            >
+              {projectDisplayName}
+            </div>
           </div>
         ) : null}
         {environmentLabel ? (
@@ -536,7 +570,12 @@ function SidebarThreadTooltip({
               kind={environmentMachine}
               className="size-3 shrink-0 stroke-muted-foreground"
             />
-            <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
+            <div
+              className="min-w-0 truncate text-foreground/75"
+              dir={textDirection(environmentLabel)}
+            >
+              {environmentLabel}
+            </div>
           </div>
         ) : null}
         {thread.branch ? (
@@ -668,7 +707,13 @@ function SnoozeMenuButton(props: {
             key={preset.id}
             onClick={(event) => {
               event.stopPropagation();
-              const picked = pickSnoozePreset(presets, preset.id, timestampFormat, environmentId);
+              const picked = pickSnoozePreset(
+                presets,
+                preset.id,
+                timestampFormat,
+                environmentId,
+                messages,
+              );
               if (picked) onSnooze(picked);
             }}
           >
@@ -778,9 +823,8 @@ export function SortableThreadRow(
     transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
     isDragging: isDragging && !contextDrag,
   };
-  // The sidebar arranges rows from quiet shells, which hold still while a
-  // thread streams; reading the live shell here re-renders only this row.
-  const liveThread = useThreadShell(
+  // Quiet shells skip opens increments and running streaming-tick count/preview churn.
+  const liveThread = useQuietThreadShell(
     scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id),
   );
   // A runtime on the arranged copy but not the run-less live shell is the list's launch overlay.
@@ -858,12 +902,18 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
-function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
+export function TopStatusIcon(props: {
+  icon: keyof typeof TOP_STATUS_ICONS;
+  className?: string | undefined;
+}) {
   const Icon = TOP_STATUS_ICONS[props.icon];
-  return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
+  // Icons center on the line box; Inter's caps sit half a pixel above its middle.
+  return (
+    <Icon aria-hidden className={cn("size-3.5 shrink-0 -translate-y-[0.5px]", props.className)} />
+  );
 }
 
-function resolveThreadStatusPresentation(
+export function resolveThreadStatusPresentation(
   gt: ReturnType<typeof useGT>,
   input: {
     readonly status: ThreadListStatus;
@@ -994,7 +1044,7 @@ export function ThreadTopStatusLabel(props: {
         : null;
   return (
     <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
-      <TopStatusIcon icon={topStatus.icon} className="size-3.5" />
+      <TopStatusIcon icon={topStatus.icon} />
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
@@ -1024,8 +1074,12 @@ type SidebarThreadRowProps = {
   dragInGroup?: boolean | null | undefined;
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
+  /** Outline rows: the group's color, drawn behind the row. */
+  groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
+  /** Read by the list motion, which fades a row that moves into or out of Working. */
+  section?: SidebarSection | undefined;
   variantAction: SidebarSweepAction;
   settlementSupported: boolean;
   snoozeSupported: boolean;
@@ -1036,7 +1090,8 @@ type SidebarThreadRowProps = {
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
   sweepAction: SidebarSweepAction | null;
-  snoozeWakeLabelText: string | null;
+  /** When a Later row comes back; null outside Later, without a time, or when its group shows it. */
+  laterAt: string | null;
   wokeAt: string | null;
   isActive: boolean;
   // Set on the active row only; scrolls it into view when a reveal is owed.
@@ -1072,7 +1127,7 @@ type SidebarThreadRowProps = {
   projectNameOnRow?: string | null;
   // The sidebar project group whose menu the name opens.
   projectMenuKey?: string | null;
-  onProjectMenu?: TideProjectMenuOpener;
+  onProjectMenu?: TideProjectMenuOpener | undefined;
   // How many levels this row sits under a parent drawn above it.
   nestDepth?: number;
   // The parent's title, drawn one level out above the first of its children listed away from it.
@@ -1947,7 +2002,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const nestedUnderLabel = props.nestedUnderTitle ? (
     <div
       className={cn(
-        "flex h-5 items-center gap-1 px-2.5 text-2xs text-sidebar-muted-foreground/80",
+        "flex h-5 items-center gap-1 px-(--sidebar-row-content-inset) text-2xs text-sidebar-muted-foreground/80",
         outdentClassName,
       )}
     >
@@ -1961,6 +2016,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (props.tide) {
     const isCardRow = variant === "card";
+    // A thread dragged on its own can land in another group, so it drops its tint.
+    const groupTint =
+      variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
     // A row with nothing owed and no status of its own says when it is about to leave the list,
     // and a History row says the server settled it rather than you.
     const lead =
@@ -2023,11 +2081,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         </TideStatusLabel>
       );
     const timeContent =
-      variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+      variantAction === "unsnooze" && props.laterAt !== null ? (
         <span className="inline-flex items-center gap-1">
           {/* The clock tells a wake time from an age at a glance. */}
           <AlarmClockIcon aria-hidden className="size-3" />
-          {laterTimeText(props.snoozeWakeLabelText)}
+          <LaterWakeLabel thread={thread} />
         </span>
       ) : variantAction === "unsnooze" ? (
         // Set aside has no time; a standing check shows its next run when it has one.
@@ -2202,10 +2260,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     return (
       <li
         data-thread-item={threadKey}
+        data-sidebar-section={props.section}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
-          "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(16)]",
+          "list-none",
+          // content-visibility would clip the tint at the 1px gap above, so a tinted row skips its surface.
+          groupTint
+            ? cn(
+                "relative isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
+                props.lastInGroup && "before:rounded-b-md",
+                projectIconTintClassName(groupTint),
+              )
+            : "[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(16)]",
+          props.followsGroupDrag && "relative z-20 bg-sidebar",
           panel !== null &&
             cn(
               "bg-primary/5 dark:bg-primary/15",
@@ -2218,7 +2286,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {panel === "first" || panel === "only" ? (
           <div
             className={cn(
-              "flex h-6 items-center gap-1.5 px-2.5 text-xs font-medium text-primary",
+              "flex h-6 items-center gap-1.5 px-(--sidebar-row-content-inset) text-xs font-medium text-primary",
               outdentClassName,
             )}
           >
@@ -2230,7 +2298,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {props.groupLabel ? (
           <div
             className={cn(
-              "flex h-6 items-end truncate px-2.5 pb-1 text-2xs font-medium text-sidebar-muted-foreground/80",
+              "flex h-6 items-end truncate px-(--sidebar-row-content-inset) pb-1 text-2xs font-medium text-sidebar-muted-foreground/80",
               props.groupDivider && "border-t border-sidebar-border",
               outdentClassName,
             )}
@@ -2254,7 +2322,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-current={tideAccessibility.current}
               data-testid={isCardRow ? "sidebar-row-card" : "sidebar-row-slim"}
               aria-busy={isRegeneratingTitle || undefined}
-              className={cn(rowSurfaceClassName, "flex min-h-9 flex-col justify-center px-3 py-2")}
+              className={cn(
+                rowSurfaceClassName,
+                "flex min-h-9 flex-col justify-center px-(--sidebar-row-content-inset) py-2",
+                groupTint &&
+                  "[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(12)]",
+              )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
               onPointerLeave={intentPrefetch.onPointerLeave}
@@ -2357,7 +2430,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         />
       }
       side="top"
-      label={checkoutThread.branch}
+      label={<bdi dir="ltr">{checkoutThread.branch}</bdi>}
     >
       <GitBranchIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
     </SharedTooltipTrigger>
@@ -2466,6 +2539,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               "truncate font-normal text-secondary-label text-xs",
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
+            dir={textDirection(props.projectDisplayName)}
           >
             {props.projectDisplayName}
           </span>
@@ -2483,7 +2557,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
           >
             {environmentIcon}
-            <span className="min-w-0 truncate">{props.environmentLabel}</span>
+            <span className="min-w-0 truncate" dir={textDirection(props.environmentLabel)}>
+              {props.environmentLabel}
+            </span>
           </span>
         );
       case "branch":
@@ -2571,6 +2647,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Slim, folder and outline rows draw the title themselves: the title's line keeps its other
   // items, and every other line joins one line under it.
   const inFolderVariant = variant !== "card";
+  // An outline row ends the line under its title with its pull request and provider icon.
+  const endsOutline = (token: SidebarRowToken) =>
+    variant === "outline" && (token.id === "pullRequest" || token.id === "agents");
   const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
     tokens.filter(
       // Folder rows show the time in their own slot.
@@ -2578,23 +2657,59 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "projectIcon" &&
         token.id !== "projectName" &&
         token.id !== "title" &&
-        token.id !== "time",
+        token.id !== "time" &&
+        !endsOutline(token),
     );
+  const outlineEnd = (["pullRequest", "agents"] as const).flatMap((id) =>
+    [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].filter(
+      (token) => endsOutline(token) && token.id === id,
+    ),
+  );
+  const joinedLine = withoutStraySpacers(
+    (["top", "middle", "bottom"] as const)
+      .filter((line) => line !== titleLine)
+      .flatMap((line) => withoutFolderItems(props.layout[line]))
+      .concat(outlineEnd),
+  );
+  // In the row layout an end sits right after a spacer, or after a title stretching on a line
+  // without one. The joined line has no title, and may have lost its spacers, so it adds one back.
+  const sitsRight = (token: SidebarRowToken) => {
+    const line =
+      (["top", "middle", "bottom"] as const)
+        .map((name) => props.layout[name])
+        .find((tokens) => tokens.includes(token)) ?? [];
+    const before = line.slice(0, line.indexOf(token));
+    return (
+      before.some((item) => item.id === "spacer") ||
+      (before.some((item) => item.id === "title") && !line.some((item) => item.id === "spacer"))
+    );
+  };
+  // The provider icon decides, or the pull request when it is the only end item that draws.
+  const endLead = outlineEnd.filter((token) => nodeFor(token) !== null).at(-1);
+  const endSitsRight = endLead !== undefined && sitsRight(endLead);
+  const underTitleLine =
+    endSitsRight && !joinedLine.some((token) => token.id === "spacer")
+      ? [
+          ...joinedLine.slice(0, -outlineEnd.length),
+          { id: "spacer", form: null, key: "outline-end-spacer" } satisfies SidebarRowToken,
+          ...outlineEnd,
+        ]
+      : joinedLine;
   const resolvedLines = resolveSidebarRowLines(
     inFolderVariant
       ? {
           lines: {
             top: [],
             middle: withoutFolderItems(props.layout[titleLine]),
-            bottom: withoutStraySpacers(
-              (["top", "middle", "bottom"] as const)
-                .filter((line) => line !== titleLine)
-                .flatMap((line) => withoutFolderItems(props.layout[line])),
-            ),
+            bottom: underTitleLine,
           },
           titleLine: "middle",
-          // The merged line keeps whenever any of the card's lines is kept.
-          keepLines: props.layout.keepLines.length > 0 || showsPreview ? ["bottom"] : [],
+          // The merged line keeps whenever any of the card's lines is kept. Outline rows always keep
+          // it, so the provider icon stays under the title.
+          keepLines:
+            props.layout.keepLines.length > 0 || showsPreview || variant === "outline"
+              ? ["bottom"]
+              : [],
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
@@ -2670,6 +2785,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     return (
       <li
         data-thread-item={threadKey}
+        data-sidebar-section={props.section}
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
@@ -2685,6 +2801,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
           outline && "relative",
+          // A thread dragged on its own can land in another group, so it drops its tint.
+          outline &&
+            props.groupTint &&
+            props.dragInGroup == null &&
+            cn(
+              "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
+              props.lastInGroup && "before:rounded-b-md",
+              projectIconTintClassName(props.groupTint),
+            ),
         )}
       >
         {panelLabel}
@@ -2696,13 +2821,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-hidden
             className={cn(
               "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
-              props.activeGroup
-                ? "text-info-foreground opacity-55"
-                : "text-sidebar-foreground opacity-20",
+              "text-sidebar-foreground",
+              props.activeGroup ? "opacity-40" : "opacity-20",
             )}
           >
             {props.lastInGroup ? null : (
-              <span className="absolute inset-y-0 start-0 w-px bg-current" />
+              <span className="absolute inset-y-0 start-0 border-s border-current" />
             )}
             {/* Meets the middle of the title line at any interface font size. */}
             <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
@@ -2749,7 +2873,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder ? null : (
+            {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
@@ -2791,8 +2915,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : (
               <span
                 className={cn(
-                  "relative ml-auto flex h-6 shrink-0 items-center justify-end",
-                  !outline && "min-w-8",
+                  "relative flex h-6 shrink-0 items-center justify-end",
+                  outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2815,11 +2939,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     <span className="text-xs">
                       <PendingSyncLabel />
                     </span>
-                  ) : variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+                  ) : variantAction === "unsnooze" && props.laterAt !== null ? (
                     <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
                       {/* The clock tells a wake time from an age at a glance. */}
                       <AlarmClockIcon aria-hidden className="size-3" />
-                      {props.snoozeWakeLabelText}
+                      <LaterWakeLabel thread={thread} bare />
                     </span>
                   ) : (inFolder ? isWokeStatus : isWoke) ? (
                     <SharedTooltipTrigger
@@ -2852,7 +2976,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         topStatus.className,
                       )}
                     >
-                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
+                      <TopStatusIcon icon={topStatus.icon} />
                       {outline ? null : topStatus.label}
                     </span>
                   ) : outline ? null : (
@@ -2966,6 +3090,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   return (
     <li
       data-thread-item={threadKey}
+      data-sidebar-section={props.section}
       {...sortableRootProps}
       {...(fileDropHandlers ?? {})}
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
@@ -3139,7 +3264,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {middleFolds ? null : (
             <div
               className={cn(
-                "mt-1 flex min-w-0 gap-1.5 overflow-hidden",
+                "mt-1 flex min-w-0 gap-1.5 overflow-x-clip",
                 LINE_BADGE_ROOM_CLASS_NAME,
                 titleWraps && titleLine === "middle"
                   ? titleGrows
@@ -3172,24 +3297,24 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   environmentMachine: EnvironmentMachineKind;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
   isHighlighted: boolean;
+  isKeyboardHighlighted?: boolean;
   scrollIntoView: boolean;
   isRouteActive: boolean;
   resultId: string;
+  resultIndex: number;
   searchMatch: EnvironmentThreadSearchMatch | null;
   searchQuery: string;
   /** The query `searchMatch` was found for, which lags `searchQuery` while a search runs. */
   searchMatchQuery?: string;
   // The new layout explains every result and keeps its status, as the palette does.
   tide: boolean;
-  // For a snoozed result's wake time.
-  now: string;
   // The project's name as text in the new layout, or null where the list already says it.
   projectNameOnRow: string | null;
   projectMenuKey?: string | null;
-  onProjectMenu?: TideProjectMenuOpener;
-  explain?: (() => SearchMatchHint | undefined) | undefined;
-  onHighlight: () => void;
-  onSelect: () => void;
+  onProjectMenu?: TideProjectMenuOpener | undefined;
+  matchHint?: SearchMatchHint | undefined;
+  onHighlight: (resultIndex: number) => void;
+  onSelect: (thread: SidebarThreadSummary) => void;
   onContextMenu: (
     threadRef: ScopedThreadRef,
     position: { x: number; y: number },
@@ -3199,7 +3324,8 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
 }) {
   const messages = useMessages();
   const thread =
-    useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ?? props.thread;
+    useQuietThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ??
+    props.thread;
   // Settled results keep no status, as History rows have none to act on.
   const tideLead = props.tide
     ? resolveTideRowLead(thread, { showsStatus: !props.isSettled, isWoke: false })
@@ -3208,11 +3334,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const tideDone = lead?.kind === "status" && lead.tone === "completed";
   const tideLine = tideLead?.text ?? null;
   const classicWorkingLine = props.tide ? null : threadWorkingLine(thread);
-  const matchHint = props.tide ? props.explain?.() : undefined;
-  const laterLabel =
-    props.tide && !props.isSettled && lead?.kind !== "status"
-      ? threadLaterLabel(thread, { now: props.now })
-      : null;
+  const matchHint = props.tide ? props.matchHint : undefined;
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: lead?.kind === "status" ? lead.word : null,
@@ -3323,7 +3445,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             aria-describedby={`${props.resultId}-pr`}
             aria-label={accessibility.label}
             {...dragListeners}
-            onMouseMove={props.onHighlight}
+            onMouseMove={() => props.onHighlight(props.resultIndex)}
             // Focus stays in the search box, as for Enter. A focused result would lose focus as
             // the results close, and its recovery scrolls the list away from the opened thread.
             // dnd-kit ignores a prevented press, so the drag listener runs first.
@@ -3331,7 +3453,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
               dragListeners?.onPointerDown?.(event);
               event.preventDefault();
             }}
-            onClick={props.onSelect}
+            onClick={() => props.onSelect(props.thread)}
             onContextMenu={(event) => {
               event.preventDefault();
               props.onContextMenu(
@@ -3341,12 +3463,16 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
               );
             }}
             className={cn(
-              "group/sidebar-row group/v2-row flex min-h-9 w-full cursor-pointer rounded-md px-2.5 text-left text-sm outline-none",
+              "group/sidebar-row flex min-h-9 w-full cursor-pointer rounded-md px-(--sidebar-row-content-inset) text-left text-sm outline-none",
               // The new layout stacks the shared row anatomy; the classic row is one line.
               props.tide ? "flex-col justify-center py-2" : "items-center gap-2.5 py-1",
               props.isHighlighted || props.isRouteActive
                 ? "bg-sidebar-row-active text-sidebar-foreground"
                 : "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+              // Show the focus ring only for keyboard navigation; keep the forced-colors outline for active selection.
+              props.isKeyboardHighlighted && "ring-2 ring-inset ring-ring",
+              props.isHighlighted &&
+                "forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2",
               isFileDragOver && "ring-1 ring-inset ring-primary/70",
               isFileDragOver && !props.isRouteActive && "bg-sidebar-row-hover",
             )}
@@ -3364,14 +3490,10 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             })}
             time={
               <span className="ml-auto inline-flex shrink-0 items-center gap-1 tabular-nums">
-                {laterLabel !== null ? (
-                  <>
-                    <AlarmClockIcon aria-hidden className="size-3" />
-                    {laterLabel}
-                  </>
-                ) : (
-                  <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
-                )}
+                <SearchResultTimeLabel
+                  thread={thread}
+                  showsLater={!props.isSettled && lead?.kind !== "status"}
+                />
               </span>
             }
             title={
@@ -3387,6 +3509,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                       : "text-foreground",
                   tideDone && "font-semibold",
                 )}
+                dir={textDirection(thread.title)}
               >
                 {thread.title}
                 {isRegeneratingTitle ? (
@@ -3458,6 +3581,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                         ? "text-secondary-label/70 group-hover/sidebar-row:text-foreground"
                         : "text-foreground",
                   )}
+                  dir={textDirection(thread.title)}
                 >
                   {thread.title}
                   {isRegeneratingTitle ? (

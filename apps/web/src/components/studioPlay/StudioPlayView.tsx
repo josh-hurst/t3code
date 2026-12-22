@@ -6,12 +6,11 @@ import {
   type StudioPlayStatus,
 } from "@t3tools/client-runtime/studio-play/client";
 import { bindStudioPlayInput } from "@t3tools/client-runtime/studio-play/input";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
-import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 
 export interface StudioPlayViewProps {
@@ -42,6 +41,7 @@ const INITIAL_STATE: ViewState = {
 /** A Roblox Studio playtest, fitted to its container; every pointer and mapped key goes to the game. */
 export function StudioPlayView(props: StudioPlayViewProps) {
   const gt = useGT();
+  const m = useMessages();
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const statsLine = useRef<HTMLSpanElement>(null);
@@ -91,7 +91,7 @@ export function StudioPlayView(props: StudioPlayViewProps) {
       created.stop();
       if (client.current === created) client.current = null;
     };
-  }, [props.access, surface, canvas]);
+  }, [props.access, surface, canvas, m]);
 
   const { status, detail, hasFrame, inputConnected } = state;
   return (

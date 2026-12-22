@@ -9,12 +9,12 @@ const mocks = vi.hoisted(() => ({
   transcribe: vi.fn<(uri: string, locale: string) => Promise<string>>(),
   startLive: vi.fn<(id: number, uri: string, locale: string) => Promise<string>>(),
   cancel: vi.fn<(id: number) => Promise<void>>(),
-  preferredLanguages: [] as unknown,
+  preferredLanguages: [] as ReadonlyArray<string>,
 }));
 
-// iOS exposes the user's ordered Language & Region list through NSUserDefaults.
-vi.mock("react-native", () => ({
-  Settings: { get: (key: string) => (key === "AppleLanguages" ? mocks.preferredLanguages : null) },
+vi.mock("gt-react-native", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("gt-react-native")>()),
+  getNativeLocales: () => mocks.preferredLanguages,
 }));
 
 vi.mock("expo", () => ({
@@ -102,6 +102,12 @@ afterEach(() => {
 
 describe("getLocalVoiceTranscriber", () => {
   it.each([
+    {
+      case: "the app locale when the device list is unavailable",
+      preferred: [],
+      supported: ["en-US"],
+      tried: ["en-US"],
+    },
     {
       case: "a spoken language ahead of the English app locale",
       preferred: ["ko-KR", "en-US"],

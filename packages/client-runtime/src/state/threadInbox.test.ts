@@ -87,6 +87,13 @@ describe("createInboxReturnTracker", () => {
     expect(tracker.returnedAt(returned)).toBeUndefined();
   });
 
+  it("counts a running thread with a pending guest request as returned", () => {
+    const tracker = createInboxReturnTracker();
+    tracker.observe([thread("a", true)]);
+    tracker.observe([{ ...thread("a", true), pendingGuestMessageCount: 1 }]);
+    expect(tracker.returnedAt(thread("a", true))).toBe(10_000);
+  });
+
   it("orders returning threads by their observed return order", () => {
     const tracker = createInboxReturnTracker();
     const a = { ...thread("a", false), createdAt: "1970-01-01T00:00:00Z" };

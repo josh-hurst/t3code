@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 
@@ -47,7 +47,7 @@ export function DiscoveryReview({
               {report.text.split("\n", 1)[0]?.replace(/[#*_]/g, "")}
             </span>
             <span className="ml-auto shrink-0 text-muted-foreground">
-              {formatRelativeTimeLabel(report.at, now, m)}
+              {formatRelativeTimeLabel(report.at, m, now)}
             </span>
             <ChevronRightIcon
               aria-hidden

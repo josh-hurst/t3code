@@ -1,12 +1,21 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
+import { getWindow } from "@dnd-kit/utilities";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type {
   EnvironmentId,
   EnvironmentMachineKind,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, SettingsIcon } from "lucide-react";
+import { part, plural, T, useGT } from "gt-react";
+import {
+  CheckIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  ListFilterIcon,
+  SettingsIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -19,8 +28,10 @@ import {
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { shortcutLabelForCommand } from "~/keybindings";
+import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
+import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -65,9 +76,17 @@ function ProjectScopeRowIcon(props: {
 }
 
 export interface SidebarProjectScopeMenuProps {
+  readonly environments: readonly { environmentId: EnvironmentId; label: string }[];
+  readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly onChangeEnvironmentFilter: (next: ReadonlySet<EnvironmentId>) => void;
   readonly scopeGroups: readonly SidebarProjectSnapshot[];
   readonly scopedProjectGroups: readonly SidebarProjectSnapshot[];
   readonly projectScopeKeys: readonly string[];
+  /** Projects left out of the list while no project is picked. */
+  readonly hiddenProjectKeys: ReadonlySet<string>;
+  readonly onSetProjectHidden: (key: string, hidden: boolean) => void;
+  /** Whether the tooltip names the shortcut that focuses the open thread's project. */
+  readonly focusHint: boolean;
   readonly showProjectEnvironments: boolean;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
@@ -83,9 +102,15 @@ export interface SidebarProjectScopeMenuProps {
  * list work out of `Sidebar` so opening or filtering never re-renders thread rows.
  */
 export function SidebarProjectScopeMenu({
+  environments,
+  excludedEnvironmentIds,
+  onChangeEnvironmentFilter,
   scopeGroups,
   scopedProjectGroups,
   projectScopeKeys,
+  hiddenProjectKeys,
+  onSetProjectHidden,
+  focusHint,
   showProjectEnvironments,
   primaryEnvironmentId,
   environmentMachineById,
@@ -96,6 +121,35 @@ export function SidebarProjectScopeMenu({
   onOpenAddProject,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
+  const selected = environments.filter(
+    (environment) => !excludedEnvironmentIds.has(environment.environmentId),
+  );
+  const filtered = selected.length < environments.length;
+  const showEnvironmentFilter = environments.length > 1 || filtered;
+  const environmentLabel = !filtered
+    ? gt`All environments`
+    : selected.length === 0
+      ? gt`No environments`
+      : selected.length === 1
+        ? selected[0]!.label
+        : gt`${plural(
+            { count: selected.length },
+            {
+              one: part`${{ count: selected.length }} environments`,
+              other: part`${{ count: selected.length }} environments`,
+            },
+          )}`;
+
+  const projectLabel =
+    scopedProjectGroups.length > 0
+      ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.displayName).join(", ") }}`
+      : hiddenProjectKeys.size > 0
+        ? gt`Projects: ${{ count: hiddenProjectKeys.size }} hidden`
+        : gt`Projects`;
+  const triggerLabel = filtered
+    ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
+    : projectLabel;
+  const focusShortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.focusProject");
   const [menuState, dispatchMenu] = useReducer(reduceSidebarProjectScopeMenuState, {
     open: false,
     query: "",
@@ -187,6 +241,7 @@ export function SidebarProjectScopeMenu({
 
   const listExtraData = {
     projectScopeKeys,
+    hiddenProjectKeys,
     showProjectEnvironments,
     primaryEnvironmentId,
     environmentMachineById,
@@ -227,7 +282,7 @@ export function SidebarProjectScopeMenu({
         if (
           key !== ADD_PROJECT_SCOPE_ITEM_VALUE &&
           key !== ALL_PROJECTS_SCOPE_VALUE &&
-          eventDetails.event instanceof MouseEvent &&
+          eventDetails.event instanceof getWindow(eventDetails.event.target).MouseEvent &&
           eventDetails.event.shiftKey
         ) {
           // Canceling skips Base UI's commit, which would freeze the search query, and its close.
@@ -241,13 +296,20 @@ export function SidebarProjectScopeMenu({
       <ComboboxTrigger
         render={
           <SidebarHeaderIconButton
-            label={
-              scopedProjectGroups.length > 0
-                ? gt`Projects: ${{
-                    projects: scopedProjectGroups.map((project) => project.displayName).join(", "),
-                  }}`
-                : gt`Projects`
-            }
+            label={triggerLabel}
+            {...(focusHint
+              ? {
+                  tooltip: (
+                    <span className="flex flex-col gap-0.5">
+                      <span>{filtered ? triggerLabel : gt`Projects`}</span>
+                      <span className="text-muted-foreground">
+                        Focus on this thread's project
+                        {focusShortcutLabel ? ` (${focusShortcutLabel})` : ""}
+                      </span>
+                    </span>
+                  ),
+                }
+              : {})}
           />
         }
       >
@@ -279,12 +341,22 @@ export function SidebarProjectScopeMenu({
               className="size-4"
             />
           </span>
+        ) : hiddenProjectKeys.size > 0 ? (
+          <EyeOffIcon className="size-4" />
         ) : (
-          <FolderIcon className="size-4" />
+          <ListFilterIcon className="size-4" />
         )}
+        {filtered ? (
+          <span
+            aria-hidden
+            className="absolute top-1 right-1 size-1.5 rounded-full bg-warning ring-2 ring-sidebar"
+          />
+        ) : null}
       </ComboboxTrigger>
       {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}
       <ComboboxPopup
+        maxHeight={showEnvironmentFilter ? "available" : "default"}
+        aria-label={gt`Projects`}
         align="start"
         collisionAvoidance={{ side: "flip", align: "shift" }}
         className="w-[min(18rem,var(--available-width))] overflow-hidden"
@@ -341,6 +413,7 @@ export function SidebarProjectScopeMenu({
           initialSelectedIndex={initialSelectedIndex}
           searchQuery={menuState.query}
           aria-multiselectable
+          aria-label={gt`Projects`}
           renderItem={(key, index) => {
             const label = labelForKey(key);
             if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
@@ -354,7 +427,9 @@ export function SidebarProjectScopeMenu({
                   value={key}
                 >
                   <FolderPlusIcon className="size-4 shrink-0" />
-                  <span className="min-w-0 truncate text-sm">{label}</span>
+                  <span dir="auto" className="min-w-0 truncate text-sm">
+                    {label}
+                  </span>
                   {/* Keeps "Add project" as tall as the project rows. */}
                   <span className="ml-auto size-7 shrink-0 sm:size-6" />
                 </ComboboxItem>
@@ -364,6 +439,7 @@ export function SidebarProjectScopeMenu({
             const isSelected = project
               ? projectScopeKeySet.has(key)
               : projectScopeKeys.length === 0;
+            const isHidden = project !== null && hiddenProjectKeys.has(key);
             return (
               <ComboboxItem
                 key={key}
@@ -392,11 +468,19 @@ export function SidebarProjectScopeMenu({
                   )}
                 </ProjectScopeRowIcon>
                 <span
-                  className="min-w-0 truncate text-sm"
+                  className={cn(
+                    "min-w-0 truncate text-sm",
+                    isHidden && "text-muted-foreground line-through",
+                  )}
                   dir={project ? textDirection(label) : undefined}
                 >
                   {label}
                 </span>
+                {project === null && hiddenProjectKeys.size > 0 ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {hiddenProjectKeys.size} hidden
+                  </span>
+                ) : null}
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}
@@ -417,19 +501,45 @@ export function SidebarProjectScopeMenu({
                       ) : null
                     }
                     settings={
-                      <Button
-                        size="icon-xs"
-                        variant="ghost-muted"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        title={gt`Project settings for ${{ project: project.displayName }}`}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          handleProjectSettings(event, project);
-                        }}
-                      >
-                        <SettingsIcon className="size-3.5" />
-                      </Button>
+                      <>
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          title={
+                            isHidden
+                              ? gt`Show ${{ project: project.displayName }}`
+                              : gt`Hide ${{ project: project.displayName }}`
+                          }
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            // The item would otherwise take this click as a pick.
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onSetProjectHidden(project.projectKey, !isHidden);
+                          }}
+                        >
+                          {isHidden ? (
+                            <EyeIcon className="size-3.5" />
+                          ) : (
+                            <EyeOffIcon className="size-3.5" />
+                          )}
+                        </Button>
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          title={gt`Project settings for ${{ project: project.displayName }}`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            handleProjectSettings(event, project);
+                          }}
+                        >
+                          <SettingsIcon className="size-3.5" />
+                        </Button>
+                      </>
                     }
                   />
                 ) : (
@@ -440,6 +550,17 @@ export function SidebarProjectScopeMenu({
             );
           }}
         />
+        {showEnvironmentFilter ? (
+          <SidebarEnvironmentFilter
+            label={environmentLabel}
+            selectedCount={selected.length}
+            environments={environments}
+            excludedEnvironmentIds={excludedEnvironmentIds}
+            machineByEnvironmentId={environmentMachineById}
+            primaryEnvironmentId={primaryEnvironmentId}
+            onChange={onChangeEnvironmentFilter}
+          />
+        ) : null}
       </ComboboxPopup>
     </Combobox>
   );

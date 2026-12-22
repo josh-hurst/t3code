@@ -1,5 +1,14 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  threadAutoSettleLabel,
+  threadLaterStatusLabel,
+} from "@t3tools/client-runtime/state/thread-zones";
+import { useGT, useMessages } from "gt-react";
+import { AlarmClockIcon, CheckCircle2Icon, TimerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { InlineButton } from "../ui/button";
 
 export function ThreadStatusLine(props: {
@@ -23,5 +32,79 @@ export function ThreadStatusLine(props: {
         {props.actionLabel}
       </InlineButton>
     </div>
+  );
+}
+
+export function SnoozedThreadStatusLine(props: {
+  readonly thread: EnvironmentThreadShell | null;
+  readonly recheckLimit: number | null;
+  readonly isUnsnoozing: boolean;
+  readonly actionDisabled: boolean;
+  readonly onAction: () => void;
+}) {
+  const gt = useGT();
+  const nowMinute = useNowMinute();
+  return (
+    <ThreadStatusLine
+      icon={<AlarmClockIcon />}
+      // Same rounding as the sidebar's Later rows, so both read the same hour.
+      label={
+        props.thread
+          ? threadLaterStatusLabel(props.thread, {
+              now: `${nowMinute}:00.000Z`,
+              recheckLimit: props.recheckLimit,
+            })
+          : gt({ context: "thread status" })`Snoozed`
+      }
+      clockMinute={nowMinute}
+      actionLabel={props.isUnsnoozing ? gt`Waking...` : gt`Wake now`}
+      actionDisabled={props.actionDisabled}
+      onAction={props.onAction}
+    />
+  );
+}
+
+/** Shown shortly before the server settles a quiet thread; the action keeps it open. */
+export function SettlingThreadStatusLine(props: {
+  readonly settlesAtMs: number;
+  readonly actionDisabled: boolean;
+  readonly onAction: () => void;
+}) {
+  const nowMinute = useNowMinute();
+  return (
+    <ThreadStatusLine
+      icon={<TimerIcon />}
+      label={threadAutoSettleLabel(props.settlesAtMs, { now: `${nowMinute}:00.000Z` })}
+      clockMinute={nowMinute}
+      actionLabel="Keep open"
+      actionDisabled={props.actionDisabled}
+      onAction={props.onAction}
+    />
+  );
+}
+
+export function SettledThreadStatusLine(props: {
+  readonly settledAt: string | null;
+  readonly isUnsettling: boolean;
+  readonly actionDisabled: boolean;
+  readonly onAction: () => void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const nowMinute = useNowMinute();
+  const nowMs = Date.parse(`${nowMinute}:00.000Z`);
+  return (
+    <ThreadStatusLine
+      icon={<CheckCircle2Icon />}
+      label={
+        props.settledAt
+          ? gt`Settled ${{ time: formatRelativeTimeLabel(props.settledAt, messages, nowMs) }}`
+          : gt({ context: "thread status" })`Settled`
+      }
+      clockMinute={nowMinute}
+      actionLabel={props.isUnsettling ? gt`Un-settling...` : gt`Un-settle`}
+      actionDisabled={props.actionDisabled}
+      onAction={props.onAction}
+    />
   );
 }

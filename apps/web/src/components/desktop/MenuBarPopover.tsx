@@ -21,7 +21,7 @@ import {
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { nonMainlineBranchName } from "@t3tools/shared/git";
 import { useRouter } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { AlarmClockIcon, BellDotIcon, PinIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
@@ -43,7 +43,7 @@ import {
 } from "../../state/entities";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { formatRelativeTime } from "../../timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import {
   filterVisibleThreadListThreads,
   resolveThreadListSection,
@@ -85,10 +85,7 @@ function threadKeyOf(thread: Pick<EnvironmentThreadShell, "environmentId" | "id"
 }
 
 function compactRelativeTime(timestamp: string | null, nowMs: number, resolve: MessageResolver) {
-  if (timestamp === null) return null;
-  const parts = formatRelativeTime(timestamp, nowMs, resolve);
-  if (parts === null) return null;
-  return parts.suffix === null ? resolve(msg({ context: "relative time" })`now`) : parts.value;
+  return timestamp === null ? null : formatCompactRelativeTime(timestamp, resolve, nowMs) || null;
 }
 
 function laterTimeLabel(label: string): string {

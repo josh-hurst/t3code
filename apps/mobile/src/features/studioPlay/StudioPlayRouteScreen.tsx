@@ -10,7 +10,7 @@ import type { StudioPlayStats } from "@t3tools/client-runtime/studio-play/client
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { requireOptionalNativeModule } from "expo";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,7 +21,6 @@ import { Button } from "../../components/ui/Button";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { SheetCloseButton } from "../../components/ui/SheetHeader";
-import { m } from "../../i18n/messages";
 import { useAppForeground } from "../../lib/appState";
 import { uuidv4 } from "../../lib/uuid";
 import { useEnvironmentQuery } from "../../state/query";
@@ -80,6 +79,7 @@ function StudioPlayScreen(props: {
 }) {
   const { environmentId, threadId, projectId } = props;
   const gt = useGT();
+  const m = useMessages();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const focused = useIsFocused();

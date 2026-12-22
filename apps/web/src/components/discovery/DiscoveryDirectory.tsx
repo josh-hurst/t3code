@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { useDiscoveryPlacement } from "../../state/discovery";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { discoveryThreadMatch, discoveryMemberKey } from "./discoveryBoard.logic";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -204,7 +204,7 @@ export function DiscoveryDirectory({
                   <div className="mt-0.5 truncate text-xs text-muted-foreground">
                     {roleNames[row.role]} · {row.machine}
                     {parent ? " · " + parent.title : ""} ·{" "}
-                    {formatRelativeTimeLabel(row.updatedAt, now, m)}
+                    {formatRelativeTimeLabel(row.updatedAt, m, now)}
                   </div>
                 </div>
                 <span

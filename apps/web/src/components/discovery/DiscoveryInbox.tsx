@@ -11,7 +11,7 @@ import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { discoveryActions } from "./discoveryBoard.logic";
 import { Button } from "../ui/button";
 import { DiscoveryDecisionRow, DiscoveryErrandRow } from "./DiscoveryDecisions";
@@ -137,8 +137,8 @@ export function DiscoveryInbox({
     const title = item.decision?.question ?? gt`Waiting on you, with no question filed`;
     const when = formatRelativeTimeLabel(
       item.decision?.askedAt ?? item.idea?.updatedAt ?? "",
-      now,
       m,
+      now,
     );
     const idea = item.idea;
     const stalled = item.decision?.heldStop || idea?.status === "waiting_on_you";

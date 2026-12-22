@@ -4,7 +4,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { Fragment } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Button } from "../ui/button";
 import { DiscoveryReviewSettings } from "./DiscoveryReview";
 import { DiscoverySectionHeading } from "./DiscoveryBoardView";
@@ -178,7 +178,7 @@ export function DiscoveryRules({
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0">{decided.text}</span>
                   <span className="text-xs whitespace-nowrap text-muted-foreground">
-                    {formatRelativeTimeLabel(decided.at, now, m)}
+                    {formatRelativeTimeLabel(decided.at, m, now)}
                   </span>
                 </div>
                 {decided.reason === undefined ? null : (

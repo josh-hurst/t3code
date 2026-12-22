@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
-import { mFallback, msg, part, plural, type M } from "gt-i18n";
+import { mSource, msg, part, plural, type M } from "gt-i18n";
 
 import type { EnvironmentThreadShell, ThreadRunSummary, ThreadRuntimeSummary } from "./models.ts";
 import {
@@ -413,7 +413,7 @@ export function threadAutoSettleLabel(atMs: number, options: { readonly now: str
 export function threadSettlingStatus(
   atMs: number,
   options: { readonly now: string },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   const leftMs = atMs - Date.parse(options.now);
   if (leftMs <= 0) {
@@ -433,7 +433,7 @@ export function threadSettlingStatus(
 /** The action that puts off a settle, with how long it holds: "Dismiss for 3 hours". */
 export function threadSettlePostponeLabel(
   thread: Pick<EnvironmentThreadShell, "autoSettlePlan" | "autoSettlePostpone">,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   // How long it holds depends only on how many came before, so any time gives the same answer.
   const next = nextAutoSettlePostpone(thread, 0);

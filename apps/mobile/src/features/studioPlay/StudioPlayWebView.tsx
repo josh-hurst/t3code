@@ -2,7 +2,7 @@ import studioPlayStreamScript from "@t3tools/mobile-studio-play-stream";
 import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
 import { isMarked, type Marked } from "@t3tools/client-runtime/errors";
 import type { StudioPlayStats, StudioPlayStatus } from "@t3tools/client-runtime/studio-play/client";
-import { msg, useGT } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
@@ -10,7 +10,7 @@ import { WebView } from "react-native-webview";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import {
   studioPlayBaseUrl,
@@ -62,6 +62,7 @@ const INITIAL_STATE: ViewState = {
 /** A Studio playtest in a WebView that decodes it; every finger is its own touch. */
 export function StudioPlayWebView(props: StudioPlayWebViewProps) {
   const gt = useGT();
+  const m = useMessages();
   const webView = useRef<WebView<object>>(null);
   const active = useRef(false);
   const processRetried = useRef(false);

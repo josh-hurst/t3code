@@ -6,7 +6,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 import type { PreparedConnection } from "../connection/model.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -124,7 +124,7 @@ const UNAVAILABLE_MESSAGES = {
 } satisfies Record<StudioPlayUnavailableReason, string>;
 
 /** Why `studioPlay.start` failed, in words for the person who pressed Start. */
-export function studioPlayStartFailureMessage(error: unknown, resolve: M = mFallback): string {
+export function studioPlayStartFailureMessage(error: unknown, resolve: M = mSource): string {
   const tagged = typeof error === "object" && error !== null ? (error as { _tag?: unknown }) : {};
   if (tagged._tag === "StudioPlayBusyError") {
     return resolve(msg("Another project's playtest is running. Stop it first."));

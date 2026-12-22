@@ -160,7 +160,6 @@ export const VoiceWaveform = memo(function VoiceWaveform(props: {
 const LEVEL_PILL_WIDTH = 160;
 const LEVEL_PILL_BAR_HEIGHT = 20;
 
-/** The level for a draft that already had text when dictation began, floated above the composer. */
 export function ComposerDictationLevelPill(props: { readonly audioLevels: VoiceAudioLevels }) {
   return (
     <View
@@ -238,11 +237,8 @@ function VoiceActionButton(props: {
   );
 }
 
-/**
- * What a failed dictation has to say. Silence is not a failure: it is a quiet note that clears
- * itself. `floating` gives the row its own surface for use above the composer, so it adds no height.
- */
 const PREVIEW_TAIL_LENGTH = 240;
+
 export function ComposerDictationPreview(props: { readonly ownerKey: string | null }) {
   const gt = useGT();
   const preview = useVoiceTranscriptPreview(props.ownerKey);
@@ -263,6 +259,10 @@ export function ComposerDictationPreview(props: { readonly ownerKey: string | nu
   );
 }
 
+/**
+ * What a failed dictation has to say. Silence is not a failure: it is a quiet note that clears
+ * itself. `floating` gives the row its own surface for use above the composer, so it adds no height.
+ */
 export function ComposerDictationError(props: {
   readonly error: string | null;
   readonly code?: VoiceInputErrorCode | undefined;

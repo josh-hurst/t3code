@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import {
   DISCOVERY_STATUS_LABEL,
   DISCOVERY_STATUS_STYLE,
@@ -181,7 +181,7 @@ export function DiscoverySteps({
  * How far along an idea is, in one line: a segment per stage up to its goal's finish, the stage
  * last completed, and how many are behind it.
  */
-export function DiscoveryStageMeter({
+function DiscoveryStageMeter({
   idea,
   finish,
 }: {
@@ -322,7 +322,7 @@ export function DiscoveryTile({
           </span>
         )}
         <span className="ml-auto flex items-center gap-1.5">
-          <time dateTime={idea.updatedAt}>{formatRelativeTimeLabel(idea.updatedAt, now, m)}</time>
+          <time dateTime={idea.updatedAt}>{formatRelativeTimeLabel(idea.updatedAt, m, now)}</time>
         </span>
       </div>
     </article>

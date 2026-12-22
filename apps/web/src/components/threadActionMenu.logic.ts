@@ -1,8 +1,8 @@
 import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
@@ -65,7 +65,7 @@ export function buildDraftActionMenuItems(
     readonly hasBranch: boolean;
     readonly hasProject: boolean;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<DraftActionMenuId>> {
   return [
     {
@@ -175,7 +175,21 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  /** Entries listed only for callers that handle them. */
+  readonly extras?: {
+    readonly newThreadOnBranch: boolean;
+    readonly openInNewWindow: boolean;
+    readonly projectSettings: boolean;
+    readonly later: LaterMenuState;
+    /** Null where the server cannot keep one thread from settling. */
+    readonly autoSettle: { readonly enabled: boolean } | null;
+  };
 };
+
+interface LaterMenuState {
+  readonly hasArmedRecheck?: boolean | undefined;
+  readonly isStandingCheck?: boolean | undefined;
+}
 
 /**
  * Local navigation, read markers, and copying remain available to read-only clients. Organize and
@@ -204,13 +218,19 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
 }
 
 /**
- * The server marks unread against the latest run's completion, and a stopped run never reads as
- * unread, so only a run that finished on its own can be marked unread.
+ * The server marks unread against the latest run's completion, but a stopped run and a scheduled
+ * check that said nothing never read as unread, so neither can be marked unread.
  */
 export function canMarkLatestRunUnread(
   run: { readonly status: string; readonly completedAt?: string | null } | null | undefined,
+  source?: { readonly latestRunQuiet?: boolean | undefined } | undefined,
 ): boolean {
-  return run?.completedAt != null && run.status !== "interrupted" && run.status !== "cancelled";
+  return (
+    run?.completedAt != null &&
+    run.status !== "interrupted" &&
+    run.status !== "cancelled" &&
+    source?.latestRunQuiet !== true
+  );
 }
 
 export function isThreadTriageAction(action: string): boolean {
@@ -230,7 +250,7 @@ export function buildGroupMenuItems(
     readonly groups: ReadonlyArray<ThreadGroup>;
     readonly disabled?: boolean;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<GroupMenuId>> {
   const { grouped, groups } = state;
   const lock = state.disabled ? { disabled: true } : {};
@@ -294,6 +314,7 @@ function withShortcutDetails(
 function snoozeChildren(
   presets: ReadonlyArray<SnoozePreset>,
   resolve: MessageResolver,
+  later?: LaterMenuState,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return [
     ...presets.map((preset) => ({
@@ -306,6 +327,74 @@ function snoozeChildren(
       label: resolve(msg("Custom…")),
       separatorBefore: presets.length > 0,
     },
+    ...(later === undefined
+      ? []
+      : [
+          { id: "later:set-aside" as const, label: "Set aside", separatorBefore: true },
+          ...(later.hasArmedRecheck
+            ? []
+            : [{ id: "later:recheck" as const, label: "Re-check with a question…" }]),
+          ...(later.isStandingCheck
+            ? []
+            : [{ id: "later:standing-check" as const, label: "Make a standing check…" }]),
+        ]),
+  ];
+}
+
+/** The ways back out of what the Snooze submenu's Later entries arm. */
+function heldLaterItems(
+  later: LaterMenuState | undefined,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    ...(later?.hasArmedRecheck
+      ? [
+          { id: "later:recheck" as const, label: "Edit re-check…" },
+          { id: "later:cancel-recheck" as const, label: "Cancel re-check" },
+        ]
+      : []),
+    ...(later?.isStandingCheck
+      ? [{ id: "later:stop-standing-check" as const, label: "Stop standing check" }]
+      : []),
+  ];
+}
+
+function autoSettleChildren(
+  enabled: boolean,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    { id: "auto-settle:enabled", label: resolve(msg("Follow settings")), checked: enabled },
+    {
+      id: "auto-settle:disabled",
+      label: resolve(msg({ context: "auto-settle never" })`Never`),
+      checked: !enabled,
+    },
+  ];
+}
+
+/** Filter by and hide the thread's project; a list already filtered to it only offers the way out. */
+function projectFilterItems(
+  projectFilter: ThreadActionMenuState["projectFilter"],
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (!projectFilter) return [];
+  return [
+    {
+      id: "filter-by-project",
+      label: projectFilter.isActive
+        ? resolve(msg("Show all projects"))
+        : resolve(msg`Filter by ${{ project: projectFilter.label }}`),
+      icon: "folder-tree",
+    },
+    ...(projectFilter.isActive
+      ? []
+      : [
+          {
+            id: "hide-project" as const,
+            label: `Hide ${projectFilter.label}`,
+            icon: "eye-off",
+          },
+        ]),
   ];
 }
 
@@ -384,12 +473,11 @@ function lockForReadOnly(
 
 /**
  * The sidebar row menu: text only, in four groups (status, edit and organize, transfer and copy,
- * remove). Header-only actions such as New thread on branch and Auto-settle stay in the thread
- * header and command palette, and project settings and filters stay in the project controls.
+ * remove). `extras` adds new threads, auto-settle and the project's own entries.
  */
 export function buildSidebarThreadMenuItems(
   state: SidebarThreadMenuState,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.supports.pinning
@@ -413,8 +501,9 @@ export function buildSidebarThreadMenuItems(
                 id: "snooze" as const,
                 label: resolve(msg({ context: "verb, snooze the thread" })`Snooze`),
                 disabled: !state.canSnoozeNow,
-                children: snoozeChildren(state.snoozePresets, resolve),
+                children: snoozeChildren(state.snoozePresets, resolve, state.extras?.later),
               },
+          ...heldLaterItems(state.extras?.later),
         ]
       : []),
     ...(state.supports.settlement
@@ -506,8 +595,38 @@ export function buildSidebarThreadMenuItems(
         },
         organize,
       ),
+      ...(state.extras?.autoSettle
+        ? [
+            {
+              id: "auto-settle" as const,
+              label: resolve(msg("Auto-settle behavior")),
+              children: autoSettleChildren(state.extras.autoSettle.enabled, resolve),
+            },
+          ]
+        : []),
     ],
     [
+      ...(state.extras?.newThreadOnBranch && state.branch
+        ? [
+            {
+              id: "new-thread-on-branch" as const,
+              label: resolve(msg`New thread on ${{ branch: state.branch }}`),
+            },
+          ]
+        : []),
+      ...(state.nesting
+        ? [
+            { id: "new-child-thread" as const, label: resolve(msg("New child thread")) },
+            ...(state.nesting.isNested
+              ? [{ id: "unnest" as const, label: resolve(msg("Remove from parent")) }]
+              : []),
+          ]
+        : []),
+    ],
+    [
+      ...(state.extras?.openInNewWindow
+        ? [{ id: "pop-out" as const, label: "Open in new window" }]
+        : []),
       ...(state.canPopout
         ? [
             {
@@ -533,6 +652,12 @@ export function buildSidebarThreadMenuItems(
       },
     ],
     [
+      ...projectFilterItems(state.projectFilter, resolve).map(({ icon: _icon, ...item }) => item),
+      ...(state.extras?.projectSettings
+        ? [{ id: "project-settings" as const, label: resolve(msg("Project settings")) }]
+        : []),
+    ],
+    [
       {
         id: "archive",
         label: resolve(msg({ context: "verb, archive the thread" })`Archive`),
@@ -553,7 +678,7 @@ export function buildSidebarThreadMenuItems(
 
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     // The way back leads a popped-out thread's menu.
@@ -648,41 +773,9 @@ export function buildThreadActionMenuItems(
                 label: resolve(msg({ context: "verb, snooze the thread" })`Snooze`),
                 icon: "clock",
                 disabled: !state.canSnoozeNow,
-                children: [
-                  ...state.snoozePresets.map((preset) => ({
-                    id: `snooze:${preset.id}` as const,
-                    label: preset.label,
-                    detail: preset.whenLabel,
-                  })),
-                  {
-                    id: "snooze:custom" as const,
-                    label: resolve(msg("Custom…")),
-                    separatorBefore: state.snoozePresets.length > 0,
-                  },
-                  { id: "later:set-aside" as const, label: "Set aside", separatorBefore: true },
-                  ...(state.hasArmedRecheck
-                    ? []
-                    : [{ id: "later:recheck" as const, label: "Re-check with a question…" }]),
-                  ...(state.isStandingCheck
-                    ? []
-                    : [{ id: "later:standing-check" as const, label: "Make a standing check…" }]),
-                ],
+                children: snoozeChildren(state.snoozePresets, resolve, state),
               },
-          ...(state.hasArmedRecheck
-            ? [
-                { id: "later:recheck" as const, label: "Edit re-check…", icon: "clock" },
-                { id: "later:cancel-recheck" as const, label: "Cancel re-check", icon: "clock" },
-              ]
-            : []),
-          ...(state.isStandingCheck
-            ? [
-                {
-                  id: "later:stop-standing-check" as const,
-                  label: "Stop standing check",
-                  icon: "clock",
-                },
-              ]
-            : []),
+          ...heldLaterItems(state).map((item) => ({ ...item, icon: "clock" })),
         ]
       : []),
     ...(state.grouped !== undefined
@@ -734,26 +827,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.projectFilter
-      ? [
-          {
-            id: "filter-by-project" as const,
-            label: state.projectFilter.isActive
-              ? resolve(msg("Show all projects"))
-              : resolve(msg`Filter by ${{ project: state.projectFilter.label }}`),
-            icon: "folder-tree",
-          },
-          ...(state.projectFilter.isActive
-            ? []
-            : [
-                {
-                  id: "hide-project" as const,
-                  label: `Hide ${state.projectFilter.label}`,
-                  icon: "eye-off",
-                },
-              ]),
-        ]
-      : []),
+    ...projectFilterItems(state.projectFilter, resolve),
     ...(state.canTurnIntoProject
       ? [
           {
@@ -770,18 +844,7 @@ export function buildThreadActionMenuItems(
             id: "auto-settle" as const,
             label: resolve(msg("Auto-settle behavior")),
             icon: "timer",
-            children: [
-              {
-                id: "auto-settle:enabled" as const,
-                label: resolve(msg("Follow settings")),
-                checked: state.autoSettleEnabled,
-              },
-              {
-                id: "auto-settle:disabled" as const,
-                label: resolve(msg({ context: "auto-settle never" })`Never`),
-                checked: !state.autoSettleEnabled,
-              },
-            ],
+            children: autoSettleChildren(state.autoSettleEnabled, resolve),
           },
         ]
       : []),

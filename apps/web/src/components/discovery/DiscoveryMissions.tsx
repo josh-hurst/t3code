@@ -15,7 +15,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useEnvironmentQuery } from "../../state/query";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { ConversationLink, useDiscoveryConversations } from "./DiscoveryConversations";
 import { Button } from "../ui/button";
 import {
@@ -96,7 +96,7 @@ function Proposals({ snapshot, now }: { readonly snapshot: Paired; readonly now:
           <details key={decision.at} open={index === 0 || undefined}>
             <summary className="cursor-pointer py-1 text-xs text-muted-foreground">
               {index === 0 ? gt`Latest allocation` : gt`Earlier allocation`} ·{" "}
-              {formatRelativeTimeLabel(decision.at, now, m)} · {decision.options.length}/
+              {formatRelativeTimeLabel(decision.at, m, now)} · {decision.options.length}/
               {decision.total}
             </summary>
             <div className="divide-y">
@@ -197,7 +197,7 @@ function Queue({
             )}
           </div>
           <span className="shrink-0 text-xs text-muted-foreground">
-            {state[job.state]} · {formatRelativeTimeLabel(job.at, now, m)}
+            {state[job.state]} · {formatRelativeTimeLabel(job.at, m, now)}
           </span>
         </div>
         {job.taskId || job.runId ? (
@@ -414,7 +414,7 @@ export function DiscoveryMissions({
           {unavailable
             ? gt`Queue unavailable. Capacity is unknown.`
             : snapshot
-              ? gt`Queue snapshot · ${{ when: formatRelativeTimeLabel(snapshot.asOf, now, m) }}`
+              ? gt`Queue snapshot · ${{ when: formatRelativeTimeLabel(snapshot.asOf, m, now) }}`
               : source.isPending
                 ? gt`Reading assignments…`
                 : gt`Board and threads only. Pair a coordinator to see reservations and proposed choices.`}
@@ -556,7 +556,7 @@ export function DiscoveryMissions({
                       {evidence}{" "}
                       {evidenceAt ? (
                         <span className="whitespace-nowrap text-xs text-muted-foreground">
-                          {formatRelativeTimeLabel(evidenceAt, now, m)}
+                          {formatRelativeTimeLabel(evidenceAt, m, now)}
                         </span>
                       ) : null}
                     </div>

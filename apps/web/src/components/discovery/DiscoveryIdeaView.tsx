@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import ChatMarkdown from "../ChatMarkdown";
 import { Badge } from "../ui/badge";
@@ -272,7 +272,7 @@ export function DiscoveryIdeaView({
           ) : null}
           <span>
             {" "}
-            {gt`started ${{ when: formatRelativeTimeLabel(idea.createdAt, now, m) }} · last written ${{ updated: formatRelativeTimeLabel(idea.updatedAt, now, m) }}`}
+            {gt`started ${{ when: formatRelativeTimeLabel(idea.createdAt, m, now) }} · last written ${{ updated: formatRelativeTimeLabel(idea.updatedAt, m, now) }}`}
           </span>
         </div>
       </DialogHeader>

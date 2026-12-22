@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { discoveryEnvironment } from "../../state/discovery";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
@@ -32,7 +32,7 @@ export function DiscoveryTalkList({
       {lines.map((line) => (
         <li key={line.id} className="min-w-0">
           <p className="m-0 text-xs text-muted-foreground">
-            {gt`You · ${{ when: formatRelativeTimeLabel(line.askedAt, now, m) }}`}
+            {gt`You · ${{ when: formatRelativeTimeLabel(line.askedAt, m, now) }}`}
           </p>
           <p className="m-0 whitespace-pre-wrap">{line.text}</p>
           {line.reply !== undefined ? (
@@ -40,7 +40,7 @@ export function DiscoveryTalkList({
               <p className="m-0 mb-1 text-xs text-muted-foreground">
                 {line.repliedAt === undefined
                   ? gt`Reply`
-                  : gt`Reply · ${{ when: formatRelativeTimeLabel(line.repliedAt, now, m) }}`}
+                  : gt`Reply · ${{ when: formatRelativeTimeLabel(line.repliedAt, m, now) }}`}
               </p>
               <ChatMarkdown text={line.reply} cwd={undefined} className="text-row-title" />
             </div>

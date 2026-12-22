@@ -13,10 +13,9 @@ import type {
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { isKeepRunningProjectScript } from "@t3tools/shared/projectScripts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { SettingsIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { m } from "../../i18n/messages";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { commandForProjectScript } from "../../projectScripts";
 import { projectEnvironment } from "../../state/projects";
@@ -77,6 +76,7 @@ function KeepRunningActionRow({
   onEdit: (script: ProjectScript) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const canControl = useAtomValue(
     projectEnvironment.keepRunningControl.permissionAtom(environmentId),
   );
@@ -134,7 +134,17 @@ function KeepRunningActionRow({
       cancelled = true;
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [environmentId, fetchOutput, gt, isActive, outputOpen, projectId, script.id, statusSequence]);
+  }, [
+    environmentId,
+    fetchOutput,
+    gt,
+    isActive,
+    m,
+    outputOpen,
+    projectId,
+    script.id,
+    statusSequence,
+  ]);
 
   const handleControl = async (action: ProjectKeepRunningControlAction) => {
     setBusyAction(action);

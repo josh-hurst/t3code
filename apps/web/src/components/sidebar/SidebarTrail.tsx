@@ -125,7 +125,7 @@ export function SidebarTrailMore(props: {
         data-sidebar-row="trail:more"
         aria-expanded={props.expanded}
         onClick={props.onToggle}
-        className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+        className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-(--sidebar-row-content-inset) text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
       >
         <ChevronDownIcon
           aria-hidden

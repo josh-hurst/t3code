@@ -26,6 +26,7 @@ export function resolveChatCanvasLayout({
   minChatWidth = 640,
   composerHeight = 0,
   detailsCard = null,
+  centerReserve = detailsCard ? container.width - detailsCard.left : 0,
   findBar = null,
 }: {
   container: PreviewMiniPlayerSize;
@@ -36,6 +37,8 @@ export function resolveChatCanvasLayout({
   minChatWidth?: number;
   composerHeight?: number;
   detailsCard?: PreviewMiniPlayerObstacles["detailsCard"];
+  /** End-side width the chat centers clear of: the details card's, so it centers beside the card. */
+  centerReserve?: number;
   findBar?: PreviewMiniPlayerObstacles["detailsCard"];
 }) {
   const centeredWidth = Math.max(0, Math.min(maxChatWidth, container.width - padding * 2));
@@ -43,8 +46,7 @@ export function resolveChatCanvasLayout({
     ? detailsCard.left - DETAILS_CARD_CLEARANCE
     : container.width - padding;
   const normalWidth = Math.max(0, Math.min(centeredWidth, laneRight - padding));
-  // Beside the details card, the chat centers in the space left of it rather than on the canvas.
-  const canvasCenterLeft = ((detailsCard ? detailsCard.left : container.width) - normalWidth) / 2;
+  const canvasCenterLeft = (container.width - centerReserve - normalWidth) / 2;
   const normalLeft = Math.max(padding, Math.min(canvasCenterLeft, laneRight - normalWidth));
   let chat = {
     left: normalLeft,

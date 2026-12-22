@@ -4,7 +4,6 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -63,19 +62,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("telemetry identi
         }),
       );
 
-      assert.deepEqual(yield* Identify.getTelemetryIdentityForHome(homeDirectory), {
+      assert.deepEqual(yield* Identify.getTelemetryIdentity, {
         distinctId: null,
         installId: null,
       });
-      assert.deepEqual(yield* Identify.getServerOwnersForHome(homeDirectory), []);
+      assert.deepEqual(yield* Identify.getServerOwners, []);
       assert.isFalse(yield* fileSystem.exists(config.anonymousIdPath));
     }).pipe(Effect.provide(layerIdentity("t3-telemetry-identify-disabled-"))),
   );
-
-  it("still extracts the OpenAI user id claim from a JWT when requested directly", () => {
-    const token = unsignedJwt({
-      "https://api.openai.com/auth": { user_id: "user-openai-person" },
-    });
-    assert.deepEqual(Identify.openAiUserId(token), Option.some("user-openai-person"));
-  });
 });

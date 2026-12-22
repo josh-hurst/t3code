@@ -85,6 +85,7 @@ vi.mock("../../../state/atom-registry", () => ({ appAtomRegistry: { refresh: () 
 vi.mock("../../../state/session", () => ({ environmentSession: {} }));
 vi.mock("../../../state/presentation", () => ({ useEnvironmentPresentation: () => ({}) }));
 vi.mock("../../../state/pull-requests", () => ({ composerPullRequests: {} }));
+vi.mock("../../../state/server", () => ({ serverEnvironment: {} }));
 vi.mock("../../../state/projects", () => ({ projectEnvironment: {} }));
 vi.mock("../../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("../../../state/threads", () => ({ olderSettledThreads: {}, threadFamilies: {} }));
