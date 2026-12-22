@@ -185,6 +185,8 @@ export interface McpInvocationScope {
   readonly forge?: boolean;
   /** True while the calling thread's project has its Discovery board on; `/mcp` reads it per request. */
   readonly discovery?: boolean;
+  /** True for a research session's own thread, wherever its board is; `/mcp` reads it per request. */
+  readonly discoverySession?: boolean;
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -303,6 +305,13 @@ export const hiddenWhileDiscoveryOff = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.discovery === true;
+};
+
+/** `McpSchema.EnabledWhen` for what only a research session itself can say. */
+export const hiddenOutsideDiscoverySessions = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.discoverySession === true;
 };
 
 /** `McpSchema.EnabledWhen` for tools that act on the thread's forge, hidden where it has none. */

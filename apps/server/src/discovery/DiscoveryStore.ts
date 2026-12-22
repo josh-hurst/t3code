@@ -1,18 +1,23 @@
 import {
+  DiscoveryAttention,
   DiscoveryChecks,
   DiscoveryEnding,
   DiscoveryEngine,
   DiscoveryError,
   type DiscoveryIdeaId,
+  DiscoveryMomentum,
   DiscoveryNeed,
+  DiscoveryNews,
   DiscoveryNextReason,
   DiscoveryNote,
   DiscoveryOutcome,
+  DiscoveryPulse,
   DiscoveryResearcher,
   DiscoverySessionKind,
   DiscoverySize,
   DiscoveryState,
   DiscoveryTrouble,
+  DiscoveryUpdate,
   DiscoveryWaiting,
   EnvironmentId,
   IsoDateTime,
@@ -53,6 +58,10 @@ export const StoredIdea = Schema.Struct({
    */
   machine: Schema.optionalKey(Schema.NullOr(EnvironmentId)),
   notes: Schema.Array(DiscoveryNote),
+  pulse: Schema.optionalKey(DiscoveryPulse),
+  trail: Schema.optionalKey(Schema.Array(DiscoveryMomentum)),
+  attention: Schema.optionalKey(DiscoveryAttention),
+  attentionAt: Schema.optionalKey(IsoDateTime),
   waiting: Schema.optionalKey(DiscoveryWaiting),
   ending: Schema.optionalKey(DiscoveryEnding),
   /** Effort before this time no longer counts toward giving up. */
@@ -87,13 +96,20 @@ export const StoredSession = Schema.Struct({
   /** Why it was started, which the next decision counts. */
   reason: Schema.optionalKey(DiscoveryNextReason),
   researcher: Schema.optionalKey(DiscoveryResearcher),
+  /**
+   * Researchers side by side on one idea each have a lane, named after the session that opened it.
+   * Absent for the first one, which every idea has.
+   */
+  lane: Schema.optionalKey(Schema.String),
+  /** It was asked to finish up, because its idea gets less attention now. */
+  windingDown: Schema.optionalKey(Schema.Boolean),
   model: Schema.optionalKey(Schema.String),
   effort: Schema.optionalKey(Schema.String),
   title: Schema.optionalKey(Schema.String),
   threadId: Schema.optionalKey(ThreadId),
   environmentId: Schema.optionalKey(EnvironmentId),
   turnId: Schema.optionalKey(Schema.String),
-  /** The exact claim a search of published work looked at. */
+  /** The exact claim it checks, searches for or writes up. */
   about: Schema.optionalKey(Schema.String),
   /** Times it was asked for the report its turn ended without. */
   reminded: Schema.optionalKey(NonNegativeInt),
@@ -135,6 +151,14 @@ const encodeSession = Schema.encodeEffect(SessionJson);
 const NeedJson = Schema.fromJsonString(DiscoveryNeed);
 const decodeNeed = Schema.decodeUnknownOption(NeedJson);
 const encodeNeed = Schema.encodeEffect(NeedJson);
+const NewsJson = Schema.fromJsonString(DiscoveryNews);
+const decodeNews = Schema.decodeUnknownOption(NewsJson);
+const encodeNews = Schema.encodeEffect(NewsJson);
+const UpdateJson = Schema.fromJsonString(DiscoveryUpdate);
+const decodeUpdate = Schema.decodeUnknownOption(UpdateJson);
+const encodeUpdate = Schema.encodeEffect(UpdateJson);
+
+const UPDATES_PER_THREAD = 10;
 
 const isDiscoveryError = Schema.is(DiscoveryError);
 
@@ -197,6 +221,25 @@ export class DiscoveryStore extends Context.Service<
       needId: string,
       at: string,
     ) => Effect.Effect<void, DiscoveryError>;
+    /** The latest moments, newest first. */
+    readonly news: (
+      projectId: ProjectId,
+      limit: number,
+    ) => Effect.Effect<ReadonlyArray<DiscoveryNews>, DiscoveryError>;
+    /** False when the board has it already. */
+    readonly saveNews: (
+      projectId: ProjectId,
+      news: DiscoveryNews,
+    ) => Effect.Effect<boolean, DiscoveryError>;
+    /** Keeps what a session said here for the machine whose board it works for. */
+    readonly keepUpdate: (
+      threadId: ThreadId,
+      update: DiscoveryUpdate,
+    ) => Effect.Effect<void, DiscoveryError>;
+    /** The latest things sessions said here for another machine, oldest first, by thread. */
+    readonly updates: (
+      threadIds: ReadonlyArray<ThreadId>,
+    ) => Effect.Effect<ReadonlyMap<ThreadId, ReadonlyArray<DiscoveryUpdate>>, DiscoveryError>;
     /** Writes all of it or none, so a session cannot end without what its report changes. */
     readonly atomically: <A>(
       projectId: ProjectId,
@@ -394,6 +437,48 @@ const make = Effect.gen(function* () {
         WHERE project_id = ${projectId} AND need_id = ${needId}
       `;
       yield* written(projectId);
+    }, storage),
+    news: Effect.fn("DiscoveryStore.news")(function* (projectId, limit) {
+      const rows = yield* sql<{ readonly payload: string }>`
+        SELECT payload_json AS payload FROM tide_research_news
+        WHERE project_id = ${projectId} ORDER BY at DESC, rowid DESC LIMIT ${limit}
+      `;
+      return rows.flatMap((row) => Option.toArray(decodeNews(row.payload)));
+    }, storage),
+    saveNews: Effect.fn("DiscoveryStore.saveNews")(function* (projectId, news) {
+      const payload = yield* encodeNews(news);
+      const saved = yield* sql`
+        INSERT INTO tide_research_news (project_id, news_id, at, heat, payload_json)
+        VALUES (${projectId}, ${news.id}, ${news.at}, ${news.heat}, ${payload})
+        ON CONFLICT (project_id, news_id) DO NOTHING RETURNING news_id
+      `;
+      if (saved.length > 0) yield* written(projectId);
+      return saved.length > 0;
+    }, storage),
+    keepUpdate: Effect.fn("DiscoveryStore.keepUpdate")(function* (threadId, update) {
+      const payload = yield* encodeUpdate(update);
+      yield* sql`
+        INSERT INTO tide_research_updates (update_id, thread_id, at, payload_json)
+        VALUES (${update.id}, ${threadId}, ${update.at}, ${payload})
+        ON CONFLICT (update_id) DO NOTHING
+      `;
+    }, storage),
+    updates: Effect.fn("DiscoveryStore.updates")(function* (threadIds) {
+      const said = new Map<ThreadId, ReadonlyArray<DiscoveryUpdate>>();
+      if (threadIds.length === 0) return said;
+      const rows = yield* sql<{ readonly threadId: ThreadId; readonly payload: string }>`
+        SELECT thread_id AS "threadId", payload_json AS payload FROM tide_research_updates
+        WHERE ${sql.in("thread_id", threadIds)} ORDER BY at
+      `;
+      for (const [threadId, own] of Map.groupBy(rows, (row) => row.threadId)) {
+        said.set(
+          threadId,
+          own
+            .slice(-UPDATES_PER_THREAD)
+            .flatMap((row) => Option.toArray(decodeUpdate(row.payload))),
+        );
+      }
+      return said;
     }, storage),
     // Whoever was told during the transaction may have read what was there before it.
     atomically: (projectId, writes) =>

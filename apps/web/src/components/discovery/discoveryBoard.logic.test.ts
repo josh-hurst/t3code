@@ -1,34 +1,148 @@
-import { discoveryActivity, discoveryGroups } from "@t3tools/client-runtime/state/discovery";
-import type { DiscoveryIdea, DiscoveryRunning } from "@t3tools/contracts";
+import {
+  discoveryAgentsByMachine,
+  discoveryGroups,
+  discoveryMood,
+  discoveryShortfall,
+} from "@t3tools/client-runtime/state/discovery";
+import {
+  type DiscoveryBoard,
+  discoveryHeat,
+  type DiscoveryIdea,
+  type DiscoveryMomentum,
+  type DiscoveryNews,
+  type DiscoveryRunning,
+  EnvironmentId,
+  ProjectId,
+} from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-it("keeps stalled or unconfirmed work out of the running count without losing queued checks", () => {
-  const startedAt = "2026-12-01T12:00:00.000Z";
-  const row = { title: "Exports", kind: "check", startedAt, ideaId: "exports" } as const;
-  const rows: DiscoveryRunning[] = [
-    { ...row, id: "reader" },
-    { ...row, id: "search", kind: "prior", unreachable: true },
-    { ...row, id: "task", kind: "task", idle: true },
-    { ...row, id: "ask", kind: "chat", asks: true, idle: true },
+const at = "2026-12-01T12:00:00.000Z";
+
+const idea = (
+  id: string,
+  momentum?: DiscoveryMomentum,
+  level = 3,
+  rest: Partial<DiscoveryIdea> = {},
+): DiscoveryIdea => ({
+  id,
+  title: id,
+  area: "Speed",
+  state: "working",
+  stateAt: at,
+  createdAt: at,
+  sessions: 1,
+  models: 1,
+  minutes: 70,
+  size: { level, why: "" },
+  ...(momentum ? { pulse: { at, momentum, say: id } } : {}),
+  ...rest,
+});
+
+const board = (
+  ideas: ReadonlyArray<DiscoveryIdea>,
+  news: ReadonlyArray<DiscoveryNews> = [],
+): DiscoveryBoard => ({
+  projectId: ProjectId.make("project"),
+  enabled: true,
+  goal: "",
+  engine: { on: true, atOnce: 2, researchers: [] },
+  ideas,
+  needs: [],
+  news,
+});
+
+const moment = (
+  id: string,
+  time: string,
+  momentum: DiscoveryMomentum,
+  level: number,
+): DiscoveryNews => ({
+  id,
+  at: time,
+  kind: "update",
+  ideaId: id,
+  title: id,
+  say: id,
+  momentum,
+  level,
+  heat: discoveryHeat(momentum, level),
+});
+
+it("ranks slight progress on a giant above good progress on something small", () => {
+  const ideas = [
+    idea("sum", "slight", 1),
+    idea("small", "steady", 2),
+    idea("fresh"),
+    idea("giant", "slight", 8),
+    idea("queued", undefined, 3, { state: "next", sessions: 0 }),
   ];
-  const groups = discoveryActivity(rows);
-  expect(Object.values(groups).map((items) => items.map((item) => item.id))).toEqual([
-    ["reader"],
-    ["task"],
-    ["ask"],
-    ["search"],
+  const { underWay, next } = discoveryGroups(ideas);
+  expect(underWay.map(({ id }) => id)).toEqual(["giant", "small", "fresh", "sum"]);
+  expect(next.map(({ id }) => id)).toEqual(["queued"]);
+  expect(discoveryMood(board(ideas), 0)).toMatchObject({ hot: 1, moving: 1, stuck: 1 });
+});
+
+it("leads with the best moment since the owner last looked, then with the best of the last day", () => {
+  const news = [
+    moment("latest", "2026-12-03T12:00:00.000Z", "steady", 3),
+    moment("missed", "2026-12-02T18:00:00.000Z", "breakthrough", 5),
+    moment("old", "2026-12-01T06:00:00.000Z", "breakthrough", 8),
+  ];
+  const headline = (seen: string) => discoveryMood(board([], news), Date.parse(seen)).headline?.id;
+  expect(headline("2026-12-02T00:00:00.000Z")).toBe("missed");
+  expect(headline("2026-12-02T20:00:00.000Z")).toBe("latest");
+  expect(headline("2026-12-03T12:00:00.000Z")).toBe("missed");
+});
+
+const row: DiscoveryRunning = {
+  id: "one",
+  kind: "work",
+  ideaId: "giant",
+  title: "One",
+  startedAt: at,
+};
+
+it("lists an agent under the machine it runs on and does not count one that stands still", () => {
+  const desktop = EnvironmentId.make("desktop");
+  const branches = discoveryAgentsByMachine(
+    [
+      {
+        ...row,
+        helpers: [
+          { id: "a", title: "A" },
+          { id: "b", parentId: "a", title: "B" },
+          { id: "orphan", parentId: "ended", title: "Orphan" },
+          { id: "away", title: "Away", environmentId: desktop },
+        ],
+      },
+      { ...row, id: "waits", idle: true },
+    ],
+    [
+      {
+        environmentId: desktop,
+        cpuCount: 8,
+        cpuUsedPercent: 10,
+        memoryAvailableGb: 8,
+        memoryTotalGb: 16,
+      },
+    ],
+  );
+  expect(branches.map(({ key, count, load }) => [key, count, load?.cpuCount])).toEqual([
+    [undefined, 4, undefined],
+    [desktop, 1, 8],
   ]);
-  const idea: DiscoveryIdea = {
-    id: "exports",
-    title: "Exports",
-    area: "Speed",
-    state: "checking",
-    stateAt: startedAt,
-    createdAt: startedAt,
-    sessions: 3,
-    models: 2,
-    minutes: 70,
-  };
-  const queued = { ...idea, id: "imports" };
-  expect(discoveryGroups([idea, queued], rows).current).toEqual([queued]);
+  expect(
+    branches[0]?.agents[0]?.helpers.map(({ helper, helpers }) => [helper.id, helpers.length]),
+  ).toEqual([
+    ["a", 1],
+    ["orphan", 0],
+  ]);
+});
+
+it("asks for more places only when the board has too few for the effort an idea gets", () => {
+  const giant = idea("giant", "major", 8, { attention: "all_in" });
+  expect(discoveryShortfall(giant, board([giant]), [row])).toBe(2);
+  expect(discoveryShortfall({ ...giant, attention: "more" }, board([giant]), [row])).toBe(0);
+  const claimed = { ...giant, checks: { passed: 0, needed: 2 } };
+  expect(discoveryShortfall(claimed, board([claimed]), [row])).toBe(0);
 });

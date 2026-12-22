@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DeviceId,
+  discoveryOrigin,
   EnvironmentId,
   EventId,
   OrchestratorMcpFailure,
@@ -2159,6 +2160,9 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
                 projectId: ProjectId.make(
                   threadId === "thread-labToken" ? "project-lab" : "project-app",
                 ),
+                ...(threadId === "thread-sessionToken"
+                  ? { workflowRun: discoveryOrigin(ProjectId.make("project-away"), "idea", "work") }
+                  : {}),
               } as never),
           }),
         ),
@@ -2166,7 +2170,7 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) =>
               Effect.succeed(
-                token === "labToken" || token === "appToken" || token === "sealedToken"
+                ["labToken", "appToken", "sealedToken", "sessionToken"].includes(token)
                   ? scopeOf(token)
                   : undefined,
               ),
@@ -2214,6 +2218,8 @@ it.effect("lists the Discovery tools only to a thread whose project has Discover
       ]);
       // A coding project's agents are offered nothing new.
       expect(yield* listed("appToken")).toEqual([]);
+      // A session whose board is on another machine can still say how it goes.
+      expect(yield* listed("sessionToken")).toEqual(["t3_discovery_update"]);
       for (const name of [
         "t3_discovery_board",
         "t3_discovery_idea",

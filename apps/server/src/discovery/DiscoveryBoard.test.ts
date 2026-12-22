@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -8,6 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
@@ -15,11 +16,13 @@ import Research from "../persistence/ForkMigrations/012_TideResearch.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
 import { discoveryPacket } from "./DiscoveryAccess.ts";
 import * as DiscoveryActivity from "./DiscoveryActivity.ts";
 import * as DiscoveryBoard from "./DiscoveryBoard.ts";
 import * as DiscoveryEngine from "./DiscoveryEngine.ts";
+import * as DiscoveryNotices from "./DiscoveryNotices.ts";
 import * as DiscoveryStore from "./DiscoveryStore.ts";
 
 const projectId = ProjectId.make("project:lab");
@@ -32,6 +35,11 @@ const layer = DiscoveryBoard.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(WorkflowAgents)({}),
+      Layer.mock(DiscoveryNotices.DiscoveryNotices)({ announce: () => Effect.void }),
+      Layer.mock(HostResources.HostResources)({}),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("here")),
+      }),
       Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
       Layer.mock(PeerMcpClient.PeerMcpClient)({}),
       Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
@@ -157,6 +165,48 @@ describe("DiscoveryBoard", () => {
         ["a No. Find another way.", "b Yes."],
       );
     }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect(
+    "turns a topic and one of its ideas up and down, and keeps words for other boards",
+    () =>
+      Effect.gen(function* () {
+        const board = yield* boardOn;
+        const { id } = yield* board.addIdea({
+          projectId,
+          title: "Factoring",
+          area: "Math",
+          level: 7,
+        });
+        const idea = { projectId, ideaId: id };
+        yield* board.setBoard({ projectId, attention: { area: "Math", to: "off" } });
+        assert.deepEqual((yield* board.read(projectId)).engine.attention, { Math: "off" });
+        const up = yield* board.steer({ ...idea, action: "attention", attention: "all_in" });
+        assert.strictEqual(up.attention, "all_in");
+        const same = yield* board.steer({ ...idea, action: "attention", attention: null });
+        assert.isUndefined(same.attention);
+        yield* board.setBoard({ projectId, attention: { area: "Math", to: "normal" } });
+        assert.isUndefined((yield* board.read(projectId)).engine.attention);
+
+        const session = { threadId: climber.threadId, title: "Speed", model: "opus", board: idea };
+        const said = { momentum: "steady", say: "It moves." } as const;
+        const news = yield* board.say(
+          { ...session, environmentId: EnvironmentId.make("here") },
+          said,
+        );
+        assert.strictEqual(news?.heat, 4);
+        assert.isUndefined(
+          yield* board.say({ ...session, environmentId: EnvironmentId.make("away") }, said),
+        );
+        const kept = yield* board.updates([climber.threadId]);
+        assert.deepEqual(
+          kept.get(climber.threadId)?.map((update) => update.say),
+          ["It moves."],
+        );
+        assert.strictEqual((yield* board.read(projectId)).news.length, 1);
+        const nav = Option.getOrThrow(yield* Stream.runHead(board.boards));
+        assert.strictEqual(nav.boards[0]?.latest?.say, "It moves.");
+      }).pipe(Effect.provide(layer)),
   );
 
   it.effect("does not overwrite a concurrent add or start a board that was switched off", () =>

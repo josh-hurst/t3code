@@ -99,12 +99,15 @@ export const make = Effect.gen(function* () {
               // A repair answers a claim, a retry the turn that broke off.
               (session.reason === "retry" || workReportOf(other) !== undefined),
           );
+    const lanes = [...new Set([...sessions, session].flatMap((other) => other.lane ?? []))];
     const input: BriefInput = {
       goal,
       idea,
       sessions,
       reason: session.reason ?? "start",
       continues,
+      about: session.about,
+      line: session.lane === undefined ? undefined : lanes.indexOf(session.lane) + 2,
       now: Date.parse(session.startedAt),
     };
     return { title: idea.title, prompt: briefFor(kind, input) };

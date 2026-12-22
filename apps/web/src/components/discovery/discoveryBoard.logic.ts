@@ -1,6 +1,9 @@
 import type {
+  DiscoveryAttention,
   DiscoveryEndingHow,
   DiscoveryIdea,
+  DiscoveryMomentum,
+  DiscoveryNews,
   DiscoveryNextReason,
   DiscoveryOutcome,
   DiscoveryResearcher,
@@ -8,6 +11,7 @@ import type {
   DiscoveryState,
   DiscoveryWaiting,
 } from "@t3tools/contracts";
+import { DISCOVERY_BIG_NEWS, discoveryStakes } from "@t3tools/contracts";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { msg } from "gt-react";
 
@@ -72,6 +76,7 @@ const waitingLabel = {
   limit: msg("Usage limit"),
   errors: msg("Retry scheduled"),
   stopped: msg("Stopped"),
+  paused: msg("Turned off"),
 } satisfies Record<DiscoveryWaiting["on"], string>;
 
 const endingLabel = {
@@ -96,7 +101,101 @@ const nextLabel = {
   prior: msg("Prior work"),
   write: msg("Write-up"),
   retry: msg("Retry"),
+  join: msg("One more researcher"),
 } satisfies Record<DiscoveryNextReason, string>;
+
+/** The same step reads differently by what is at stake: slow is bad news only on something small. */
+const momentumLabel = {
+  small: {
+    stuck: msg("Going nowhere"),
+    slight: msg("Too slow for something this small"),
+    steady: msg("On track"),
+    major: msg("Nearly there"),
+    breakthrough: msg("Cracked it"),
+  },
+  solid: {
+    stuck: msg("Stuck"),
+    slight: msg("Inching forward"),
+    steady: msg("Good progress"),
+    major: msg("Major progress"),
+    breakthrough: msg("Breakthrough"),
+  },
+  big: {
+    stuck: msg("Hitting a wall"),
+    slight: msg("Something big is moving"),
+    steady: msg("Strong progress on something big"),
+    major: msg("Major progress on something big"),
+    breakthrough: msg("Major breakthrough"),
+  },
+  giant: {
+    stuck: msg("At the wall everyone hits"),
+    slight: msg("A giant is moving"),
+    steady: msg("Huge progress"),
+    major: msg("Historic progress"),
+    breakthrough: msg("Historic breakthrough"),
+  },
+} satisfies Record<ReturnType<typeof discoveryStakes>, Record<DiscoveryMomentum, string>>;
+
+export const moodLabel = (momentum: DiscoveryMomentum, level: number | undefined) =>
+  momentumLabel[discoveryStakes(level)][momentum];
+
+const newsLabel = {
+  claim: msg("Claims a result"),
+  passed: msg("An independent check passed"),
+  objection: msg("A reader found a problem"),
+  new: msg("Nobody has published this"),
+  known: msg("Already published"),
+  found: msg("Verified result"),
+  dead: msg("Dead end"),
+  set_aside: msg("Set aside"),
+} satisfies Record<Exclude<DiscoveryNews["kind"], "update">, string>;
+
+export const newsTitle = ({ kind, level, momentum }: DiscoveryNews) =>
+  kind === "update"
+    ? moodLabel(momentum ?? "steady", level)
+    : kind === "claim" && momentum === "breakthrough"
+      ? msg("Claims a breakthrough")
+      : newsLabel[kind];
+
+/** Good news that so far rests on the word of whoever brought it. */
+export const isUnchecked = ({ kind, heat, momentum }: DiscoveryNews) =>
+  kind === "claim" || (kind === "update" && heat >= DISCOVERY_BIG_NEWS && momentum !== "stuck");
+
+export const ATTENTION_STEPS = [
+  "off",
+  "less",
+  "normal",
+  "more",
+  "all_in",
+] as const satisfies ReadonlyArray<DiscoveryAttention>;
+
+export const attentionLabel = {
+  off: msg("Off"),
+  less: msg("Less"),
+  normal: msg("Normal"),
+  more: msg("More"),
+  all_in: msg("All in"),
+} satisfies Record<DiscoveryAttention, string>;
+
+export const attentionHelp = {
+  off: msg("Nothing new starts, and running work is wrapped up."),
+  less: msg("One researcher, after everything else had its turn."),
+  normal: msg("One researcher at a time."),
+  more: msg("Two researchers at once, ahead of the rest."),
+  all_in: msg("Up to four researchers at once, ahead of everything."),
+} satisfies Record<DiscoveryAttention, string>;
+
+/** How much an idea matters, for choosing it by hand. */
+export const LEVELS = [
+  msg("A small observation"),
+  msg("Useful to a few people"),
+  msg("A solid result"),
+  msg("A strong result"),
+  msg("A major open problem"),
+  msg("Changes a whole field"),
+  msg("Famous far beyond its field"),
+  msg("One of the great problems"),
+];
 
 export function statusLabel(idea: DiscoveryIdea) {
   if (idea.carried) return msg("Undecided");

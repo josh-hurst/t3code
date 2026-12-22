@@ -1,10 +1,13 @@
-import type { DiscoveryNeed } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import type { DiscoveryNeed, DiscoveryRunning } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { kindLabel } from "./discoveryBoard.logic";
+import { ConversationLink } from "./DiscoveryConversations";
 import type { DiscoveryActions } from "./useDiscoveryActions";
 
 export function DiscoveryRequest({
@@ -67,6 +70,39 @@ export function DiscoveryRequest({
             <T>Yes</T>
           </Button>
         </div>
+      ) : null}
+    </article>
+  );
+}
+
+/** A question an agent asked in its own thread, which is where it is answered. */
+export function DiscoveryQuestion({
+  row,
+  actions,
+}: {
+  readonly row: DiscoveryRunning;
+  readonly actions: DiscoveryActions;
+}) {
+  const m = useMessages();
+  const { environmentId } = actions;
+  const title = row.title || m(kindLabel[row.kind]);
+  return (
+    <article className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+      <Badge variant="warning">
+        <T>Asks you something</T>
+      </Badge>
+      <span className="min-w-0 flex-1 basis-48 font-medium wrap-anywhere">{title}</span>
+      {row.threadId ? (
+        <ConversationLink
+          via={environmentId}
+          environmentId={row.environmentId ?? environmentId}
+          id={row.threadId}
+          title={title}
+          className="inline-flex items-center gap-0.5 text-xs font-medium hover:underline"
+        >
+          <T>Answer in its thread</T>
+          <ArrowUpRightIcon className="size-3.5" aria-hidden="true" />
+        </ConversationLink>
       ) : null}
     </article>
   );

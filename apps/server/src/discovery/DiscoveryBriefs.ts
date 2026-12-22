@@ -40,7 +40,8 @@ const SIZE_SCALE = [
   "8. One of the great open problems.",
 ].join("\n");
 
-const folder = (idea: IdeaRow) => `studies/${idea.id}`;
+const folder = (idea: IdeaRow, line?: number) =>
+  line === undefined ? `studies/${idea.id}` : `studies/${idea.id}/line-${line}`;
 const paragraphs = (...parts: ReadonlyArray<string | undefined>) =>
   parts.filter((part) => part !== undefined && part !== "").join("\n\n");
 const section = (title: string, body: string | undefined) =>
@@ -113,8 +114,14 @@ const HOW_TO_WORK = bullets([
   "Use the tools available in this project. Keep private inputs local and work within the research goal.",
 ]);
 
-const FILES = (idea: IdeaRow) =>
-  `Keep everything in \`${folder(idea)}/\`, and keep \`${folder(idea)}/NOTES.md\` current as you go: what was tried, where it broke, what is established, what to try next. A later session may start from that file alone. Other sessions work in this checkout at the same time, so change nothing outside that folder and don't switch branches.`;
+const FILES = (idea: IdeaRow, line: number | undefined) =>
+  `Keep everything in \`${folder(idea, line)}/\`, and keep \`${folder(idea, line)}/NOTES.md\` current as you go: what was tried, where it broke, what is established, what to try next. A later session may start from that file alone. Other sessions work in this checkout at the same time, so change nothing outside that folder and don't switch branches.`;
+
+const SHARE = bullets([
+  "The owner follows this live and is rooting for you. Post with `t3_discovery_update` when something really changes: a first foothold, an obstacle that falls, a promising route that collapses, a surprise. Post one early, once you know what you are up against. After that, once an hour is plenty unless something big happens.",
+  "Write `say` as if you were bursting into their room with it, in plain words that name the thing itself. When you have cracked something, let it show, capitals and all. When it is going nowhere, say that just as plainly.",
+  "Excitement has to be earned, because the owner decides from it where the effort goes. Try to break it before you call it a breakthrough.",
+]);
 
 const WORK_REPORT = [
   bullets([
@@ -134,11 +141,20 @@ export interface BriefInput {
   readonly sessions: ReadonlyArray<SessionRow>;
   readonly reason: DiscoveryNextReason;
   readonly continues?: SessionRow | undefined;
+  /** The claim a check, a search or a write-up is about. */
+  readonly about?: string | undefined;
+  /** Which researcher on this idea it is, from 2, when there are several. The first has none. */
+  readonly line?: number | undefined;
   readonly now: number;
 }
 
-const claimOf = (sessions: ReadonlyArray<SessionRow>) => {
-  const session = sessions.findLast((entry) => workReportOf(entry)?.verdict.outcome === "result");
+const claimOf = ({ about, sessions }: BriefInput) => {
+  const claims = sessions.filter((entry) => workReportOf(entry)?.verdict.outcome === "result");
+  const session =
+    claims.findLast((entry) => {
+      const verdict = workReportOf(entry)?.verdict;
+      return verdict?.outcome === "result" && verdict.statement === about;
+    }) ?? claims.at(-1);
   const report = workReportOf(session);
   return session === undefined || report?.verdict.outcome !== "result"
     ? undefined
@@ -156,6 +172,18 @@ const PUSH = (spent: string) =>
     "Report `nothing` again only after at least two of them were truly worked on.",
   );
 
+/** What the other researchers on the question handed in since this one last did. */
+const besides = (sessions: ReadonlyArray<SessionRow>, from: SessionRow) => {
+  const reports = sessions.flatMap((session) =>
+    session.lane !== from.lane && (session.endedAt ?? "") > (from.endedAt ?? "")
+      ? (workReportOf(session) ?? [])
+      : [],
+  );
+  return reports.length === 0
+    ? undefined
+    : bullets(reports.map((report) => `${report.headline} ${report.learned}`));
+};
+
 /** What sends a thread that already knows the question on its way again. */
 function goOn(input: BriefInput, from: SessionRow): string {
   const { idea, sessions, now } = input;
@@ -169,7 +197,7 @@ function goOn(input: BriefInput, from: SessionRow): string {
     notesOf(idea, from.endedAt ?? from.startedAt),
   );
   const objections = objectionsTo(sessions, from);
-  const search = coveringSearch(sessions);
+  const search = coveringSearch(sessions, from);
   const instructions: Partial<Record<DiscoveryNextReason, string>> = {
     continue: paragraphs(
       `Carry on. You have spent ${spent} in this thread.`,
@@ -198,10 +226,19 @@ function goOn(input: BriefInput, from: SessionRow): string {
     retry:
       "The last turn ended with an error before you reported. Pick up where you left off. Your notes and files are still there.",
   };
-  return paragraphs(instructions[input.reason], notes, RESEARCH_SCOPE);
+  return paragraphs(
+    instructions[input.reason],
+    notes,
+    section("What the others on this question found meanwhile", besides(sessions, from)),
+    "Post with `t3_discovery_update` when something really changes, good or bad. The owner is following.",
+    RESEARCH_SCOPE,
+  );
 }
 
 const freshStart = (input: BriefInput): string | undefined => {
+  if (input.reason === "join") {
+    return `Other researchers are on this question right now, each in a thread of their own, because the owner wants more effort on it. Read \`${folder(input.idea)}/NOTES.md\` and the \`NOTES.md\` of any \`line-\` folder beside it, so you know which ways in are taken. Then take a different one, the strongest nobody is on. Don't wait for the others or touch their files. If you see that one of them is wrong, or that a piece of theirs completes yours, say so in your report.`;
+  }
   const last = input.sessions.findLast((session) => workReportOf(session) !== undefined);
   const verdict = workReportOf(last)?.verdict;
   if (input.reason === "second_opinion" && verdict?.outcome === "dead") {
@@ -240,13 +277,22 @@ const workBrief = (input: BriefInput) =>
         section("The record so far", record(input.sessions, input.now)),
         section("Where you come in", freshStart(input)),
         section("How to work", HOW_TO_WORK),
-        section("Files", FILES(input.idea)),
+        section("Files", FILES(input.idea, input.line)),
+        section(
+          "Tell the owner how it goes",
+          paragraphs(
+            SHARE,
+            input.idea.size === undefined
+              ? "This question has no size yet. Give one with your first update, on the scale below."
+              : undefined,
+          ),
+        ),
         section("What only the owner can do", OWNER_ONLY),
         section("The report", paragraphs(WORK_REPORT, SIZE_SCALE)),
       );
 
 const checkBrief = (input: BriefInput) => {
-  const claim = claimOf(input.sessions);
+  const claim = claimOf(input);
   const round = input.sessions.filter((session) => session.kind === "check").length;
   return paragraphs(
     `# Is this true? ${input.idea.title}`,
@@ -284,11 +330,8 @@ const checkBrief = (input: BriefInput) => {
   );
 };
 
-export const claimStatement = (sessions: ReadonlyArray<SessionRow>) =>
-  claimOf(sessions)?.verdict.statement;
-
 const priorBrief = (input: BriefInput) => {
-  const claim = claimOf(input.sessions);
+  const claim = claimOf(input);
   return paragraphs(
     `# Is this already known? ${input.idea.title}`,
     "Another researcher claims the result below. Find out whether someone published it first.",
@@ -314,7 +357,7 @@ const priorBrief = (input: BriefInput) => {
 };
 
 const writeBrief = (input: BriefInput) => {
-  const claim = claimOf(input.sessions);
+  const claim = claimOf(input);
   const since = claim?.session.endedAt ?? "";
   const readings = input.sessions
     .filter((session) => session.startedAt >= since)
@@ -432,6 +475,12 @@ export const briefFor = (
   input: BriefInput,
 ): string =>
   ({ work: workBrief, check: checkBrief, prior: priorBrief, write: writeBrief })[kind](input);
+
+/** Said to a researcher at work when its idea gets less attention, and when it gets more again. */
+export const WIND_DOWN =
+  "The owner is moving effort to other questions for now. Bring this to a clean stop within about ten minutes: write down where you are in your notes so the work can be picked up later, then hand in your report with the exact next move.";
+export const CARRY_ON =
+  "The owner wants this to go on after all. Carry on with the work instead of finishing up.";
 
 /** Sent into a thread whose turn ended without the report it owes. */
 export const REMINDER =

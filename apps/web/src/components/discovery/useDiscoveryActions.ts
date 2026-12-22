@@ -3,6 +3,7 @@ import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type {
   DiscoveryAddIdeaInput,
   DiscoveryAnswerInput,
+  DiscoveryAttention,
   DiscoverySetBoardInput,
   DiscoverySteerInput,
   EnvironmentId,
@@ -31,11 +32,10 @@ export function useDiscoveryActions(
   const answer = useAtomCommand(discoveryEnvironment.answer);
   const canOperate = allowed && connected;
 
-  const run = async (operation: () => Promise<AtomCommandResult<unknown, unknown>>) => {
-    if (!canOperate || busy) return false;
-    setBusy(true);
+  type Operation = () => Promise<AtomCommandResult<unknown, unknown>>;
+  const attempt = async (operation: Operation) => {
+    if (!canOperate) return false;
     const result = await operation();
-    setBusy(false);
     if (result._tag === "Success") return true;
     toastManager.add({
       type: "error",
@@ -44,6 +44,15 @@ export function useDiscoveryActions(
     });
     return false;
   };
+  const run = async (operation: Operation) => {
+    if (busy) return false;
+    setBusy(true);
+    const done = await attempt(operation);
+    setBusy(false);
+    return done;
+  };
+  const steerIdea = (input: Omit<DiscoverySteerInput, "projectId">) =>
+    steer({ environmentId, input: { ...input, projectId } });
 
   return {
     canOperate,
@@ -54,10 +63,18 @@ export function useDiscoveryActions(
       run(() => setBoard({ environmentId, input: { ...input, projectId } })),
     add: (input: Omit<DiscoveryAddIdeaInput, "projectId">) =>
       run(() => add({ environmentId, input: { ...input, projectId } })),
-    steer: (input: Omit<DiscoverySteerInput, "projectId">) =>
-      run(() => steer({ environmentId, input: { ...input, projectId } })),
+    steer: (input: Omit<DiscoverySteerInput, "projectId">) => run(() => steerIdea(input)),
     answer: (input: Omit<DiscoveryAnswerInput, "projectId">) =>
       run(() => answer({ environmentId, input: { ...input, projectId } })),
+    // Clicked several steps in a row, so one does not wait for the other.
+    tune: {
+      idea: (ideaId: string, attention: DiscoveryAttention | null) =>
+        attempt(() => steerIdea({ ideaId, action: "attention", attention })),
+      area: (area: string, to: DiscoveryAttention) =>
+        attempt(() => setBoard({ environmentId, input: { projectId, attention: { area, to } } })),
+      atOnce: (atOnce: number) =>
+        attempt(() => setBoard({ environmentId, input: { projectId, atOnce } })),
+    },
   };
 }
 

@@ -1,13 +1,20 @@
 // Keeps the research going without anyone relaying it. The engine starts sessions, reads what they
 // report, and lets `DiscoveryPlan` say what follows. Agents only do the research.
 import {
+  DISCOVERY_BIG_NEWS,
+  DISCOVERY_LANES,
+  discoveryAttention,
   type DiscoveryEnding,
+  type DiscoveryEngine as EngineSettings,
   DiscoveryError,
+  type DiscoveryNews,
   type DiscoveryResearcher,
   type DiscoveryTrouble,
+  type DiscoveryUpdate,
   isProviderAvailable,
   type ModelSelection,
   type ProjectId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { withoutRoutineSpans } from "@t3tools/shared/observability";
@@ -21,12 +28,15 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 
+import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { forkParked } from "../serverActivation.ts";
-import { claimStatement } from "./DiscoveryBriefs.ts";
+import { CARRY_ON, WIND_DOWN } from "./DiscoveryBriefs.ts";
 import { newIdea } from "./discoveryIdeas.ts";
+import { DiscoveryNotices } from "./DiscoveryNotices.ts";
 import {
   compareTurns,
   type IdeaPlan,
@@ -35,6 +45,7 @@ import {
   planIdea,
   type SessionMove,
 } from "./DiscoveryPlan.ts";
+import { momentOf, newsAbout, withPulse } from "./discoveryPulse.ts";
 import {
   checkReportOf,
   scoutReportOf,
@@ -60,6 +71,10 @@ const OTHERS_MS = 3 * 24 * HOUR_MS;
 const WAIT_FOR_AUTHOR_MS = 2 * HOUR_MS;
 /** A turn that fails this soon says more about its model or machine than about the idea. */
 const QUICK_MINUTES = 5;
+/** How often a linked machine is asked what its sessions said about their work. */
+const LISTEN = Duration.minutes(1);
+/** A report this soon after the same words on how it goes is no news by itself. */
+const SAID_ALREADY_MS = 15 * MINUTE_MS;
 const LIMIT_WORDS = /\b(usage|rate|session|weekly) limit|limit (reached|resets)|hit your limit/i;
 
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
@@ -89,6 +104,16 @@ const doneBy = (researcher: DiscoveryResearcher | undefined): Partial<SessionRow
     ...(effort === undefined ? {} : { effort }),
     ...(environmentId === undefined ? {} : { environmentId }),
   };
+};
+
+const lanesFor = (idea: IdeaRow, engine: EngineSettings | undefined) =>
+  DISCOVERY_LANES[discoveryAttention(idea, engine ?? {})];
+
+/** Where an idea's files are, or will be once its first session ends. */
+const machineOf = (idea: IdeaRow, ofIdea: ReadonlyArray<SessionRow>) => {
+  if (idea.machine !== undefined) return idea.machine;
+  const first = ofIdea.find((session) => session.kind === "work");
+  return first === undefined ? undefined : (first.environmentId ?? null);
 };
 
 /** Why a researcher cannot take a session now. */
@@ -145,6 +170,14 @@ export class DiscoveryEngine extends Context.Service<
       ideaId: string,
       text: string,
     ) => Effect.Effect<void, DiscoveryError>;
+    /** Records what a running session says about its work. Nothing when its idea is gone. */
+    readonly hear: (
+      projectId: ProjectId,
+      from: Pick<SessionRow, "ideaId" | "environmentId" | "model"> & {
+        readonly threadId: ThreadId;
+      },
+      update: DiscoveryUpdate,
+    ) => Effect.Effect<DiscoveryNews | undefined, DiscoveryError>;
     /** Starts the session that rebuilds a converted board. */
     readonly sort: (projectId: ProjectId) => Effect.Effect<void, DiscoveryError>;
   }
@@ -155,11 +188,24 @@ const make = Effect.gen(function* () {
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const random = yield* SecureRandom.SecureRandom;
   const sessions = yield* DiscoverySessions.make;
+  const notices = yield* DiscoveryNotices;
+  const relay = yield* PeerThreadRelay.PeerThreadRelay;
+  // A moment is often saved inside a transaction, which its notice must not join.
+  const moments = yield* Queue.unbounded<{
+    readonly lead: ThreadId;
+    readonly news: DiscoveryNews;
+  }>();
+  yield* Queue.take(moments).pipe(
+    Effect.flatMap(({ lead, news }) => notices.announce(lead, news)),
+    Effect.forever,
+    Effect.forkScoped,
+  );
   const scope = yield* Effect.scope;
   // Taken around every change of an idea and every look, which read before they write.
   const locks = yield* KeyedLock.make<ProjectId>();
   const following = yield* FiberMap.make<string>();
   const alarms = yield* FiberMap.make<ProjectId>();
+  const listening = yield* FiberMap.make<ProjectId>();
   const resting = new Map<string, Unavailable & { readonly failures: number }>();
 
   const quietly = <A, E>(what: string, effect: Effect.Effect<A, E>) =>
@@ -168,16 +214,34 @@ const make = Effect.gen(function* () {
       Effect.asVoid,
     );
 
+  /** Puts a moment on the board and, when it matters, in the chat the owner follows it from. */
+  const publish = Effect.fnUntraced(function* (projectId: ProjectId, news: DiscoveryNews) {
+    if (!(yield* store.saveNews(projectId, news))) return false;
+    // A claim is told of whatever its size, so what a reader makes of it has to be as well.
+    const follows = ["claim", "objection", "known", "found"].includes(news.kind);
+    if (follows || news.heat >= DISCOVERY_BIG_NEWS) {
+      const lead = (yield* store.board(projectId))?.leadThreadId;
+      if (lead !== undefined) yield* Queue.offer(moments, { lead, news });
+    }
+    return true;
+  });
+
   /** Works out where an idea stands, its ending included, and saves it if that is news. */
   const refresh = Effect.fn("DiscoveryEngine.refresh")(function* (
     projectId: ProjectId,
     saved: IdeaRow,
     ofIdea: ReadonlyArray<SessionRow>,
+    engine: EngineSettings | undefined,
     changed: IdeaRow = saved,
   ) {
     const now = yield* Clock.currentTimeMillis;
     let idea = changed;
-    let plan = planIdea(idea, ofIdea, now);
+    if (idea.pulse === undefined) {
+      const felt = ofIdea.map((session) => momentOf(session)).findLast(Boolean);
+      if (felt !== undefined) idea = withPulse(idea, felt.pulse);
+    }
+    const wanted = lanesFor(idea, engine);
+    let plan = planIdea(idea, ofIdea, now, wanted);
     const end = plan.moves.find((move) => move.do === "end");
     if (end !== undefined) {
       const ending: DiscoveryEnding = {
@@ -188,7 +252,22 @@ const make = Effect.gen(function* () {
       };
       const { waiting: _waiting, firstAt: _firstAt, ...rest } = idea;
       idea = { ...rest, ending };
-      plan = planIdea(idea, ofIdea, now);
+      if (end.how === "found") {
+        const pulse = { at: ending.at, momentum: "breakthrough", say: end.reason } as const;
+        idea = withPulse(idea, pulse);
+      }
+      plan = planIdea(idea, ofIdea, now, wanted);
+      const kind =
+        end.how === "found" ? "found" : end.how === "set_aside" ? "set_aside" : ("dead" as const);
+      const momentum = end.how === "found" ? "breakthrough" : "stuck";
+      yield* publish(
+        projectId,
+        newsAbout(
+          idea,
+          { kind, pulse: { at: ending.at, momentum, say: end.reason } },
+          `${idea.id}:ended:${ending.at}`,
+        ),
+      );
     }
     if (idea.ending !== undefined && saved.ending === undefined) {
       for (const need of yield* store.needs(projectId)) {
@@ -300,8 +379,11 @@ const make = Effect.gen(function* () {
       checkReportOf(ended)?.size ??
       written?.size;
     const blocked = verdict?.outcome === "blocked" ? verdict : undefined;
-    const waiting: IdeaRow["waiting"] =
-      ended.outcome === "stopped"
+    // An extra researcher that cannot go on leaves the idea to the others.
+    const alone = ended.lane === undefined;
+    const waiting: IdeaRow["waiting"] = !alone
+      ? idea.waiting
+      : ended.outcome === "stopped"
         ? { on: "stopped" }
         : blocked === undefined
           ? undefined
@@ -313,7 +395,7 @@ const make = Effect.gen(function* () {
                 : {}),
             };
     const { waiting: _waiting, firstAt, ...rest } = idea;
-    const changed: IdeaRow = {
+    let changed: IdeaRow = {
       ...rest,
       ...(idea.machine === undefined && ended.kind !== "linked"
         ? { machine: ended.environmentId ?? null }
@@ -343,14 +425,97 @@ const make = Effect.gen(function* () {
           ...need,
           id: yield* random.uuidV4(),
           ideaId: idea.id,
-          blocks: blocked?.who === "owner",
+          blocks: alone && blocked?.who === "owner",
           askedAt: at,
         });
       }
     }
     if (work?.ideas !== undefined) yield* addIdeas(projectId, work.ideas, at);
-    yield* refresh(projectId, idea, yield* store.sessions(projectId, { ideaId: idea.id }), changed);
+    const moment = momentOf(ended, idea.pulse?.momentum);
+    if (moment !== undefined) {
+      changed = withPulse(changed, moment.pulse);
+      const said =
+        moment.kind === "update" &&
+        (yield* store.news(projectId, 20)).some(
+          (news) =>
+            news.threadId === ended.threadId &&
+            news.momentum === moment.pulse.momentum &&
+            Date.parse(at) - Date.parse(news.at) < SAID_ALREADY_MS,
+        );
+      if (!said) {
+        yield* publish(projectId, newsAbout(changed, moment, `${ended.id}:${moment.kind}`, ended));
+      }
+    }
+    const board = yield* store.board(projectId);
+    const ofIdea = yield* store.sessions(projectId, { ideaId: idea.id });
+    yield* refresh(projectId, idea, ofIdea, board?.engine, changed);
   });
+
+  const hear = Effect.fn("DiscoveryEngine.hear")(function* (
+    projectId: ProjectId,
+    from: Pick<SessionRow, "ideaId" | "environmentId" | "model"> & { readonly threadId: ThreadId },
+    { id, size, ...pulse }: DiscoveryUpdate,
+  ) {
+    return yield* locks.withLock(
+      projectId,
+      store.atomically(
+        projectId,
+        Effect.gen(function* () {
+          const idea =
+            from.ideaId === undefined ? undefined : yield* store.idea(projectId, from.ideaId);
+          if (idea === undefined) return undefined;
+          const sized = idea.size !== undefined || size === undefined ? idea : { ...idea, size };
+          const news = newsAbout(sized, { kind: "update", pulse }, id, from);
+          if (!(yield* publish(projectId, news)) || idea.ending !== undefined) return news;
+          const by = (yield* store.sessions(projectId, { ideaId: idea.id })).findLast(
+            (session) =>
+              session.threadId === from.threadId && session.environmentId === from.environmentId,
+          );
+          // A reader's view while it reads is no verdict yet.
+          const counts =
+            (by?.kind === "work" || by?.kind === "linked") && pulse.at >= (idea.pulse?.at ?? "");
+          yield* store.saveIdea(projectId, counts ? withPulse(sized, pulse) : sized);
+          return news;
+        }),
+      ),
+    );
+  });
+
+  /** Asks linked machines what the sessions they run for this board said since. */
+  const listen = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    remote: ReadonlyArray<SessionRow>,
+  ) {
+    const byMachine = Map.groupBy(remote, (session) => session.environmentId);
+    for (const [environmentId, there] of byMachine) {
+      const roots = there.flatMap((session) => session.threadId ?? []);
+      if (environmentId === undefined || roots.length === 0) continue;
+      const directory = yield* relay.directory({ environmentId, roots });
+      for (const { ideaId, model, threadId } of there) {
+        if (threadId === undefined) continue;
+        for (const update of directory.find((one) => one.id === threadId)?.news ?? []) {
+          yield* hear(
+            projectId,
+            { ideaId, environmentId, threadId, ...(model === undefined ? {} : { model }) },
+            update,
+          );
+        }
+      }
+    }
+  });
+  const keepListening = (projectId: ProjectId): Effect.Effect<void> =>
+    Effect.sleep(LISTEN).pipe(
+      Effect.andThen(store.sessions(projectId, "running")),
+      Effect.map((running) => running.filter((session) => session.environmentId !== undefined)),
+      Effect.orElseSucceed(() => []),
+      Effect.flatMap((remote) =>
+        remote.length === 0
+          ? Effect.void
+          : quietly("listen-failed", listen(projectId, remote)).pipe(
+              Effect.andThen(Effect.suspend(() => keepListening(projectId))),
+            ),
+      ),
+    );
 
   /** Keeps other ideas off a researcher whose turns fail at once, longer each time. */
   const judge = Effect.fnUntraced(function* (ended: SessionRow, started: boolean) {
@@ -380,6 +545,9 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const end = yield* sessions.run(projectId, sessionId);
           if (end === undefined) return;
+          if (end.session.environmentId !== undefined) {
+            yield* quietly("listen-failed", listen(projectId, [end.session]));
+          }
           yield* judge(end.session, end.started);
           yield* locks.withLock(
             projectId,
@@ -392,20 +560,32 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const attend = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    running: ReadonlyArray<SessionRow>,
+  ) {
+    if (running.every((session) => session.environmentId === undefined)) return;
+    const quiet = withoutRoutineSpans(keepListening(projectId));
+    yield* FiberMap.run(listening, projectId, quiet, { onlyIfMissing: true });
+  });
+
   /** Takes a place for a session and sees it through in the background. */
   const begin = Effect.fnUntraced(function* (
     projectId: ProjectId,
     input: Pick<SessionRow, "kind"> & Partial<SessionRow>,
   ) {
+    const id = yield* random.uuidV4();
     const session: SessionRow = {
       ...input,
-      id: yield* random.uuidV4(),
+      ...(input.reason === "join" && input.lane === undefined ? { lane: id } : {}),
+      id,
       ideaId: input.ideaId,
       startedAt: iso(yield* Clock.currentTimeMillis),
       endedAt: undefined,
     };
     yield* store.saveSession(projectId, session);
     yield* FiberMap.run(following, session.id, follow(projectId, session.id));
+    yield* attend(projectId, [session]);
     return session;
   });
 
@@ -453,6 +633,7 @@ const make = Effect.gen(function* () {
     for (const { id } of running) {
       yield* FiberMap.run(following, id, follow(projectId, id), { onlyIfMissing: true });
     }
+    yield* attend(projectId, running);
     if (!board.enabled || !board.engine.on) {
       yield* saveTrouble(board, undefined);
       return running.length === 0 ? undefined : wakeAt();
@@ -465,8 +646,22 @@ const make = Effect.gen(function* () {
     const open: Array<{ readonly idea: IdeaRow; readonly plan: IdeaPlan }> = [];
     for (const idea of all) {
       if (idea.ending !== undefined) continue;
-      const looked = yield* refresh(projectId, idea, byIdea.get(idea.id) ?? []);
+      const looked = yield* refresh(projectId, idea, byIdea.get(idea.id) ?? [], board.engine);
       open.push(looked);
+      const { surplus } = looked.plan;
+      for (const session of byIdea.get(idea.id) ?? []) {
+        const { threadId, windingDown = false } = session;
+        if (session.endedAt !== undefined || threadId === undefined) continue;
+        const wanted = !surplus.some((one) => one.id === session.id);
+        if (wanted !== windingDown) continue;
+        const { windingDown: _windingDown, ...rest } = session;
+        yield* store.saveSession(projectId, wanted ? rest : { ...rest, windingDown: true });
+        const words = wanted ? CARRY_ON : WIND_DOWN;
+        yield* Effect.forkIn(
+          quietly("tell-failed", sessions.tell(session, threadId, words)),
+          scope,
+        );
+      }
       for (const move of looked.plan.moves) {
         if (move.do === "wait") wakes.push(Date.parse(move.waiting.until ?? ""));
       }
@@ -505,34 +700,46 @@ const make = Effect.gen(function* () {
 
     const turns = open
       .flatMap(({ idea, plan }) =>
-        plan.state === "waiting"
-          ? []
-          : plan.moves.flatMap((move) => (move.do === "session" ? [{ idea, move }] : [])),
+        plan.moves.flatMap((move) =>
+          move.do === "session"
+            ? [
+                {
+                  idea,
+                  move,
+                  claim: workReportOf(plan.claim)?.verdict,
+                  attention: discoveryAttention(idea, board.engine),
+                },
+              ]
+            : [],
+        ),
       )
       .sort(compareTurns);
     let free = board.engine.atOnce - running.filter((one) => one.kind !== "linked").length;
     let queued = turns.filter(({ move }) => move.reason === "start").length;
-    for (const { idea, move } of turns) {
+    for (const { idea, move, claim } of turns) {
       if (free <= 0) break;
       const { continues: from } = move;
       const thread = threadOf(from);
       if (thread === "soon") continue;
       const goesOn = thread === "free";
-      const researcher = goesOn ? from?.researcher : pick(idea.machine, move.avoid);
+      const machine = machineOf(idea, byIdea.get(idea.id) ?? []);
+      const researcher = goesOn ? from?.researcher : pick(machine, move.avoid);
       if (researcher === undefined) continue;
-      const about = move.kind === "prior" ? claimStatement(byIdea.get(idea.id) ?? []) : undefined;
+      const about =
+        move.kind !== "work" && claim?.outcome === "result" ? claim.statement : undefined;
       const session = yield* begin(projectId, {
         ideaId: idea.id,
         kind: move.kind,
         reason:
           !goesOn && ["continue", "push", "retry"].includes(move.reason) ? "fresh" : move.reason,
         ...(about === undefined ? {} : { about }),
+        ...(move.lane === undefined ? {} : { lane: move.lane }),
         ...(goesOn && from?.threadId !== undefined ? { threadId: from.threadId } : {}),
         ...doneBy(researcher),
       });
       running.push(session);
       byIdea.set(idea.id, [...(byIdea.get(idea.id) ?? []), session]);
-      yield* refresh(projectId, idea, byIdea.get(idea.id) ?? []);
+      yield* refresh(projectId, idea, byIdea.get(idea.id) ?? [], board.engine);
       free -= 1;
       if (move.reason === "start") queued -= 1;
     }
@@ -610,6 +817,7 @@ const make = Effect.gen(function* () {
       yield* forkParked(quietly("start-failed", boards));
     }),
     look,
+    hear,
     edit: Effect.fn("DiscoveryEngine.edit")((projectId, writes) =>
       locks.withLock(projectId, store.atomically(projectId, writes)),
     ),
@@ -623,7 +831,9 @@ const make = Effect.gen(function* () {
             if (idea === undefined) return undefined;
             const now = iso(yield* Clock.currentTimeMillis);
             const ofIdea = yield* store.sessions(projectId, { ideaId });
-            return (yield* refresh(projectId, idea, ofIdea, yield* change(idea, now))).idea;
+            const board = yield* store.board(projectId);
+            const changed = yield* change(idea, now);
+            return (yield* refresh(projectId, idea, ofIdea, board?.engine, changed)).idea;
           }),
         ),
       );

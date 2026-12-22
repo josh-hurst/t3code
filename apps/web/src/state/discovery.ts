@@ -16,7 +16,7 @@ export interface DiscoveryBoardRef extends DiscoveryNavigation {
 }
 
 /** A reconnect must not briefly reinsert every research conversation in Recents. */
-const discoveryBoardRefsAtom = Atom.make((get): ReadonlyArray<DiscoveryBoardRef> => {
+export const discoveryBoardRefsAtom = Atom.make((get): ReadonlyArray<DiscoveryBoardRef> => {
   const previous = Option.getOrElse(get.self<ReadonlyArray<DiscoveryBoardRef>>(), () => []);
   const connected = new Set(get(environmentSummaries.connectedEnvironmentIdsAtom));
   return get(environmentSummaries.environmentIdsAtom).flatMap((environmentId) => {
@@ -39,8 +39,8 @@ const boardKey = (environmentId: EnvironmentId, projectId: ProjectId) =>
   `${environmentId}\n${projectId}`;
 
 /** Only acknowledge records actually received. A remote host's clock may differ from ours. */
-export function useDiscoverySeen() {
-  const [seen, setSeen] = useLocalStorage("discovery:results-seen", {}, SeenThrough);
+export function useDiscoverySeen(what: "results" | "news" = "results") {
+  const [seen, setSeen] = useLocalStorage(`discovery:${what}-seen`, {}, SeenThrough);
   return {
     through: (environmentId: EnvironmentId, projectId: ProjectId) =>
       seen[boardKey(environmentId, projectId)] ?? 0,
@@ -54,12 +54,18 @@ export function useDiscoverySeen() {
 export function useDiscoveryShortcut() {
   const boards = useDiscoveryBoardRefs();
   const seen = useDiscoverySeen();
+  const heard = useDiscoverySeen("news");
   const target =
     boards.find((entry) => entry.needsYou > 0) ??
     boards.find(
       (entry) =>
         entry.foundAt &&
         Date.parse(entry.foundAt) > seen.through(entry.environmentId, entry.projectId),
+    ) ??
+    boards.find(
+      (entry) =>
+        entry.latest &&
+        Date.parse(entry.latest.at) > heard.through(entry.environmentId, entry.projectId),
     ) ??
     boards.find((entry) => entry.on) ??
     boards[0];

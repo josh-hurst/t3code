@@ -1,10 +1,15 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  type DiscoveryNews,
+  type DiscoveryResearcher,
+  type DiscoveryUpdate,
+  EnvironmentId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
@@ -23,15 +28,18 @@ import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import Boards from "../persistence/ForkMigrations/009_TideDiscovery.ts";
 import Goals from "../persistence/ForkMigrations/010_TideDiscoveryGoals.ts";
 import Research from "../persistence/ForkMigrations/012_TideResearch.ts";
+import News from "../persistence/ForkMigrations/013_TideResearchNews.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { type AgentResult, WorkflowAgents } from "../workflows/WorkflowAgents.ts";
 import * as DiscoveryEngine from "./DiscoveryEngine.ts";
 import { newIdea } from "./discoveryIdeas.ts";
+import * as DiscoveryNotices from "./DiscoveryNotices.ts";
 import * as DiscoveryStore from "./DiscoveryStore.ts";
 
 const projectId = ProjectId.make("project");
@@ -101,8 +109,17 @@ const layerThreads = ThreadManagement.layer.pipe(
 
 /** A board with one idea and stand-ins for the agents, whose turns end when the test says so. */
 const setup = Effect.fn("setup")(function* (
-  options: { readonly researchers?: number; readonly ideas?: ReadonlyArray<string> } = {},
+  options: {
+    readonly researchers?: number | ReadonlyArray<DiscoveryResearcher>;
+    readonly ideas?: ReadonlyArray<string>;
+    /** What sessions on a linked machine said there, by thread. */
+    readonly said?: Map<string, ReadonlyArray<DiscoveryUpdate>>;
+  } = {},
 ) {
+  const { researchers = 2 } = options;
+  const announced = yield* Queue.unbounded<DiscoveryNews>();
+  /** Messages sent into threads on a linked machine. */
+  const sent = yield* Queue.unbounded<string>();
   const started = yield* Queue.unbounded<Turn>();
   const turns = new Map<string, Turn>();
   const byTurn = new Map<string, Turn>();
@@ -133,7 +150,9 @@ const setup = Effect.fn("setup")(function* (
   });
 
   const database = yield* Layer.build(NodeSqliteClient.layer({ filename: ":memory:" }));
-  yield* Effect.all([Boards, Goals, Research], { discard: true }).pipe(Effect.provide(database));
+  yield* Effect.all([Boards, Goals, Research, News], { discard: true }).pipe(
+    Effect.provide(database),
+  );
   const stored = yield* Layer.build(DiscoveryStore.layer).pipe(Effect.provide(database));
   const store = Context.get(stored, DiscoveryStore.DiscoveryStore);
   yield* store.saveBoard({
@@ -143,11 +162,12 @@ const setup = Effect.fn("setup")(function* (
     engine: {
       on: true,
       atOnce: 3,
-      researchers: [{ model: authorModel }, { model: readerModel }].slice(
-        0,
-        options.researchers ?? 2,
-      ),
+      researchers:
+        typeof researchers === "number"
+          ? [{ model: authorModel }, { model: readerModel }].slice(0, researchers)
+          : researchers,
     },
+    leadThreadId: ThreadId.make("lead"),
   });
   for (const id of options.ideas ?? ["even"]) {
     const idea = newIdea([], { id, title: `Does ${id} work?` }, "1970-01-01T00:00:00.000Z");
@@ -165,7 +185,28 @@ const setup = Effect.fn("setup")(function* (
           layerThreads,
           ProviderRegistryMock.layer([provider("claude"), provider("codex")]),
           Layer.succeed(PeerMcpClient.PeerMcpClient, {
-            call: () => Effect.die("Nothing here runs on a linked machine."),
+            call: ({ arguments: input }) =>
+              Queue.offer(sent, String(input?.["message"])).pipe(Effect.andThen(Effect.never)),
+          }),
+          Layer.succeed(PeerThreadRelay.PeerThreadRelay, {
+            subscribe: () => Stream.never,
+            historyPage: () => Effect.never,
+            item: () => Effect.never,
+            directory: ({ roots }) =>
+              Effect.succeed(
+                roots.map((id) => ({
+                  id,
+                  title: "",
+                  model: "",
+                  updatedAt: "",
+                  status: "running" as const,
+                  pending: false,
+                  news: options.said?.get(id) ?? [],
+                })),
+              ),
+          }),
+          Layer.succeed(DiscoveryNotices.DiscoveryNotices, {
+            announce: (_thread, news) => Queue.offer(announced, news).pipe(Effect.asVoid),
           }),
           NodeCrypto.layer,
         ),
@@ -195,7 +236,7 @@ const setup = Effect.fn("setup")(function* (
       Stream.runHead,
       Effect.map(Option.getOrThrow),
     );
-  return { boot, end, idea, next, started, store, turns, until };
+  return { announced, boot, end, idea, next, sent, started, store, turns, until };
 });
 
 const ofKind = (turns: ReadonlyArray<Turn>, kind: string) =>
@@ -204,7 +245,7 @@ const ofKind = (turns: ReadonlyArray<Turn>, kind: string) =>
 
 it.effect("sees a claimed result through to found without anyone approving a step", () =>
   Effect.gen(function* () {
-    const { boot, end, next, until } = yield* setup();
+    const { announced, boot, end, next, store, until } = yield* setup();
     const { engine } = yield* boot;
     yield* engine.look(projectId);
     const both = [yield* next, yield* next];
@@ -239,6 +280,25 @@ it.effect("sees a claimed result through to found without anyone approving a ste
     assert.strictEqual(found.ending?.how, "found");
     assert.strictEqual(found.use, "Send it to the journal.");
     assert.strictEqual(found.sessions, 6);
+    // What it felt like along the way, a setback included, and nothing the owner did not hear of.
+    assert.deepStrictEqual(found.trail, [
+      "major",
+      "major",
+      "slight",
+      "major",
+      "major",
+      "breakthrough",
+    ]);
+    const news = yield* store.news(projectId, 10);
+    assert.deepStrictEqual(news.map((one) => one.kind).toReversed(), [
+      "claim",
+      "new",
+      "objection",
+      "claim",
+      "passed",
+      "found",
+    ]);
+    assert.strictEqual((yield* Queue.takeN(announced, news.length)).at(-1)?.kind, "found");
   }).pipe(Effect.scoped),
 );
 
@@ -322,6 +382,57 @@ it.effect("keeps an idea stopped by hand where it is until it is pushed again", 
     assert.isFalse(
       [...turns.values()].some((turn) => turn !== work && turn.input.origin.step === "work"),
     );
+  }).pipe(Effect.scoped),
+);
+
+it.effect("hears how it goes from another machine and moves effort there and back", () =>
+  Effect.gen(function* () {
+    const said = new Map<string, ReadonlyArray<DiscoveryUpdate>>();
+    const machine = { environmentId: EnvironmentId.make("desktop"), projectId };
+    const { announced, boot, idea, next, sent, store, until } = yield* setup({
+      said,
+      researchers: [{ model: authorModel, machine }],
+    });
+    const { engine } = yield* boot;
+    yield* engine.look(projectId);
+    const work = ofKind([yield* next, yield* next], "work");
+    yield* until((found) => found.state === "working");
+    said.set(work.threadId, [
+      {
+        id: "first",
+        at: "1970-01-01T00:00:30.000Z",
+        momentum: "slight",
+        say: "The first case holds.",
+        size: { level: 8, why: "Nobody has moved it in decades." },
+      },
+    ]);
+    // Asked again a minute later, the same words are no second piece of news.
+    yield* TestClock.adjust("3 minutes");
+    const moved = yield* until((found) => found.pulse !== undefined);
+    assert.deepStrictEqual([moved.size?.level, moved.trail], [8, ["slight"]]);
+    const news = yield* store.news(projectId, 10);
+    assert.deepStrictEqual(
+      news.map((one) => [one.say, one.heat, one.environmentId]),
+      [["The first case holds.", 3, "desktop"]],
+    );
+    // A small step on a giant is worth telling the owner about.
+    assert.strictEqual((yield* Queue.take(announced)).id, "first");
+    assert.strictEqual(yield* Queue.size(announced), 0);
+
+    const turn = (attention: "off" | "normal") =>
+      engine
+        .change(projectId, "even", (row) => Effect.succeed({ ...row, attention }))
+        .pipe(Effect.andThen(engine.look(projectId)));
+    yield* turn("off");
+    assert.include(yield* Queue.take(sent), "clean stop");
+    const winding = store
+      .sessions(projectId, { ideaId: "even" })
+      .pipe(Effect.map(([session]) => session?.windingDown));
+    assert.isTrue(yield* winding);
+    yield* turn("normal");
+    assert.include(yield* Queue.take(sent), "go on after all");
+    assert.isUndefined(yield* winding);
+    assert.strictEqual((yield* idea()).state, "working");
   }).pipe(Effect.scoped),
 );
 

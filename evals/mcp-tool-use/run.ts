@@ -621,6 +621,10 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 const defaultAgentFeedback = Contracts.DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileDiscoveryOff = enabledWhen(McpInvocationContext.hiddenWhileDiscoveryOff);
+// No world here is a research session, the only thread T3 offers these to.
+const hiddenOutsideDiscoverySessions = enabledWhen(
+  McpInvocationContext.hiddenOutsideDiscoverySessions,
+);
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
@@ -651,6 +655,7 @@ const visibleT3Tools = (options: {
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.discovery === true || !hiddenWhileDiscoveryOff.has(tool.name)) &&
+      !hiddenOutsideDiscoverySessions.has(tool.name) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );

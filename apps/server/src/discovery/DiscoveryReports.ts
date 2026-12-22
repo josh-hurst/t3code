@@ -1,9 +1,10 @@
 // What each kind of session hands in. An agent reads these descriptions as its instructions for the
 // report, and a submission that does not fit is turned down while the agent can still correct it.
 import {
-  DISCOVERY_MAX_LEVEL,
-  DiscoveryNeedKind,
   DiscoveryIdeaId,
+  DiscoveryLevel,
+  DiscoveryMomentum,
+  DiscoveryNeedKind,
   type DiscoveryOutcome,
   type DiscoveryReport,
   type DiscoverySessionKind,
@@ -26,8 +27,8 @@ const Learned = text(
   "What this session found out, in plain words, three to eight sentences. Keep apart what is established, what is only believed, and what surprised you.",
 );
 
-const Size = Schema.Struct({
-  level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: DISCOVERY_MAX_LEVEL })),
+export const Size = Schema.Struct({
+  level: DiscoveryLevel,
   why: text(400, "Why that level and not the one above or below, in one plain sentence."),
 }).annotate({ description: "How much it matters if it is right, on the scale in the brief." });
 
@@ -101,9 +102,20 @@ const WorkVerdict = Schema.Union([
   }),
 ]);
 
+export const Momentum = DiscoveryMomentum.annotate({
+  description:
+    "How it is going, honestly: `stuck` nothing is moving, `slight` inching forward, `steady` real progress, `major` a serious obstacle fell or a key piece is in place, `breakthrough` the thing that stood in the way is solved. Judge the step itself. T3 weighs it by how much the question matters.",
+});
+export const Outlook = text(
+  240,
+  "How you feel about this direction now, in one frank first-person sentence: whether you believe it will work, and why.",
+);
+
 export const WorkReport = Schema.Struct({
   verdict: WorkVerdict,
   headline: Headline,
+  momentum: Schema.optionalKey(Momentum),
+  outlook: Schema.optionalKey(Outlook),
   learned: Learned,
   tried: Schema.Array(
     Schema.Struct({
@@ -212,7 +224,8 @@ const SortReport = Schema.Struct({
 });
 
 const schemas = {
-  work: WorkReport,
+  // Reports from before researchers said how it goes are still read.
+  work: Schema.Struct({ ...WorkReport.fields, momentum: Momentum, outlook: Outlook }),
   check: CheckReport,
   prior: PriorReport,
   write: WriteReport,

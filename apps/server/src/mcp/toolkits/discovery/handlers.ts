@@ -10,6 +10,8 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller } from "../../threadAccess.ts";
 import { DiscoveryToolkit } from "./tools.ts";
 
+const NEWS_READ = 12;
+
 const refused = (error: DiscoveryError) =>
   new OrchestratorMcpFailure({
     code: error.reason === "storage" ? "orchestration_error" : "invalid_request",
@@ -60,7 +62,7 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
           ...(end > sessions.length ? { nextOffset: (input.offset ?? 0) + sessions.length } : {}),
         };
       }
-      const { goal, engine, needs, ideas, trouble } = yield* boards
+      const { goal, engine, needs, news, ideas, trouble } = yield* boards
         .read(projectId)
         .pipe(Effect.mapError(refused));
       const running = yield* boards.activity(projectId).pipe(Effect.mapError(refused));
@@ -78,6 +80,7 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
         goal,
         engine,
         needs,
+        news: news.slice(0, NEWS_READ),
         running,
         ideas: matching.slice(offset, end),
         ...(trouble ? { trouble } : {}),
@@ -118,5 +121,35 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
           .pipe(Effect.mapError(refused));
         return (yield* boards.read(projectId).pipe(Effect.mapError(refused))).engine;
       }),
+  ),
+  t3_discovery_update: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const { caller: thread } = yield* readCaller();
+      const boards = yield* DiscoveryBoard.DiscoveryBoard;
+      const board = parseDiscoveryOrigin(thread?.workflowRun);
+      if (!thread || !board) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Only a Discovery research session can share how its research is going.",
+        });
+      }
+      const news = yield* boards
+        .say(
+          {
+            threadId: thread.id,
+            title: thread.title,
+            model: thread.modelSelection.model,
+            board,
+            environmentId: thread.workflowRun?.environmentId,
+          },
+          input,
+        )
+        .pipe(Effect.mapError(refused));
+      return {
+        momentum: input.momentum,
+        say: input.say,
+        ...(news === undefined ? {} : { news }),
+      };
+    }),
   ),
 });

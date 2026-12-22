@@ -1,6 +1,13 @@
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
+import {
+  DiscoveryLevel,
+  DiscoveryMomentum,
+  DiscoveryNews,
+  DiscoveryPulse,
+  DiscoverySize,
+} from "./discoveryNews.ts";
 import { OrchestratorMcpProviderCapability } from "./orchestratorMcp.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
@@ -53,14 +60,18 @@ const DISCOVERY_STATES = [
 export const DiscoveryState = Schema.Literals(DISCOVERY_STATES);
 export type DiscoveryState = typeof DiscoveryState.Type;
 
-export const DISCOVERY_MAX_LEVEL = 8;
+/** How much of the research goes to an idea or a topic, as the owner turns it up or down. */
+export const DiscoveryAttention = Schema.Literals(["off", "less", "normal", "more", "all_in"]);
+export type DiscoveryAttention = typeof DiscoveryAttention.Type;
 
-/** How much an idea matters if it works out. Judged again once there is a checked result. */
-export const DiscoverySize = Schema.Struct({
-  level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: DISCOVERY_MAX_LEVEL })),
-  why: Schema.String,
-});
-export type DiscoverySize = typeof DiscoverySize.Type;
+/** Researchers that work on one idea side by side. */
+export const DISCOVERY_LANES: Record<DiscoveryAttention, number> = {
+  off: 0,
+  less: 1,
+  normal: 1,
+  more: 2,
+  all_in: 4,
+};
 
 /**
  * What a session is for. `work` pursues the idea, `prior` searches published work for its result,
@@ -164,6 +175,8 @@ export const DiscoveryNextReason = Schema.Literals([
   "prior",
   "write",
   "retry",
+  /** One more researcher beside those already on it. */
+  "join",
 ]);
 export type DiscoveryNextReason = typeof DiscoveryNextReason.Type;
 
@@ -194,10 +207,10 @@ export type DiscoveryEnding = typeof DiscoveryEnding.Type;
 export const DiscoveryWaiting = Schema.Struct({
   /**
    * `owner` has a need to answer and `others` is a reply from outside. `computation` was left
-   * running, `limit` is a usage limit, `errors` is a pause after sessions kept failing, and
-   * `stopped` is a session someone stopped by hand.
+   * running, `limit` is a usage limit, `errors` is a pause after sessions kept failing, `stopped`
+   * is a session someone stopped by hand, and `paused` is attention turned off.
    */
-  on: Schema.Literals(["owner", "others", "computation", "limit", "errors", "stopped"]),
+  on: Schema.Literals(["owner", "others", "computation", "limit", "errors", "stopped", "paused"]),
   /** What exactly, in the words of whoever reported it. */
   text: Schema.optionalKey(Schema.String),
   until: Schema.optionalKey(IsoDateTime),
@@ -225,6 +238,11 @@ export const DiscoveryIdea = Schema.Struct({
   /** Where it stands, in one plain sentence. */
   line: Schema.optionalKey(Schema.String),
   size: Schema.optionalKey(DiscoverySize),
+  pulse: Schema.optionalKey(DiscoveryPulse),
+  /** How it went before that, oldest first and ending with the pulse. */
+  trail: Schema.optionalKey(Schema.Array(DiscoveryMomentum)),
+  /** Set for this idea alone. Absent, it follows its area. */
+  attention: Schema.optionalKey(DiscoveryAttention),
   next: Schema.optionalKey(DiscoveryNextReason),
   waiting: Schema.optionalKey(DiscoveryWaiting),
   checks: Schema.optionalKey(DiscoveryChecks),
@@ -319,8 +337,15 @@ export const DiscoveryEngine = Schema.Struct({
   atOnce: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: DISCOVERY_MAX_AT_ONCE })),
   /** In order of preference. A result is read by a different one than wrote it. */
   researchers: Schema.Array(DiscoveryResearcher).check(Schema.isMaxLength(32)),
+  /** By area, for those that are not at `normal`. */
+  attention: Schema.optionalKey(Schema.Record(Schema.String, DiscoveryAttention)),
 });
 export type DiscoveryEngine = typeof DiscoveryEngine.Type;
+
+export const discoveryAttention = (
+  idea: { readonly area: string; readonly attention?: DiscoveryAttention | undefined },
+  engine: { readonly attention?: Readonly<Record<string, DiscoveryAttention>> | undefined },
+): DiscoveryAttention => idea.attention ?? engine.attention?.[idea.area] ?? "normal";
 
 /** Why nothing is starting although the engine is on. */
 export const DiscoveryTrouble = Schema.Struct({
@@ -343,10 +368,25 @@ export const DiscoveryBoard = Schema.Struct({
   /** Every idea, in the order the engine takes them, ended ones newest first. */
   ideas: Schema.Array(DiscoveryIdea),
   needs: Schema.Array(DiscoveryNeed),
+  /** The latest moments, newest first. */
+  news: Schema.Array(DiscoveryNews),
   /** Ideas carried over from the older board that nobody has sorted yet. */
   unsorted: Schema.optionalKey(NonNegativeInt),
 });
 export type DiscoveryBoard = typeof DiscoveryBoard.Type;
+
+/** An agent another one started, at work now. */
+export const DiscoveryHelper = Schema.Struct({
+  id: Schema.String,
+  /** The helper that started it. Absent when that was the thread the row is about. */
+  parentId: Schema.optionalKey(Schema.String),
+  title: Schema.String,
+  threadId: Schema.optionalKey(ThreadId),
+  environmentId: Schema.optionalKey(EnvironmentId),
+  model: Schema.optionalKey(Schema.String),
+  doing: Schema.optionalKey(Schema.String),
+});
+export type DiscoveryHelper = typeof DiscoveryHelper.Type;
 
 /** One thing at work in the project now, whoever started it. */
 export const DiscoveryRunning = Schema.Struct({
@@ -365,15 +405,30 @@ export const DiscoveryRunning = Schema.Struct({
   doing: Schema.optionalKey(Schema.String),
   /** It asked something in its thread and waits for the answer. */
   asks: Schema.optionalKey(Schema.Boolean),
-  /** Agents it started that are at work now. */
-  helpers: Schema.optionalKey(NonNegativeInt),
+  helpers: Schema.optionalKey(Schema.Array(DiscoveryHelper)),
+  /** It was asked to finish up, because its idea gets less attention now. */
+  windingDown: Schema.optionalKey(Schema.Boolean),
   /** Its machine did not answer, so whether it still runs is not known. */
   unreachable: Schema.optionalKey(Schema.Boolean),
   idle: Schema.optionalKey(Schema.Boolean),
 });
 export type DiscoveryRunning = typeof DiscoveryRunning.Type;
 
-export const DiscoveryRunningResult = Schema.Struct({ running: Schema.Array(DiscoveryRunning) });
+/** How busy a machine that has agents at work is. */
+export const DiscoveryMachineLoad = Schema.Struct({
+  /** Absent for this one. */
+  environmentId: Schema.optionalKey(EnvironmentId),
+  cpuCount: NonNegativeInt,
+  cpuUsedPercent: Schema.NullOr(Schema.Number),
+  memoryAvailableGb: Schema.Number,
+  memoryTotalGb: Schema.Number,
+});
+export type DiscoveryMachineLoad = typeof DiscoveryMachineLoad.Type;
+
+export const DiscoveryRunningResult = Schema.Struct({
+  running: Schema.Array(DiscoveryRunning),
+  machines: Schema.Array(DiscoveryMachineLoad),
+});
 export type DiscoveryRunningResult = typeof DiscoveryRunningResult.Type;
 
 export const DiscoveryNavigation = Schema.Struct({
@@ -384,6 +439,8 @@ export const DiscoveryNavigation = Schema.Struct({
   needsYou: NonNegativeInt,
   /** When the newest result passed its checks, for a mark until the owner has looked. */
   foundAt: Schema.optionalKey(IsoDateTime),
+  /** The newest moment worth telling the owner about wherever they are in the app. */
+  latest: Schema.optionalKey(DiscoveryNews),
 });
 export type DiscoveryNavigation = typeof DiscoveryNavigation.Type;
 
@@ -445,6 +502,7 @@ export const DiscoverySetBoardInput = Schema.Struct({
   atOnce: Schema.optionalKey(DiscoveryEngine.fields.atOnce),
   researchers: Schema.optionalKey(DiscoveryEngine.fields.researchers),
   leadThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
+  attention: Schema.optionalKey(Schema.Struct({ area: Schema.String, to: DiscoveryAttention })),
   /** Rebuild a converted board from the project's threads, or leave it as it is. */
   sort: Schema.optionalKey(Schema.Literals(["start", "skip"])),
 });
@@ -455,6 +513,7 @@ export const DiscoveryAddIdeaInput = Schema.Struct({
   title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   question: Schema.optionalKey(OwnerText),
   area: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  level: Schema.optionalKey(DiscoveryLevel),
 });
 export type DiscoveryAddIdeaInput = typeof DiscoveryAddIdeaInput.Type;
 
@@ -464,10 +523,23 @@ export const DiscoverySteerInput = Schema.Struct({
   /**
    * `first` takes it next. `set_aside` stops its sessions and leaves it. `push` works on it again
    * after it ended or stopped. `note` is only for the researchers. `sent` records that a found
-   * result went out.
+   * result went out. `attention` turns the effort up or down, and `size` says how much it matters.
    */
-  action: Schema.Literals(["first", "unprioritize", "set_aside", "push", "note", "sent", "unsent"]),
+  action: Schema.Literals([
+    "first",
+    "unprioritize",
+    "set_aside",
+    "push",
+    "note",
+    "sent",
+    "unsent",
+    "attention",
+    "size",
+  ]),
   note: Schema.optionalKey(OwnerText),
+  /** Null follows the idea's area again. */
+  attention: Schema.optionalKey(Schema.NullOr(DiscoveryAttention)),
+  level: Schema.optionalKey(DiscoveryLevel),
 });
 export type DiscoverySteerInput = typeof DiscoverySteerInput.Type;
 

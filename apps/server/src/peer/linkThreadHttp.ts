@@ -16,12 +16,14 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -131,6 +133,11 @@ const directoryRoute = HttpRouter.add(
       .getShellSnapshot({ location: "active", threadIds: [...members] })
       .pipe(Effect.option);
     if (snapshot._tag === "None") return refusal(500, "thread_read_failed");
+    const boards = yield* Effect.serviceOption(DiscoveryBoard.DiscoveryBoard);
+    const said = yield* Option.match(boards, {
+      onNone: () => Effect.undefined,
+      onSome: (board) => board.updates(ids.value).pipe(Effect.orElseSucceed(() => undefined)),
+    });
     const directory: PeerLinkThreadDirectory = snapshot.value.threads
       .filter((t) => members.has(t.id) && !t.lineage.sideChat)
       .map((t) => {
@@ -140,6 +147,7 @@ const directoryRoute = HttpRouter.add(
           t.blockedOnThreadWait || backgroundWorkHoldsCompletion(t.pendingBackgroundTasks ?? []);
         const active = ["preparing", "queued", "starting", "running", "waiting"].includes(status);
         const doing = t.activityDescription ?? t.progress?.line;
+        const news = said?.get(t.id);
         return {
           id: t.id,
           title: t.title,
@@ -157,6 +165,7 @@ const directoryRoute = HttpRouter.add(
                 : "idle",
           pending: t.pendingRuntimeRequest != null,
           ...(doing && { doing }),
+          ...(news && { news }),
         };
       });
     return withLinkExpiry(

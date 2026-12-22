@@ -455,6 +455,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   t3_discovery_board: tool(["Read", "Reading", "Read", "the Discovery board"], "discovery-board"),
   t3_discovery_idea: tool(["Update", "Updating", "Updated", "a Discovery idea"], "discovery-board"),
+  t3_discovery_update: tool(
+    ["Share", "Sharing", "Shared", "how the research is going"],
+    "discovery-board",
+  ),
   t3_discovery_engine: tool(
     ["Configure", "Configuring", "Configured", "Discovery research"],
     "discovery-board",

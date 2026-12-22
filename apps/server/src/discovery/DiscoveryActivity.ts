@@ -2,6 +2,8 @@
 // thread that stopped is gone from the list.
 import {
   DiscoveryError,
+  type DiscoveryHelper,
+  DiscoveryMachineLoad,
   type DiscoveryRunning,
   type DiscoveryRunningResult,
   EnvironmentId,
@@ -12,6 +14,7 @@ import {
   ThreadId,
   ThreadProgress,
 } from "@t3tools/contracts";
+import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -23,7 +26,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
+import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { effortOf } from "./DiscoveryEngine.ts";
 import { DiscoveryStore } from "./DiscoveryStore.ts";
@@ -32,6 +37,12 @@ import { DiscoveryStore } from "./DiscoveryStore.ts";
 const REFRESH = Duration.seconds(15);
 const BATCH = Duration.millis(250);
 const LINK_TIMEOUT = Duration.seconds(5);
+const LOAD_REFRESH = Duration.minutes(1);
+const THIS_MACHINE = "";
+
+const { environmentId: _environmentId, ...load } = DiscoveryMachineLoad.fields;
+const RemoteMachine = Schema.Struct({ machine: Schema.optionalKey(Schema.Struct(load)) });
+const gigabytes = (bytes: number) => Math.round(bytes / 1e8) / 10;
 
 const RemoteChild = Schema.Struct({
   environmentId: EnvironmentId,
@@ -75,13 +86,65 @@ const make = Effect.gen(function* () {
   const store = yield* DiscoveryStore;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const relay = yield* PeerThreadRelay.PeerThreadRelay;
+  const peers = yield* PeerMcpClient.PeerMcpClient;
+  const host = yield* HostResources.HostResources;
+
+  const loads = yield* Cache.make({
+    capacity: 32,
+    timeToLive: LOAD_REFRESH,
+    lookup: (machine: string): Effect.Effect<DiscoveryMachineLoad | undefined> => {
+      if (machine === THIS_MACHINE) {
+        return host.read.pipe(
+          Effect.map((now) => ({
+            cpuCount: now.cpuCount,
+            cpuUsedPercent:
+              now.cpuUtilization === null ? null : Math.round(now.cpuUtilization * 100),
+            memoryAvailableGb: gigabytes(now.availableMemoryBytes),
+            memoryTotalGb: gigabytes(now.totalMemoryBytes),
+          })),
+        );
+      }
+      const environmentId = EnvironmentId.make(machine);
+      return peers
+        .call({
+          environmentId,
+          tool: "t3_environment_read",
+          arguments: {},
+          limits: { runtimeMode: "approval-required", interactionMode: "default" },
+          success: RemoteMachine,
+        })
+        .pipe(
+          Effect.timeout(LINK_TIMEOUT),
+          Effect.map(({ machine: now }) => now && { ...now, environmentId }),
+          Effect.orElseSucceed(() => undefined),
+        );
+    },
+  });
+  const machinesOf = (running: ReadonlyArray<DiscoveryRunning>) =>
+    Effect.forEach(
+      new Set([
+        THIS_MACHINE,
+        ...running.flatMap((row) => (row.unreachable ? [] : (row.environmentId ?? []))),
+      ]),
+      (machine) => Cache.get(loads, machine),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((all) => all.flatMap((machine) => machine ?? [])));
 
   const read = Effect.fn("DiscoveryActivity.read")(
     function* (projectId: ProjectId) {
       const rows: Array<DiscoveryRunning> = [];
       /** The row each thread belongs to, so an agent's helpers count for it. */
       const rowOf = new Map<string, string>();
-      const helpers = new Map<string, number>();
+      const helpers = new Map<string, Array<DiscoveryHelper>>();
+      /** The helper each thread is, for the ones it started itself. */
+      const helperOf = new Map<string, string>();
+      const addHelper = (rowId: string, parent: string, helper: DiscoveryHelper) => {
+        const parentId = helperOf.get(parent);
+        if (helper.threadId !== undefined) helperOf.set(helper.threadId, helper.id);
+        const own = helpers.get(rowId) ?? [];
+        own.push({ ...helper, ...(parentId === undefined ? {} : { parentId }) });
+        helpers.set(rowId, own);
+      };
 
       for (const session of yield* store.sessions(projectId, "running")) {
         const idea =
@@ -100,6 +163,7 @@ const make = Effect.gen(function* () {
             : { machine: researcher.machine.label }),
           ...(session.model === undefined ? {} : { model: session.model }),
           ...(session.effort === undefined ? {} : { effort: session.effort }),
+          ...(session.windingDown === true ? { windingDown: true } : {}),
         });
         if (threadId !== undefined) rowOf.set(threadId, session.id);
       }
@@ -117,6 +181,7 @@ const make = Effect.gen(function* () {
         readonly prompt: string | null;
         readonly remote: string | null;
         readonly model: string | null;
+        readonly native: string | null;
         readonly progress: string | null;
       }>`
       SELECT task.subagent_id AS id, task.thread_id AS parent, task.child_thread_id AS child,
@@ -125,42 +190,57 @@ const make = Effect.gen(function* () {
         substr(json_extract(task.payload_json, '$.prompt'), 1, 400) AS prompt,
         json_extract(task.payload_json, '$.remoteChild') AS remote,
         json_extract(task.payload_json, '$.modelSelection') AS model,
+        CASE task.origin WHEN 'provider_native'
+          THEN COALESCE(json_extract(task.payload_json, '$.model'), '') END AS native,
         json_extract(parent.payload_json, '$.progress') AS progress
       FROM orchestration_v2_projection_subagents task
       JOIN orchestration_v2_projection_threads parent ON parent.thread_id = task.thread_id
-      WHERE task.status = 'running' AND task.origin = 'app_owned'
+      WHERE task.status = 'running'
         AND parent.project_id = ${projectId} AND parent.deleted_at IS NULL
       ORDER BY "startedAt"
     `;
-      // A task starts after the one that handed it out, so its row is known by then.
-      for (const task of tasks) {
+      const seen = (task: (typeof tasks)[number]) => {
         const remote = Option.getOrUndefined(decodeRemote(task.remote));
         const threadId = remote?.threadId ?? task.child ?? undefined;
-        const under = rowOf.get(task.parent);
-        if (threadId !== undefined) rowOf.set(threadId, under ?? task.id);
-        if (under !== undefined) {
-          helpers.set(under, (helpers.get(under) ?? 0) + 1);
-          continue;
-        }
         const doing = Option.getOrUndefined(decodeProgress(task.progress))?.agents.find(
           (agent) => agent.subagentId === task.id,
         )?.line;
-        const ideaId = threadId === undefined ? undefined : ideaOf.get(threadId);
         const opening = task.prompt
           ?.split("\n")
           .map((line) => line.replace(/^[#\s]+/, "").trim())
           .find((line) => line !== "");
-        rows.push({
+        return {
           id: task.id,
-          kind: "task",
           title: task.title ?? remote?.title ?? opening ?? "",
-          startedAt: task.startedAt,
-          ...(ideaId == null ? {} : { ideaId }),
           ...(threadId === undefined ? {} : { threadId }),
           ...(remote === undefined ? {} : { environmentId: remote.environmentId }),
           ...(remote?.label === undefined ? {} : { machine: remote.label }),
+          ...(task.native ? { model: task.native } : {}),
           ...modelOf(task.model),
           ...(doing === undefined ? {} : { doing }),
+        };
+      };
+      const startUnder = (task: (typeof tasks)[number], under: string) => {
+        const { effort: _effort, machine: _machine, ...helper } = seen(task);
+        addHelper(under, task.parent, helper);
+        if (helper.threadId !== undefined) rowOf.set(helper.threadId, under);
+      };
+      // A task starts after the one that handed it out, so its row is known by then.
+      for (const task of tasks) {
+        if (task.native !== null) continue;
+        const under = rowOf.get(task.parent);
+        if (under !== undefined) {
+          startUnder(task, under);
+          continue;
+        }
+        const row = seen(task);
+        const ideaId = row.threadId === undefined ? undefined : ideaOf.get(row.threadId);
+        if (row.threadId !== undefined) rowOf.set(row.threadId, task.id);
+        rows.push({
+          ...row,
+          kind: "task",
+          startedAt: task.startedAt,
+          ...(ideaId == null ? {} : { ideaId }),
         });
       }
 
@@ -181,6 +261,7 @@ const make = Effect.gen(function* () {
     `;
       for (const thread of working) {
         if (rowOf.has(thread.id)) continue;
+        rowOf.set(thread.id, thread.id);
         const ideaId = ideaOf.get(thread.id);
         rows.push({
           id: thread.id,
@@ -191,6 +272,12 @@ const make = Effect.gen(function* () {
           ...(ideaId == null ? {} : { ideaId }),
           ...modelOf(thread.model),
         });
+      }
+
+      // An agent's own subagents are never a row of their own, so every row is known by now.
+      for (const task of tasks) {
+        const under = task.native === null ? undefined : rowOf.get(task.parent);
+        if (under !== undefined) startUnder(task, under);
       }
 
       const machines = Map.groupBy(
@@ -212,7 +299,7 @@ const make = Effect.gen(function* () {
       const running: Array<DiscoveryRunning> = [];
       for (const row of rows) {
         let live: { readonly doing?: string | undefined; readonly asks: boolean } | undefined;
-        let working = helpers.get(row.id) ?? 0;
+        const working = helpers.get(row.id) ?? [];
         let idle = false;
         if (row.environmentId !== undefined) {
           const directory = there.get(row.environmentId);
@@ -223,7 +310,17 @@ const make = Effect.gen(function* () {
           for (const one of directory ?? []) {
             if (one.parentId === undefined || !below.has(one.parentId)) continue;
             below.add(one.id);
-            if (one.status === "running") working += 1;
+            if (one.status !== "running" || working.some((other) => other.threadId === one.id))
+              continue;
+            working.push({
+              id: one.id,
+              title: one.title,
+              threadId: one.id,
+              environmentId: row.environmentId,
+              model: one.model,
+              ...(one.parentId === row.threadId ? {} : { parentId: one.parentId }),
+              ...(one.doing === undefined ? {} : { doing: one.doing }),
+            });
           }
           if (thread === undefined && row.threadId !== undefined) {
             running.push({ ...row, unreachable: true });
@@ -253,7 +350,7 @@ const make = Effect.gen(function* () {
           ...(doing === undefined ? {} : { doing }),
           ...(idle ? { idle } : {}),
           ...(live?.asks === true ? { asks: true } : {}),
-          ...(working === 0 ? {} : { helpers: working }),
+          ...(working.length === 0 ? {} : { helpers: working }),
         });
       }
       return running.toSorted(
@@ -292,7 +389,9 @@ const make = Effect.gen(function* () {
         // What came in during a read is one batch, so a busy project is read no faster than this.
         Stream.chunks,
         Stream.mapEffect(() => Effect.andThen(Effect.sleep(BATCH), read(projectId))),
-        Stream.map((running) => ({ running })),
+        Stream.mapEffect((running) =>
+          machinesOf(running).pipe(Effect.map((machines) => ({ running, machines }))),
+        ),
         Stream.changesWith((before, after) => Equal.equals(before, after)),
       ),
   });

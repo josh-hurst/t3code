@@ -1,9 +1,11 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import type {
-  DiscoveryIdeaDetail,
-  DiscoveryNeed,
-  DiscoveryRunning,
-  DiscoverySteerInput,
+import {
+  discoveryAttention,
+  type DiscoveryBoard,
+  type DiscoveryIdea,
+  type DiscoveryIdeaDetail,
+  type DiscoveryRunning,
+  type DiscoverySteerInput,
 } from "@t3tools/contracts";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
@@ -37,7 +39,10 @@ import {
   statusLabel,
   statusTone,
 } from "./discoveryBoard.logic";
+import { AttentionDial } from "./DiscoveryDial";
+import { DirectionMood } from "./DiscoveryDirections";
 import { DiscoveryEffort } from "./DiscoveryEffort";
+import { DiscoveryLevelSelect } from "./DiscoveryLevelSelect";
 import { DiscoveryRequest } from "./DiscoveryNeeds";
 import type { DiscoveryActions } from "./useDiscoveryActions";
 
@@ -231,6 +236,67 @@ function SessionRow({
   );
 }
 
+/** How it feels to the researchers, how much it matters and how much effort it gets. */
+function Direction({
+  idea,
+  board,
+  actions,
+}: {
+  readonly idea: DiscoveryIdea;
+  readonly board: DiscoveryBoard;
+  readonly actions: DiscoveryActions;
+}) {
+  const gt = useGT();
+  const { pulse, size, ending, carried } = idea;
+  if (ending || carried) return null;
+  return (
+    <section className="space-y-3 rounded-xl border bg-card px-4 py-3">
+      <div className="space-y-1">
+        <DirectionMood idea={idea} />
+        {pulse ? <p className="font-medium wrap-anywhere">{pulse.say}</p> : null}
+        {pulse?.outlook ? (
+          <p className="text-muted-foreground wrap-anywhere">
+            {gt`Where it is heading: ${{ outlook: pulse.outlook }}`}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/60 pt-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            <T>Effort</T>
+          </span>
+          <AttentionDial
+            name={idea.title}
+            value={discoveryAttention(idea, board.engine)}
+            canOperate={actions.canOperate}
+            change={(to) => actions.tune.idea(idea.id, to)}
+          />
+          {idea.attention === undefined ? null : (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={!actions.canOperate}
+              onClick={() => void actions.tune.idea(idea.id, null)}
+            >
+              {gt`Same as ${{ topic: idea.area }}`}
+            </Button>
+          )}
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 text-xs text-muted-foreground">
+            <T>How much it matters</T>
+          </span>
+          <DiscoveryLevelSelect
+            level={size?.level}
+            disabled={!actions.canOperate || actions.busy}
+            change={(level) => void actions.steer({ ideaId: idea.id, action: "size", level })}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Standing({
   detail,
   project,
@@ -380,12 +446,12 @@ export function DiscoveryIdeaView({
   ideaId,
   actions,
   project,
-  needs,
+  board,
 }: {
   readonly ideaId: string;
   readonly actions: DiscoveryActions;
   readonly project: EnvironmentProject;
-  readonly needs: ReadonlyArray<DiscoveryNeed>;
+  readonly board: DiscoveryBoard;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -417,7 +483,7 @@ export function DiscoveryIdeaView({
     );
   }
   const { idea, question, why, notes, sessions, hasArchive } = detail;
-  const asked = needs.filter((need) => need.ideaId === idea.id);
+  const asked = board.needs.filter((need) => need.ideaId === idea.id);
   return (
     <>
       <DialogHeader>
@@ -434,6 +500,7 @@ export function DiscoveryIdeaView({
           {asked.map((need) => (
             <DiscoveryRequest key={need.id} need={need} actions={actions} />
           ))}
+          <Direction idea={idea} board={board} actions={actions} />
           <Standing detail={detail} project={project} />
           {question !== idea.title || why ? (
             <section className="space-y-2">

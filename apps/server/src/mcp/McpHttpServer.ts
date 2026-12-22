@@ -32,6 +32,7 @@ import {
   type RunId,
   RuntimeMode,
   OrchestrationV2LinkedSender,
+  parseDiscoveryOrigin,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -400,12 +401,17 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     capacity: 1_000,
     timeToLive: Duration.seconds(10),
     lookup: Effect.fnUntraced(function* (threadId: ThreadId) {
-      if (Option.isNone(discoveryBoards) || Option.isNone(projections)) return false;
+      if (Option.isNone(discoveryBoards) || Option.isNone(projections)) return {};
       if (yield* discoveryBoards.value.isPacket(threadId)) return "packet" as const;
       const thread = yield* projections.value
         .getThreadShell(threadId)
         .pipe(Effect.orElseSucceed(() => null));
-      return thread !== null && (yield* discoveryBoards.value.isEnabled(thread.projectId));
+      if (thread === null) return {};
+      return {
+        discovery: yield* discoveryBoards.value.isEnabled(thread.projectId),
+        // A session's board can be on another machine, so its project here has none.
+        discoverySession: parseDiscoveryOrigin(thread.workflowRun) !== undefined,
+      };
     }),
   });
   interface InFlightForgeLookup {
@@ -495,8 +501,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const forge =
       limited.thread === undefined ? undefined : yield* lookupForge(limited.thread.threadId);
     const discovery =
-      limited.thread !== undefined &&
-      (yield* Cache.get(discoveryOfThread, limited.thread.threadId));
+      limited.thread === undefined
+        ? {}
+        : yield* Cache.get(discoveryOfThread, limited.thread.threadId);
     // Refuse stale credentials before listing, invoking, or forwarding *any* tool.
     if (discovery === "packet") return HttpServerResponse.empty({ status: 403 });
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
@@ -512,7 +519,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       threadGroups,
       origin,
       ...(forge === undefined ? {} : { forge }),
-      ...(discovery ? { discovery } : {}),
+      ...discovery,
       ...(toolExposure === undefined ? {} : { toolExposure }),
     };
   });

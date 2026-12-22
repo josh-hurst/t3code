@@ -23,6 +23,7 @@ import {
 import { resolveWindowTitleThreadStatus } from "./components/Sidebar.logic";
 import { startSshPasswordPromptQueue } from "./components/desktop/SshPasswordPromptDialog";
 import { startKeybindingsUpdateToasts } from "./components/KeybindingsUpdateToast";
+import { startDiscoveryAnnouncements } from "./components/discovery/discoveryAnnouncements";
 import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
@@ -351,6 +352,7 @@ export function startAppServices(): AppRouter {
   if (!isThreadPopoutWindow) {
     startKeybindingsUpdateToasts();
     startThreadNotifications(appAtomRegistry, router);
+    startDiscoveryAnnouncements(appAtomRegistry, router);
     startDefaultThemeAdoption();
     startModelPreferencesMigration();
     startGitHubStarPromptSync();

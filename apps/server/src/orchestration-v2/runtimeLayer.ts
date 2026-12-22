@@ -9,6 +9,7 @@ import * as OpenItemService from "./OpenItemService.ts";
 import * as ProjectChangesService from "./ProjectChangesService.ts";
 import * as DiscoveryBoard from "../discovery/DiscoveryBoard.ts";
 import * as DiscoveryEngine from "../discovery/DiscoveryEngine.ts";
+import * as DiscoveryNotices from "../discovery/DiscoveryNotices.ts";
 import * as DiscoveryStore from "../discovery/DiscoveryStore.ts";
 import * as DiscoveryActivity from "../discovery/DiscoveryActivity.ts";
 import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
@@ -371,10 +372,12 @@ const layerOpenItemsProvided = OpenItemService.layer.pipe(
 );
 const layerDiscoveryBoardProvided = DiscoveryBoard.layer.pipe(
   Layer.provide(Layer.merge(DiscoveryActivity.layer, DiscoveryEngine.layer)),
-  Layer.provide(WorkflowAgentThreads.layer),
+  Layer.provide(Layer.merge(WorkflowAgentThreads.layer, DiscoveryNotices.layer)),
   Layer.provide(
     Layer.mergeAll(
       DiscoveryStore.layer,
+      layerEventSink,
+      IdAllocator.layer,
       layerThreadManagementProvided,
       layerThreadLaunchProvided,
       layerProjectService,

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  type DiscoveryAttention,
   type DiscoveryOutcome,
   type DiscoveryResearcher,
   type DiscoverySessionKind,
@@ -28,6 +29,9 @@ interface Past {
   readonly about?: string;
   readonly limitUntil?: string;
   readonly running?: boolean;
+  readonly lane?: string;
+  /** Started together with the entry before it. */
+  readonly beside?: boolean;
 }
 
 const size = (level: number) => ({ level, why: "It matters." });
@@ -47,8 +51,10 @@ function history(...past: ReadonlyArray<Past>): {
   readonly now: number;
 } {
   let now = START;
+  let before = START;
   const sessions = past.map((entry, index): SessionRow => {
-    const startedAt = iso(now);
+    if (entry.beside !== true) before = now;
+    const startedAt = iso(before);
     if (entry.running !== true) now += (entry.minutes ?? HOUR) * 60_000;
     const kind = entry.kind ?? "work";
     const verdict = entry.verdict ?? verdicts[entry.outcome ?? "done"];
@@ -62,6 +68,7 @@ function history(...past: ReadonlyArray<Past>): {
       threadId: ThreadId.make(entry.thread ?? "one"),
       headline: `headline ${index}`,
       ...(entry.reason === undefined ? {} : { reason: entry.reason }),
+      ...(entry.lane === undefined ? {} : { lane: entry.lane }),
       ...(entry.about === undefined ? {} : { about: entry.about }),
       ...(entry.limitUntil === undefined ? {} : { limitUntil: entry.limitUntil }),
       ...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
@@ -80,14 +87,17 @@ function history(...past: ReadonlyArray<Past>): {
   return { sessions, now };
 }
 
-const plan = (idea: Partial<StoredIdea>, ...past: ReadonlyArray<Past>) => {
+const planFor = (wanted: number, idea: Partial<StoredIdea>, ...past: ReadonlyArray<Past>) => {
   const { sessions, now } = history(...past);
-  return planIdea(idea, sessions, now);
+  return planIdea(idea, sessions, now, wanted);
 };
+const plan = (idea: Partial<StoredIdea>, ...past: ReadonlyArray<Past>) => planFor(1, idea, ...past);
 
 /** Each move in a few words: what, why, whose thread goes on, and the models passed over. */
 const moves = (idea: Partial<StoredIdea>, ...past: ReadonlyArray<Past>) =>
-  plan(idea, ...past).moves.map((move) =>
+  movesFor(1, idea, ...past);
+const movesFor = (wanted: number, idea: Partial<StoredIdea>, ...past: ReadonlyArray<Past>) =>
+  planFor(wanted, idea, ...past).moves.map((move) =>
     move.do === "session"
       ? [
           move.kind,
@@ -316,6 +326,79 @@ describe("DiscoveryPlan", () => {
     assert.deepEqual(plan({}, { kind: "linked", running: true }).moves, []);
   });
 
+  const second = { lane: "s1", reason: "join", thread: "two", model: "model-b" } as const;
+  const busy = { running: true } as const;
+  it.each<[string, number, ReadonlyArray<string>, ...ReadonlyArray<Past>]>([
+    ["more attention starts two at once", 2, ["work · start", "work · join"]],
+    ["one joins an author at work", 2, ["work · join · not model-a"], busy],
+    ["nobody joins a full idea", 2, [], busy, { ...second, ...busy, beside: true }],
+    ["all in fills every place", 4, Array(3).fill("work · join · not model-a"), busy],
+    [
+      "each goes on in its own thread",
+      2,
+      ["work · continue · in one", "work · continue · in two"],
+      { outcome: "progress" },
+      { ...second, outcome: "progress", beside: true },
+    ],
+    [
+      "with less attention the first goes on alone",
+      1,
+      ["work · continue · in one"],
+      { outcome: "progress" },
+      { ...second, outcome: "progress", beside: true },
+    ],
+    [
+      "an idea is not given up while a second way in is moving",
+      1,
+      ["work · continue · in two"],
+      { outcome: "nothing", minutes: 5 * HOUR },
+      { outcome: "nothing", reason: "push" },
+      { outcome: "nothing", reason: "push" },
+      { ...second, outcome: "progress" },
+    ],
+    [
+      "a claim is checked while the other goes on, and nobody new joins",
+      3,
+      ["check · check · not model-b", "prior · prior · not model-b"],
+      busy,
+      { ...second, outcome: "result", beside: true },
+    ],
+    [
+      "the author repairs a claim beside the other",
+      2,
+      ["work · repair · in two · not model-b"],
+      busy,
+      { ...second, outcome: "result", beside: true },
+      { ...searched, model: "model-a" },
+      { ...read, outcome: "gaps" },
+    ],
+    [
+      "nobody replaces a second researcher that was stopped by hand",
+      2,
+      [],
+      busy,
+      { ...second, outcome: "stopped", beside: true },
+    ],
+    ["nobody joins a dead end", 2, ["work · second_opinion · not model-a"], { outcome: "dead" }],
+    ["attention turned off starts nothing", 0, ["wait · paused"], { outcome: "progress" }],
+  ])("%s", (_name, wanted, expected, ...past) => {
+    assert.deepEqual(movesFor(wanted, {}, ...past), expected);
+  });
+
+  it("asks the ones that are too many to finish, the newest first", () => {
+    const both = [busy, { ...second, ...busy, beside: true }] as const;
+    const surplus = (wanted: number, ...past: ReadonlyArray<Past>) =>
+      planFor(wanted, {}, ...past).surplus.map((session) => session.id);
+    assert.deepEqual(surplus(2, ...both), []);
+    assert.deepEqual(surplus(1, ...both), ["s1"]);
+    assert.deepEqual(surplus(0, ...both), ["s1", "s0"]);
+    // Once a result has passed everything, the others have nothing left to look for.
+    assert.deepEqual(
+      surplus(2, busy, { ...second, outcome: "result", beside: true }, read, searched),
+      ["s0"],
+    );
+  });
+
   it("waits until the time it was given, then goes on", () => {
     const waiting = { on: "others", until: "2026-12-22T05:00:00.000Z" } as const;
     const blocked = { outcome: "blocked" } as const;
@@ -326,7 +409,12 @@ describe("DiscoveryPlan", () => {
   });
 
   it("sees a claimed result through before it opens something new", () => {
-    const turn = (move: Partial<SessionMove>, idea: Partial<StoredIdea> = {}) => ({
+    const turn = (
+      move: Partial<SessionMove>,
+      idea: Partial<StoredIdea> = {},
+      attention: DiscoveryAttention = "normal",
+    ) => ({
+      attention,
       idea: { createdAt: "2026-12-22T00:00:00.000Z", ...idea },
       move: { do: "session", kind: "work", reason: "start", avoid: [], ...move } as SessionMove,
     });
@@ -336,13 +424,17 @@ describe("DiscoveryPlan", () => {
     const owners = turn({}, { byOwner: true, size: size(2) });
     const big = turn({}, { size: size(6) });
     const small = turn({}, { size: size(2) });
-    assert.deepEqual([small, big, owners, underWay, asked, check].sort(compareTurns), [
+    const more = turn({}, { size: size(1) }, "more");
+    const less = turn({ reason: "continue" }, { size: size(8) }, "less");
+    assert.deepEqual([less, small, big, owners, underWay, more, asked, check].sort(compareTurns), [
       check,
       asked,
+      more,
       underWay,
       owners,
       big,
       small,
+      less,
     ]);
   });
 

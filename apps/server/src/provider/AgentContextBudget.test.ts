@@ -342,7 +342,7 @@ const codexAdditionalContext = () =>
 it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
   // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
   it.effect(
-    "only t3_background_wait, request_secret, send_to_user, and the Discovery board ask Claude Code to load them up front",
+    "only t3_background_wait, request_secret, send_to_user, and the Discovery tools ask Claude Code to load them up front",
     () =>
       Effect.gen(function* () {
         const mcp = yield* McpServer.McpServer;
@@ -354,6 +354,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
           ["request_secret", { "anthropic/alwaysLoad": true }],
           // Listed only in a project whose owner turned Discovery on.
           ["t3_discovery_board", { "anthropic/alwaysLoad": true }],
+          ["t3_discovery_update", { "anthropic/alwaysLoad": true }],
           ["send_to_user", { "anthropic/alwaysLoad": true }],
         ]);
       }),
@@ -378,7 +379,8 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
                 return (
                   enabledWhen !== McpInvocationContext.hiddenFromThreads &&
                   enabledWhen !== McpInvocationContext.linkedCallersOnly &&
-                  enabledWhen !== McpInvocationContext.hiddenWhileDiscoveryOff
+                  enabledWhen !== McpInvocationContext.hiddenWhileDiscoveryOff &&
+                  enabledWhen !== McpInvocationContext.hiddenOutsideDiscoverySessions
                 );
               })
               .map(({ tool }) => ({

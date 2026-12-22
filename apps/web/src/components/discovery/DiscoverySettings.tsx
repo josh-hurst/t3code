@@ -419,7 +419,7 @@ export function DiscoverySettings({
           </section>
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="discovery-at-once">
-              <T>Sessions at once</T>
+              <T>Researchers at once</T>
             </Label>
             <div className="w-32 shrink-0">
               <NumberField

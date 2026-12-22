@@ -1,6 +1,6 @@
 # Discovery
 
-Discovery runs research for a project on its own and keeps the record. You set a goal and choose the models. It works through one question at a time, follows up what looks promising, has results checked, and writes them up. You can read the board at any point to see what is running, what was found, what is dead and why.
+Discovery runs research for a project on its own and keeps the record. You set a goal and choose the models. It works through your questions, follows up what looks promising, has results checked, and writes them up. The board shows how each direction feels to the researchers on it, who is at work and where, what was found, what is dead and why.
 
 ## Start research
 
@@ -10,12 +10,42 @@ You are asked for:
 
 - **The goal.** Say what you are looking for and what would count as a result. Every session reads it.
 - **The models**, in order of preference. A model can be on this machine or on a [linked machine](./remote-access.md#link-another-environment). Add at least two, so that a different model checks each result.
-- **How many sessions run at once.** Each one can work for hours on your own subscription.
+- **How many researchers run at once.** Each one can work for hours on your own subscription.
 - **Whether to look for new ideas.** When the queue runs short, a session searches for more questions that fit the goal.
 
 **Pause** stops new sessions. What is already running finishes and its result is kept.
 
 Add your own questions with **Add idea**, or ask any agent in the project to add one. Agents can also read the board, start and pause research, and change its models when you ask.
+
+## Follow how it is going
+
+Researchers say how it goes in their own words the moment something changes. The card at the top of the board shows the best of it since you last looked. Below it, every direction has a mood, the hottest first.
+
+The mood depends on what is at stake. Slight progress on something small is bad news. The same step on a problem nobody has moved in decades is a big moment. Open an idea to change **How much it matters**.
+
+An excited update is the researcher's own word until someone else has checked it, and the board says so. Only **Verified results** have passed that check.
+
+Big moments reach you outside the board too:
+
+- The research chat and the researcher's own thread show them as they arrive, without using a model turn.
+- With in-app or desktop notifications turned on in Settings, you are told wherever you are.
+- The project in the sidebar carries a flame or a lightning bolt until you have looked.
+
+You can also ask "How is everything going?" in the research chat.
+
+## Put effort where you believe in it
+
+Every direction has a dial from **Off** to **All in**. **Agents at work**, grouped **By topic**, has one for a whole topic. An idea follows its topic until you set it by itself.
+
+| Level      | What it does                                                        |
+| ---------- | ------------------------------------------------------------------- |
+| **Off**    | Nothing new starts, and running work is wrapped up and kept.        |
+| **Less**   | One researcher, after everything else had its turn.                 |
+| **Normal** | One researcher at a time.                                           |
+| **More**   | Two researchers at once on different approaches, ahead of the rest. |
+| **All in** | Up to four researchers at once, ahead of everything.                |
+
+**Researchers at once** is the limit for the whole board. When a direction waits for a free place, the board offers to raise it.
 
 ## Read the board
 
@@ -24,9 +54,9 @@ Each idea is one question. T3 Code works out where it stands from the sessions t
 | Section                      | What it holds                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | **Needs you**                | Something only you can give. See [When it needs you](#when-it-needs-you).                                                       |
-| **Running now**              | Threads that are working at this moment, with the model and what it last said. Other threads in the project count too.          |
-| **Open but not working**     | Sessions that wait for a computation, another thread or their next turn.                                                        |
-| **Not confirmed**            | Sessions on a machine that did not answer.                                                                                      |
+| **What just happened**       | Every update, claim, check and ending, newest first.                                                                            |
+| **Directions**               | Ideas that work has gone into and that are still open.                                                                          |
+| **Agents at work**           | Every agent in the project and the agents it started, by machine with its load, or by topic.                                    |
 | **Verified results**         | Results that passed an independent check, where a search of published work found no earlier match.                              |
 | **Up next**                  | The queue, in order.                                                                                                            |
 | **Waiting**                  | Ideas that wait for a reply, a date or for you.                                                                                 |
@@ -36,7 +66,7 @@ Open an idea to see where it stands and why, what the result means and what to d
 
 The search on the board covers ideas and the reasons they ended. **History** searches earlier threads and attempts.
 
-In the sidebar, a trophy means a new result you have not opened, and a number means something needs you.
+In the sidebar, a flame or a lightning bolt means a big moment you have not seen, a trophy means a new result you have not opened, and a number means something needs you.
 
 ## What happens to an idea
 
@@ -71,7 +101,7 @@ Your ideas, notes and threads move to the new board with research paused. Result
 ## Good to know
 
 - Discovery only runs while T3 Code is running on the machine that holds the project. After a restart it picks up where it was.
-- A linked machine needs a T3 Code version that has this board.
+- A linked machine needs a T3 Code version that has this board. Its researchers' updates arrive within about a minute.
 - **Machines** shows the load on this machine and any running AWS machines in the region its AWS command line is set to. It never starts or stops one.
 - **Goal and models** is where you change the setup or turn Discovery off for the project. Turning it off keeps the record.
-- The board is in the web and desktop apps. The mobile apps do not show it yet, but its threads open there like any other.
+- The board is in the web and desktop apps. The mobile apps do not show it yet, but its threads open there like any other, and big moments appear in the research chat.

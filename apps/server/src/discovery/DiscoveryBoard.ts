@@ -1,8 +1,10 @@
 import {
+  DISCOVERY_BIG_NEWS,
   type DiscoveryAddIdeaInput,
   type DiscoveryAnswerInput,
   type DiscoveryArchive,
   type DiscoveryArchiveInput,
+  discoveryAttention,
   type DiscoveryBoard as Board,
   type DiscoveryBoardsResult,
   DiscoveryError,
@@ -11,6 +13,9 @@ import {
   type DiscoveryIdeaInput,
   type DiscoveryMachineInput,
   DiscoveryMachine,
+  DiscoveryNews,
+  type DiscoveryUpdate,
+  type EnvironmentId,
   NonNegativeInt,
   OrchestratorMcpCapabilitiesResult,
   type DiscoveryRunningResult,
@@ -20,6 +25,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,6 +34,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -36,12 +43,14 @@ import * as DiscoveryActivity from "./DiscoveryActivity.ts";
 import { readArchive } from "./DiscoveryArchive.ts";
 import * as DiscoveryEngine from "./DiscoveryEngine.ts";
 import { newIdea } from "./discoveryIdeas.ts";
+import { DiscoveryNotices } from "./DiscoveryNotices.ts";
 import { compareTurns } from "./DiscoveryPlan.ts";
+import { newsAbout } from "./discoveryPulse.ts";
 import { reportForReader } from "./DiscoveryReports.ts";
 import { DEFAULT_BOARD, DiscoveryStore, type IdeaRow, type SessionRow } from "./DiscoveryStore.ts";
 
 export const DISCOVERY_TURN_NOTE =
-  "[T3 Code Discovery] Use t3_discovery_board for the current research and its history. The engine runs follow-ups, independent checks and write-ups automatically. Add or steer an idea with t3_discovery_idea. Do not relay assignments, repeat checks manually, or ask permission for routine research. Change the engine only at the owner's request.";
+  "[T3 Code Discovery] Use t3_discovery_board for the current research and its history. The engine runs follow-ups, independent checks and write-ups automatically. When the owner asks how it is going, read the board and lead with the best news in the researchers' own spirit: thrilled when `heat` is 4 or 5, plainly worried where a direction is stuck, and never more excited than the board supports. Then say what is stuck and where the effort goes. Add or steer an idea with t3_discovery_idea. Do not relay assignments, repeat checks manually, or ask permission for routine research. Change the engine only at the owner's request.";
 
 export const discoveryEnabled = (sql: SqlClient.SqlClient, projectId: ProjectId) =>
   sql`SELECT 1 FROM tide_research_boards WHERE project_id = ${projectId} AND enabled = 1`.pipe(
@@ -69,6 +78,9 @@ const ideaForReader = (row: IdeaRow): DiscoveryIdea => {
     createdAt,
     waiting,
     rest,
+    pulse,
+    trail,
+    attention,
   } = row;
   const held = state === "waiting" ? (waiting ?? rest) : undefined;
   return {
@@ -83,6 +95,9 @@ const ideaForReader = (row: IdeaRow): DiscoveryIdea => {
     createdAt,
     ...(line === undefined ? {} : { line }),
     ...(size === undefined ? {} : { size }),
+    ...(pulse === undefined ? {} : { pulse }),
+    ...(trail === undefined ? {} : { trail }),
+    ...(attention === undefined ? {} : { attention }),
     ...(next === undefined ? {} : { next }),
     ...(checks === undefined ? {} : { checks }),
     ...(ending === undefined ? {} : { ending }),
@@ -129,16 +144,26 @@ const sessionForReader = (row: SessionRow): DiscoveryIdeaDetail["sessions"][numb
   };
 };
 
-const order = (left: IdeaRow, right: IdeaRow) => {
+const order = (engine: Board["engine"]) => (left: IdeaRow, right: IdeaRow) => {
   if (left.ending || right.ending) {
     if (!left.ending || !right.ending) return left.ending ? 1 : -1;
     return right.ending.at.localeCompare(left.ending.at);
   }
-  return compareTurns(
-    { idea: left, move: { kind: "work", reason: left.next ?? "start" } },
-    { idea: right, move: { kind: "work", reason: right.next ?? "start" } },
-  );
+  const turn = (idea: IdeaRow) => ({
+    idea,
+    attention: discoveryAttention(idea, engine),
+    move: { kind: "work", reason: idea.next ?? "start" } as const,
+  });
+  return compareTurns(turn(left), turn(right));
 };
+
+const NEWS_SHOWN = 40;
+const decodeNews = Schema.decodeUnknownOption(Schema.fromJsonString(DiscoveryNews));
+
+const sizeFrom = (level: number | undefined, by: Author, why?: string) =>
+  level === undefined
+    ? undefined
+    : { level, why: why || (by === "owner" ? "Set by you." : "Judged when it was added.") };
 
 type Result<A> = Effect.Effect<A, DiscoveryError>;
 type Changes<A> = Stream.Stream<A, DiscoveryError>;
@@ -163,6 +188,20 @@ export class DiscoveryBoard extends Context.Service<
     readonly addIdea: (input: DiscoveryAddIdeaInput, by?: Author) => Result<DiscoveryIdea>;
     readonly steer: (input: DiscoverySteerInput, by?: Author) => Result<DiscoveryIdea>;
     readonly answer: (input: DiscoveryAnswerInput) => Result<void>;
+    /** What sessions here said for boards on other machines, by thread. */
+    readonly updates: DiscoveryStore["Service"]["updates"];
+    /** Takes down what a session says about its work, for the board here or the one that asks. */
+    readonly say: (
+      session: {
+        readonly threadId: ThreadId;
+        readonly title: string;
+        readonly model: string;
+        readonly board: { readonly projectId: ProjectId; readonly ideaId?: string };
+        /** The machine its board is on. */
+        readonly environmentId: EnvironmentId | undefined;
+      },
+      update: Omit<DiscoveryUpdate, "id" | "at">,
+    ) => Result<DiscoveryNews | undefined>;
   }
 >()("t3/discovery/DiscoveryBoard") {}
 
@@ -171,9 +210,12 @@ const make = Effect.gen(function* () {
   const store = yield* DiscoveryStore;
   const engine = yield* DiscoveryEngine.DiscoveryEngine;
   const activity = yield* DiscoveryActivity.DiscoveryActivity;
+  const notices = yield* DiscoveryNotices;
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const random = yield* SecureRandom.SecureRandom;
+  const here = yield* ServerEnvironment.ServerEnvironment;
   const storage = (cause: unknown) => new DiscoveryError({ reason: "storage", cause });
 
   const enabled = Effect.fn("DiscoveryBoard.enabled")(function* (projectId: ProjectId) {
@@ -234,6 +276,7 @@ const make = Effect.gen(function* () {
     readonly active: number;
     readonly needsYou: number;
     readonly foundAt: string | null;
+    readonly latest: string | null;
   }>`
     SELECT b.project_id AS projectId, json_extract(b.payload_json,'$.leadThreadId') AS leadThreadId,
       json_extract(b.payload_json,'$.engine.on') AS active,
@@ -241,17 +284,24 @@ const make = Effect.gen(function* () {
         WHERE n.project_id = b.project_id AND closed_at IS NULL) AS needsYou,
       (SELECT MAX(json_extract(i.payload_json,'$.ending.at')) FROM tide_research_ideas i
         WHERE i.project_id = b.project_id AND ended = 1
-        AND json_extract(i.payload_json,'$.ending.how') = 'found') AS foundAt
+        AND json_extract(i.payload_json,'$.ending.how') = 'found') AS foundAt,
+      (SELECT w.payload_json FROM tide_research_news w
+        WHERE w.project_id = b.project_id AND w.heat >= ${DISCOVERY_BIG_NEWS}
+        ORDER BY w.at DESC, w.rowid DESC LIMIT 1) AS latest
     FROM tide_research_boards b WHERE b.enabled = 1 ORDER BY b.project_id
   `.pipe(
     Effect.map((rows) => ({
-      boards: rows.map(({ projectId, leadThreadId, active, needsYou, foundAt }) => ({
-        projectId,
-        on: active === 1,
-        needsYou,
-        ...(leadThreadId ? { leadThreadId } : {}),
-        ...(foundAt ? { foundAt } : {}),
-      })),
+      boards: rows.map(({ projectId, leadThreadId, active, needsYou, foundAt, latest }) => {
+        const news = Option.getOrUndefined(decodeNews(latest));
+        return {
+          projectId,
+          on: active === 1,
+          needsYou,
+          ...(leadThreadId ? { leadThreadId } : {}),
+          ...(foundAt ? { foundAt } : {}),
+          ...(news ? { latest: news } : {}),
+        };
+      }),
     })),
     Effect.mapError(storage),
   );
@@ -261,13 +311,14 @@ const make = Effect.gen(function* () {
   ): Effect.fn.Return<Board, DiscoveryError> {
     const board = yield* store.board(projectId);
     if (!board?.enabled)
-      return { projectId, enabled: false, ...DEFAULT_BOARD, ideas: [], needs: [] };
-    const ideas = (yield* store.ideas(projectId)).toSorted(order).map(ideaForReader);
+      return { projectId, enabled: false, ...DEFAULT_BOARD, ideas: [], needs: [], news: [] };
+    const ideas = (yield* store.ideas(projectId)).toSorted(order(board.engine)).map(ideaForReader);
     const unsorted = ideas.filter((idea) => idea.carried).length;
     return {
       ...board,
       ideas,
       needs: yield* store.needs(projectId),
+      news: yield* store.news(projectId, NEWS_SHOWN),
       ...(unsorted ? { unsorted } : {}),
     };
   });
@@ -317,11 +368,15 @@ const make = Effect.gen(function* () {
         const existing = previous?.engine ?? DEFAULT_BOARD.engine;
         const lead = leadThreadId === undefined ? previous?.leadThreadId : leadThreadId;
         const goal = input.goal?.trim() ?? previous?.goal ?? "";
+        const attention = { ...existing.attention };
+        if (input.attention?.to === "normal") delete attention[input.attention.area];
+        else if (input.attention) attention[input.attention.area] = input.attention.to;
         const engine = {
           on: active && (input.on ?? existing.on),
           atOnce: input.atOnce ?? existing.atOnce,
           researchers: input.researchers ?? existing.researchers,
           scout: input.scout ?? existing.scout ?? true,
+          ...(Object.keys(attention).length === 0 ? {} : { attention }),
         };
         if ((engine.on || input.sort === "start") && !engine.researchers.length) {
           return yield* new DiscoveryError({ reason: "no_researcher" });
@@ -357,7 +412,7 @@ const make = Effect.gen(function* () {
         const now = DateTime.formatIso(yield* DateTime.now);
         const added = newIdea(
           yield* store.ideas(projectId),
-          { ...input, byOwner: by === "owner" },
+          { ...input, size: sizeFrom(input.level, by), byOwner: by === "owner" },
           now,
         );
         if (!added) return yield* new DiscoveryError({ reason: "duplicate" });
@@ -370,7 +425,7 @@ const make = Effect.gen(function* () {
   });
 
   const steer = Effect.fn("DiscoveryBoard.steer")(function* (
-    { projectId, ideaId, action, note }: DiscoverySteerInput,
+    { projectId, ideaId, action, note, attention, level }: DiscoverySteerInput,
     by: Author = "owner",
   ) {
     const text = note?.trim();
@@ -381,6 +436,16 @@ const make = Effect.gen(function* () {
         yield* enabled(projectId);
         const next = text ? { ...idea, notes: [...idea.notes, { at: now, by, text }] } : idea;
         switch (action) {
+          case "attention": {
+            if (attention === undefined || idea.ending) break;
+            const { attention: _attention, ...rest } = next;
+            return { ...rest, attentionAt: now, ...(attention === null ? {} : { attention }) };
+          }
+          case "size": {
+            const size = sizeFrom(level, by, text);
+            if (size) return { ...idea, size };
+            break;
+          }
           case "note":
             if (text) return next;
             break;
@@ -466,6 +531,28 @@ const make = Effect.gen(function* () {
     yield* engine.look(projectId);
   });
 
+  const say: DiscoveryBoard["Service"]["say"] = Effect.fn("DiscoveryBoard.say")(function* (
+    { threadId, title, model, board, environmentId },
+    said,
+  ) {
+    const { ideaId, projectId } = board;
+    const at = DateTime.formatIso(yield* DateTime.now);
+    const id = yield* random.uuidV4();
+    const update = { ...said, at, id };
+    const by = { threadId, model };
+    if (environmentId !== undefined && environmentId !== (yield* here.getEnvironmentId)) {
+      yield* store.keepUpdate(threadId, update);
+      const { size, ...pulse } = update;
+      const about = { id: ideaId ?? "", title, ...(size === undefined ? {} : { size }) };
+      // The board is elsewhere, but whoever follows the thread is here.
+      yield* notices.announce(threadId, newsAbout(about, { kind: "update", pulse }, id, by));
+      return undefined;
+    }
+    const news = yield* engine.hear(projectId, { ideaId, ...by }, update);
+    if (news !== undefined) yield* notices.announce(threadId, news);
+    return news;
+  });
+
   return DiscoveryBoard.of({
     start: engine.start,
     read,
@@ -474,6 +561,8 @@ const make = Effect.gen(function* () {
     addIdea,
     steer,
     answer,
+    say,
+    updates: store.updates,
     machine,
     activity: activity.read,
     running: activity.watch,

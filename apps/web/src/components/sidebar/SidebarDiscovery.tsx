@@ -4,11 +4,13 @@ import type {
 } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link, useLocation } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { FlaskConicalIcon, InboxIcon, MessageCircleIcon, TrophyIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
 import { useDiscoveryBoardRefs, useDiscoverySeen } from "../../state/discovery";
+import { newsTitle } from "../discovery/discoveryBoard.logic";
+import { MomentIcon, momentText } from "../discovery/DiscoveryHeat";
 import { useSidebarMobile } from "../ui/sidebar";
 
 export function useDiscoveryGroups(
@@ -55,7 +57,9 @@ export function SidebarDiscovery({
   const location = useLocation({
     select: (location) => (location.pathname === "/discovery" ? location.search : null),
   });
+  const m = useMessages();
   const seen = useDiscoverySeen();
+  const heard = useDiscoverySeen("news");
   const close = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -67,7 +71,7 @@ export function SidebarDiscovery({
         <T>Discovery</T>
       </h2>
       {groups.map(({ ref, key, project }) => {
-        const { environmentId, projectId, on, needsYou, leadThreadId, foundAt } = ref;
+        const { environmentId, projectId, on, needsYou, leadThreadId, foundAt, latest } = ref;
         const selected = location?.env === environmentId && location.project === projectId;
         const chatSelected =
           active?.environmentId === environmentId && active.threadId === leadThreadId;
@@ -77,6 +81,10 @@ export function SidebarDiscovery({
           ? labels.get(environmentId)
           : undefined;
         const title = machine ? project.title + " · " + machine : project.title;
+        const news =
+          latest && Date.parse(latest.at) > heard.through(environmentId, projectId)
+            ? latest
+            : undefined;
         const unread = foundAt && Date.parse(foundAt) > seen.through(environmentId, projectId);
         return (
           <div
@@ -90,7 +98,13 @@ export function SidebarDiscovery({
               to="/discovery"
               search={{ env: environmentId, project: projectId }}
               onClick={close}
-              title={on ? gt`Research on` : gt`Research paused`}
+              title={
+                news
+                  ? `${m(newsTitle(news))}: ${news.say}`
+                  : on
+                    ? gt`Research on`
+                    : gt`Research paused`
+              }
               aria-current={selected ? "page" : undefined}
               className={cn(
                 focus,
@@ -105,6 +119,11 @@ export function SidebarDiscovery({
                 )}
               />
               <span className="min-w-0 flex-1 truncate">{title}</span>
+              {news && news.kind !== "found" ? (
+                <span role="img" aria-label={m(newsTitle(news))} className={momentText(news)}>
+                  <MomentIcon kind={news.kind} momentum={news.momentum} className="size-3.5" />
+                </span>
+              ) : null}
               {unread ? (
                 <TrophyIcon
                   className="size-3.5 shrink-0 text-success-foreground"

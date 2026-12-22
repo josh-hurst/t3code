@@ -52,6 +52,7 @@ import {
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
+import { DiscoveryNews } from "./discoveryNews.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadCard, ThreadCardOpenKind, ThreadCardSummary } from "./threadCard.ts";
@@ -2525,6 +2526,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       message: Schema.String,
       level: Schema.optional(OrchestrationV2SystemNoticeLevel),
       mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+      /** The moment in the project's research it tells of, which a client can show as a card. */
+      discovery: Schema.optional(DiscoveryNews),
     }),
     Schema.Struct({
       ...base,

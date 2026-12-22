@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { AuthEnvironmentScope, AuthMcpClientAccess } from "./auth.ts";
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { DiscoveryUpdate } from "./discoveryNews.ts";
 
 /**
  * A link from this environment to another one (the peer). This environment
@@ -126,6 +127,8 @@ export const PeerLinkThreadDirectory = Schema.Array(
     pending: Schema.Boolean,
     /** What it last said it was doing. */
     doing: Schema.optionalKey(Schema.String),
+    /** What a research session said about its work lately, for the board that started it. */
+    news: Schema.optionalKey(Schema.Array(DiscoveryUpdate)),
   }),
 );
 export type PeerLinkThreadDirectory = typeof PeerLinkThreadDirectory.Type;

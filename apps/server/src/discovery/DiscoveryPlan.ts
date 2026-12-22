@@ -4,6 +4,7 @@
 // The rules come from this fork's own research history. Results came out of single sessions of four
 // to ten hours, and most ideas that died had one short session behind them.
 import type {
+  DiscoveryAttention,
   DiscoveryChecks,
   DiscoveryEndingHow,
   DiscoveryNextReason,
@@ -32,6 +33,8 @@ const PROGRESS_FLOORS = 6;
 /** Progress reported this quickly, this often in a row, is a session that is not working. */
 const IDLE_MINUTES = 10;
 const IDLE_SESSIONS = 3;
+/** Extra researchers that came to nothing on an idea, after which no more are sent beside it. */
+const DRY_LANES = 4;
 /** Failures in a row after which an idea rests, twice as long after each further one. */
 const FAILURES = 4;
 /** A session this long is worth waiting for when a usage limit ended it. */
@@ -53,6 +56,8 @@ export interface SessionMove {
   readonly reason: DiscoveryNextReason;
   /** The session whose thread goes on. Absent for a fresh thread. */
   readonly continues?: SessionRow;
+  /** The lane it goes on in. A `join` opens its own, and the first lane has no name. */
+  readonly lane?: string;
   /** Models to pass over while another is free, the least wanted first. */
   readonly avoid: ReadonlyArray<string>;
 }
@@ -70,14 +75,19 @@ export type Move =
 export interface IdeaPlan {
   readonly state: DiscoveryState;
   readonly moves: ReadonlyArray<Move>;
+  /** The result being seen through, with how far its checks have come. */
+  readonly claim?: SessionRow;
   readonly checks?: DiscoveryChecks;
+  /** Researchers at work that are more than the idea gets now. */
+  readonly surplus: ReadonlyArray<SessionRow>;
 }
 
-type Idea = Pick<StoredIdea, "size" | "ending" | "waiting" | "reopenedAt">;
+type Idea = Pick<StoredIdea, "size" | "ending" | "waiting" | "reopenedAt" | "attentionAt">;
 
 const WORK_OUTCOMES = new Set(["result", "progress", "nothing", "dead", "blocked"]);
+const isWork = (session: SessionRow) => session.kind === "work" || session.kind === "linked";
 const reportedWork = (session: SessionRow) =>
-  (session.kind === "work" || session.kind === "linked") &&
+  isWork(session) &&
   session.endedAt !== undefined &&
   session.outcome !== undefined &&
   WORK_OUTCOMES.has(session.outcome);
@@ -176,7 +186,8 @@ function afterResult(
     (verdict?.outcome === "result" ? verdict.size.level : undefined) ?? idea.size?.level ?? 0;
   const needed = level >= TWO_READERS_LEVEL ? 2 : 1;
   const readings = sessions.filter(
-    (session) => reported("check")(session) && at(session.startedAt) >= claimed,
+    (session) =>
+      reported("check")(session) && at(session.startedAt) >= claimed && isAbout(session, claim),
   );
   const passed = readings.filter((session) => session.outcome === "holds").length;
   const searches = sessions.filter(reported("prior"));
@@ -186,8 +197,14 @@ function afterResult(
     needed,
     ...(search === undefined ? {} : { isNew: search.outcome === "new" }),
   };
-  const move = (next: Omit<SessionMove, "do">, since = claimed) =>
-    afterFailures({ do: "session", ...next }, sessions, since, now);
+  const inLane = claim.lane === undefined ? {} : { lane: claim.lane };
+  const move = (next: Omit<SessionMove, "do" | "lane">) =>
+    afterFailures(
+      { do: "session", ...next, ...(next.kind === "work" ? inLane : {}) },
+      next.kind === "work" ? sessions.filter((session) => session.lane === claim.lane) : sessions,
+      claimed,
+      now,
+    );
   const author = modelsOf([claim]);
 
   if (readings.some((session) => session.outcome !== "holds")) {
@@ -253,34 +270,61 @@ function salvageable(works: ReadonlyArray<SessionRow>) {
     .at(-1)?.session;
 }
 
-function movesFor(
+/** The sessions of one researcher on an idea and those that took over from it. */
+interface Lane {
+  readonly id: string | undefined;
+  readonly sessions: ReadonlyArray<SessionRow>;
+  /** Its newest report. */
+  readonly last: SessionRow | undefined;
+  readonly busy: boolean;
+}
+
+/** The first lane comes first, although nobody may have worked in it yet. */
+function lanesOf(current: ReadonlyArray<SessionRow>): readonly [Lane, ...ReadonlyArray<Lane>] {
+  const works = current.filter(isWork);
+  const lane = (id: string | undefined): Lane => {
+    const sessions = works.filter((session) => session.lane === id);
+    return {
+      id,
+      sessions,
+      last: sessions
+        .filter(reportedWork)
+        .toSorted((left, right) => at(left.endedAt) - at(right.endedAt))
+        .at(-1),
+      busy: sessions.some((session) => session.endedAt === undefined),
+    };
+  };
+  const named = new Set(works.flatMap((session) => session.lane ?? []));
+  return [lane(undefined), ...[...named].map(lane)];
+}
+
+/** What a lane without a claimed result does next. */
+function laneMove(
   idea: Idea,
   sessions: ReadonlyArray<SessionRow>,
+  current: ReadonlyArray<SessionRow>,
+  lane: Lane,
+  wanted: number,
   now: number,
-): { readonly moves: ReadonlyArray<Move>; readonly checks?: DiscoveryChecks } {
-  const reopened = at(idea.reopenedAt);
-  const current = sessions.filter((session) => at(session.startedAt) >= reopened);
+): Move {
   const works = current.filter(reportedWork);
-  const last = works.at(-1);
-  const work = (next: Omit<SessionMove, "do" | "kind">) => ({
-    moves: [
-      afterFailures(
-        { do: "session", kind: "work", ...next },
-        current,
-        at(last?.endedAt ?? idea.reopenedAt),
-        now,
-      ),
-    ],
-  });
+  const { last } = lane;
+  const work = (next: Omit<SessionMove, "do" | "kind" | "lane">) =>
+    afterFailures(
+      { do: "session", kind: "work", ...next, ...(lane.id === undefined ? {} : { lane: lane.id }) },
+      lane.sessions,
+      at(last?.endedAt ?? idea.reopenedAt),
+      now,
+    );
 
   if (last === undefined) {
+    if (lane.id !== undefined) return work({ reason: "join", avoid: modelsOf(works) });
     const earlier = sessions.findLast((session) => session.endedAt !== undefined);
     return work({
       reason: earlier === undefined ? "start" : "fresh",
       avoid: modelsOf([sessions.findLast(reportedWork)]),
     });
   }
-  if (last.outcome === "result") return afterResult(idea, current, works, last, now);
 
   const inThread = works.filter((session) => threadOf(session) === threadOf(last));
   const threads = new Set(works.map(threadOf)).size;
@@ -297,7 +341,7 @@ function movesFor(
   if (last.outcome === "progress") {
     const resumeAt = verdict?.outcome === "progress" ? verdict.resumeAt : undefined;
     if (resumeAt !== undefined && at(resumeAt) > now) {
-      return { moves: [{ do: "wait", waiting: { on: "computation", until: resumeAt } }] };
+      return { do: "wait", waiting: { on: "computation", until: resumeAt } };
     }
     const recent = inThread.slice(-IDLE_SESSIONS);
     const idle =
@@ -305,18 +349,14 @@ function movesFor(
       recent.every(
         (session) => session.outcome === "progress" && minutesOf(session, now) < IDLE_MINUTES,
       );
-    if (hours >= floor * PROGRESS_FLOORS || (idle && threads >= THREADS_MAX)) {
+    if (hours >= floor * PROGRESS_FLOORS * wanted || (idle && threads >= THREADS_MAX)) {
       const salvage = salvageable(works);
       return salvage === undefined
         ? {
-            moves: [
-              {
-                do: "end",
-                how: "set_aside",
-                reason:
-                  `${Math.max(1, Math.round(hours))} hours without a result. ${last.headline ?? ""}`.trim(),
-              },
-            ],
+            do: "end",
+            how: "set_aside",
+            reason:
+              `${Math.max(1, Math.round(hours))} hours without a result. ${last.headline ?? ""}`.trim(),
           }
         : work({ reason: "salvage", continues: salvage, avoid: [] });
     }
@@ -342,14 +382,10 @@ function movesFor(
   ) {
     const killed = workReportOf(killer)?.verdict;
     return {
-      moves: [
-        {
-          do: "end",
-          how: killed?.outcome === "dead" ? killed.cause : "disproved",
-          reason: killer.headline ?? "",
-          ...(killed?.outcome === "dead" ? { reopen: killed.reopen } : {}),
-        },
-      ],
+      do: "end",
+      how: killed?.outcome === "dead" ? killed.cause : "disproved",
+      reason: killer.headline ?? "",
+      ...(killed?.outcome === "dead" ? { reopen: killed.reopen } : {}),
     };
   }
   if (last.outcome === "dead") return work({ reason: "second_opinion", avoid: mine });
@@ -363,9 +399,111 @@ function movesFor(
   }
   const salvage = salvageable(works);
   return salvage === undefined
-    ? { moves: [{ do: "end", how: "exhausted", reason: last.headline ?? "" }] }
+    ? { do: "end", how: "exhausted", reason: last.headline ?? "" }
     : work({ reason: "salvage", continues: salvage, avoid: [] });
 }
+
+/**
+ * Whether an extra lane is over. It follows one line of attack, so it ends where the first lane
+ * would start over, and what it needs from others is for the first lane to wait for.
+ */
+const closed = (lane: Lane, move: Move) =>
+  lane.sessions.at(-1)?.outcome === "stopped" ||
+  lane.last?.outcome === "blocked" ||
+  move.do === "end" ||
+  (move.do === "session" &&
+    (move.reason === "second_opinion" ||
+      move.reason === "salvage" ||
+      (move.reason === "fresh" && lane.last?.outcome !== "progress")));
+
+/** The result to see through: the oldest one no reader objected to, whose author is not at it. */
+function standingClaim(
+  idea: Idea,
+  current: ReadonlyArray<SessionRow>,
+  lanes: ReadonlyArray<Lane>,
+  now: number,
+) {
+  const works = current.filter(reportedWork);
+  return lanes
+    .flatMap((lane) => {
+      if (lane.last?.outcome !== "result") return [];
+      const next = afterResult(idea, current, works, lane.last, now);
+      const [move] = next.moves;
+      // Found to be known already, an extra lane leaves the idea to the others.
+      if (lane.id !== undefined && move?.do === "end" && move.how === "known") return [];
+      const contested = move?.do === "session" && move.kind === "work";
+      return [{ ...next, lane, claimedAt: at(lane.last.endedAt), late: lane.busy || contested }];
+    })
+    .toSorted(
+      (left, right) =>
+        Number(left.late) - Number(right.late) ||
+        Number(left.lane.busy) - Number(right.lane.busy) ||
+        left.claimedAt - right.claimedAt,
+    )[0];
+}
+
+/** What the lanes of an idea without a claimed result do next, and who joins them. */
+function lanesMoves(
+  idea: Idea,
+  sessions: ReadonlyArray<SessionRow>,
+  current: ReadonlyArray<SessionRow>,
+  lanes: readonly [Lane, ...ReadonlyArray<Lane>],
+  wanted: number,
+  now: number,
+): ReadonlyArray<Move> {
+  const [first, ...extra] = lanes;
+  const next = (lane: Lane) => laneMove(idea, sessions, current, lane, wanted, now);
+  const base: Move | undefined = first.busy
+    ? undefined
+    : isHeld(idea, now)
+      ? { do: "wait", waiting: idea.waiting }
+      : next(first);
+  const beside = extra
+    .filter((lane) => !lane.busy)
+    .flatMap((lane) => {
+      const move = next(lane);
+      return closed(lane, move) ? [] : [move];
+    });
+  const startsOver = base?.do === "session" && base.continues === undefined;
+  // A thread under way goes on before the first lane starts over or the idea is given up.
+  const open = [
+    ...(base?.do === "session" && !startsOver ? [base] : []),
+    ...beside.filter((move) => move.do === "session"),
+    ...(startsOver ? [base] : []),
+  ];
+  const waits = [...(base?.do === "wait" ? [base] : []), ...beside].filter(
+    (move) => move.do === "wait",
+  );
+  const busy = lanes.filter((lane) => lane.busy).length;
+  if (base?.do === "end" && open.length + waits.length + busy === 0) return [base];
+
+  const free = Math.max(0, wanted - busy - waits.length);
+  const moves: Array<Move> = open.slice(0, free);
+  const latest = lanes.map((lane) => lane.sessions.at(-1));
+  // Someone who stops an extra researcher does not want another in its place.
+  const sentAway = latest.filter(
+    (session) =>
+      session?.lane !== undefined &&
+      session.outcome === "stopped" &&
+      at(session.endedAt) >= at(idea.attentionAt),
+  ).length;
+  const joins =
+    base?.do !== "end" &&
+    first.last?.outcome !== "dead" &&
+    !latest.some((session) => session?.outcome === "failed" || session?.reason === "salvage") &&
+    extra.filter((lane) => ["dead", "nothing", "blocked"].includes(lane.last?.outcome ?? ""))
+      .length < DRY_LANES;
+  if (joins) {
+    const avoid = modelsOf(latest);
+    while (moves.length < free - sentAway) {
+      moves.push({ do: "session", kind: "work", reason: "join", avoid });
+    }
+  }
+  return [...moves, ...waits];
+}
+
+const isHeld = (idea: Idea, now: number): idea is Idea & { readonly waiting: DiscoveryWaiting } =>
+  idea.waiting !== undefined && (idea.waiting.until === undefined || at(idea.waiting.until) > now);
 
 const STATE_OF_ENDING: Record<DiscoveryEndingHow, DiscoveryState> = {
   found: "found",
@@ -376,74 +514,133 @@ const STATE_OF_ENDING: Record<DiscoveryEndingHow, DiscoveryState> = {
   exhausted: "dead",
 };
 
-/** Where an idea stands and what comes next, given every session it has had, oldest first. */
-export function planIdea(idea: Idea, sessions: ReadonlyArray<SessionRow>, now: number): IdeaPlan {
-  if (idea.ending !== undefined) return { state: STATE_OF_ENDING[idea.ending.how], moves: [] };
+/**
+ * Where an idea stands and what comes next, given every session it has had, oldest first, and how
+ * many researchers may work on it side by side.
+ */
+export function planIdea(
+  idea: Idea,
+  sessions: ReadonlyArray<SessionRow>,
+  now: number,
+  wanted = 1,
+): IdeaPlan {
+  if (idea.ending !== undefined) {
+    return { state: STATE_OF_ENDING[idea.ending.how], moves: [], surplus: [] };
+  }
+  const reopened = at(idea.reopenedAt);
+  const current = sessions.filter((session) => at(session.startedAt) >= reopened);
   const running = sessions.filter((session) => session.endedAt === undefined);
-  const { moves, checks } = movesFor(idea, sessions, now);
-  const claimed = checks !== undefined;
-  const withChecks = claimed ? { checks } : {};
-  if (running.length > 0) {
-    const atWork = running.some((session) => session.kind === "work" || session.kind === "linked");
-    return {
-      ...withChecks,
-      state: atWork && !claimed ? "working" : "checking",
-      // One session of a kind at a time, and nothing is read or ended while its author works on it.
-      moves: atWork
-        ? []
-        : moves.filter(
+  const working = running.filter(isWork);
+  const lanes = lanesOf(current);
+  const claim = standingClaim(idea, current, lanes, now);
+  const checks = claim?.checks;
+  const passed = checks !== undefined && checks.passed >= checks.needed && checks.isNew === true;
+  const plan = (state: DiscoveryState, moves: ReadonlyArray<Move>): IdeaPlan => ({
+    state,
+    moves,
+    ...(claim?.lane.last === undefined ? {} : { claim: claim.lane.last, checks: claim.checks }),
+    // The newest go first, and the first lane last.
+    surplus: working
+      .filter((session) => session.kind === "work")
+      .toSorted(
+        (left, right) =>
+          Number(left.lane === undefined) - Number(right.lane === undefined) ||
+          at(right.startedAt) - at(left.startedAt),
+      )
+      .slice(0, passed ? undefined : Math.max(0, working.length - wanted)),
+  });
+
+  if (running.length === 0) {
+    if (wanted === 0) return plan("waiting", [{ do: "wait", waiting: { on: "paused" } }]);
+    if (isHeld(idea, now) && (idea.waiting.on === "stopped" || lanes.length === 1)) {
+      return plan("waiting", [{ do: "wait", waiting: idea.waiting }]);
+    }
+  }
+  const state = working.length > 0 && claim === undefined ? "working" : "checking";
+  if (wanted === 0 || (isHeld(idea, now) && idea.waiting.on === "stopped")) return plan(state, []);
+
+  const readers = running.filter((session) => !isWork(session));
+  if (claim !== undefined) {
+    // One session of a kind at a time, nothing is read while its author is at it, and nothing ends
+    // while anyone works on it.
+    const moves = claim.lane.busy
+      ? []
+      : readers.length > 0
+        ? claim.moves.filter(
             (move) =>
               move.do === "session" &&
               (move.kind === "check" || move.kind === "prior") &&
-              !running.some((other) => other.kind === move.kind),
-          ),
-    };
+              !readers.some((other) => other.kind === move.kind),
+          )
+        : claim.moves.filter((move) => move.do === "session" || working.length === 0);
+    return plan(
+      running.length === 0 && moves.every((move) => move.do === "wait") ? "waiting" : "checking",
+      moves,
+    );
   }
-  const { waiting } = idea;
-  if (waiting !== undefined && (waiting.until === undefined || at(waiting.until) > now)) {
-    return { ...withChecks, state: "waiting", moves: [{ do: "wait", waiting }] };
-  }
-  return {
-    ...withChecks,
-    state: moves.every((move) => move.do === "wait") ? "waiting" : claimed ? "checking" : "next",
+  if (readers.length > 0) return plan(state, []);
+  const moves = lanesMoves(idea, sessions, current, lanes, wanted, now);
+  return plan(
+    running.length > 0 ? state : moves.every((move) => move.do === "wait") ? "waiting" : "next",
     moves,
-  };
+  );
 }
+
+const isAbout = (session: SessionRow, claim: SessionRow) => {
+  const verdict = workReportOf(claim)?.verdict;
+  return (
+    session.about === undefined ||
+    verdict?.outcome !== "result" ||
+    session.about === verdict.statement
+  );
+};
 
 /** What a researcher is told to repair, taken from the readings of the claim it made. */
 export const objectionsTo = (sessions: ReadonlyArray<SessionRow>, claim: SessionRow) =>
   sessions
-    .filter((session) => session.kind === "check" && at(session.startedAt) >= at(claim.endedAt))
+    .filter(
+      (session) =>
+        session.kind === "check" &&
+        at(session.startedAt) >= at(claim.endedAt) &&
+        isAbout(session, claim),
+    )
     .flatMap((session) => {
       const verdict = checkReportOf(session)?.verdict;
       return verdict === undefined || verdict.outcome === "holds" ? [] : verdict.objections;
     });
 
 /** The search that found a claim published already. */
-export const coveringSearch = (sessions: ReadonlyArray<SessionRow>) =>
-  priorReportOf(sessions.findLast((session) => session.outcome === "known"));
+export const coveringSearch = (sessions: ReadonlyArray<SessionRow>, claim: SessionRow) =>
+  priorReportOf(
+    sessions.findLast((session) => session.outcome === "known" && isAbout(session, claim)),
+  );
 
 export interface Turn {
   readonly idea: Pick<StoredIdea, "byOwner" | "firstAt" | "size" | "createdAt">;
+  readonly attention: DiscoveryAttention;
   readonly move: Pick<SessionMove, "kind" | "reason">;
 }
 
-const rank = ({ idea, move }: Turn) =>
-  move.kind !== "work" || ["repair", "narrow", "salvage"].includes(move.reason)
-    ? 0
-    : idea.firstAt !== undefined
-      ? 1
-      : move.reason !== "start"
-        ? 2
-        : 3;
+const seesThrough = ({ move }: Turn) =>
+  move.kind !== "work" || ["repair", "narrow", "salvage"].includes(move.reason);
+const ATTENTION: ReadonlyArray<DiscoveryAttention> = ["all_in", "more", "normal", "less", "off"];
 
 /**
  * Whose turn it is when a place is free: a claimed result is seen through first, then what the
- * owner asked for, then ideas already under way, then new ones, the owner's and the biggest first.
+ * owner asked for next, then what gets the most attention, then ideas already under way, then new
+ * ones, the owner's and the biggest first.
  */
 export function compareTurns(left: Turn, right: Turn): number {
-  const byRank = rank(left) - rank(right);
-  if (byRank !== 0) return byRank;
+  const through = Number(seesThrough(right)) - Number(seesThrough(left));
+  if (through !== 0) return through;
+  if (!seesThrough(left)) {
+    const first = at(right.idea.firstAt) - at(left.idea.firstAt);
+    if (first !== 0) return first;
+  }
+  const attention = ATTENTION.indexOf(left.attention) - ATTENTION.indexOf(right.attention);
+  if (attention !== 0) return attention;
+  const isNew = Number(left.move.reason === "start") - Number(right.move.reason === "start");
+  if (isNew !== 0) return isNew;
   const first = at(right.idea.firstAt) - at(left.idea.firstAt);
   if (first !== 0) return first;
   const owner = Number(right.idea.byOwner ?? false) - Number(left.idea.byOwner ?? false);

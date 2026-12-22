@@ -43,6 +43,7 @@ import { DiscoveryArchive } from "./DiscoveryArchive";
 import { DiscoveryBoardView } from "./DiscoveryBoardView";
 import { DiscoveryMachines } from "./DiscoveryCloud";
 import { DiscoveryIdeaView } from "./DiscoveryIdeaView";
+import { DiscoveryLevelSelect } from "./DiscoveryLevelSelect";
 import { DiscoverySettings } from "./DiscoverySettings";
 import { type DiscoveryActions, useDiscoveryActions } from "./useDiscoveryActions";
 
@@ -67,8 +68,18 @@ function AddIdea({
   const [title, setTitle] = useState("");
   const [question, setQuestion] = useState("");
   const [area, setArea] = useState("");
+  const [level, setLevel] = useState<number>();
   const save = async () => {
-    if (title.trim() && (await actions.add({ title: title.trim(), question, area }))) close();
+    if (
+      title.trim() &&
+      (await actions.add({
+        title: title.trim(),
+        question,
+        area,
+        ...(level === undefined ? {} : { level }),
+      }))
+    )
+      close();
   };
   return (
     <>
@@ -125,6 +136,12 @@ function AddIdea({
               placeholder={gt`Optional`}
               onChange={(event) => setArea(event.target.value)}
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="discovery-level">
+              <T>How much it matters</T>
+            </Label>
+            <DiscoveryLevelSelect id="discovery-level" level={level} change={setLevel} />
           </div>
         </form>
       </DialogPanel>
@@ -231,7 +248,7 @@ function ProjectBoard({
               ideaId={search.idea}
               actions={actions}
               project={project}
-              needs={board.needs}
+              board={board}
             />
           ) : view === "history" ? (
             <>
