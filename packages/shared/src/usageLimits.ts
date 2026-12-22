@@ -798,11 +798,15 @@ function accountSortName(account: LimitAccount): string {
   return (account.displayName ?? account.email ?? account.key).toLowerCase();
 }
 
-const CODEX_PLAN_CAPACITY: Record<string, number> = {
-  "ChatGPT Plus Subscription": 1,
-  "ChatGPT Pro 100 Subscription": 5,
-  "ChatGPT Pro 200 Subscription": 20,
-};
+const SUBSCRIPTION_CAPACITY = new Map([
+  ["codex:ChatGPT Plus Subscription", 1],
+  ["codex:ChatGPT Pro 100 Subscription", 10],
+  ["codex:ChatGPT Pro 200 Subscription", 20],
+  ["codex:ChatGPT Pro 500 Subscription", 50],
+  ["claudeAgent:Claude Pro Subscription", 1],
+  ["claudeAgent:Claude Max Subscription", 5],
+  ["claudeAgent:Claude Ultra Subscription", 10],
+]);
 // Claude's published plan multipliers describe the session allowance only.
 const CLAUDE_SESSION_CAPACITY: Record<string, number> = { Pro: 1, Max: 5, Ultra: 10 };
 
@@ -811,9 +815,6 @@ function planCapacity(account: LimitAccount, kind: ServerProviderUsageWindow["ki
   const subscriptionCapacity = SUBSCRIPTION_CAPACITY.get(`${account.driver}:${account.plan}`);
   if (subscriptionCapacity !== undefined && (kind === "session" || kind === "weekly"))
     return subscriptionCapacity;
-  if (account.driver === "codex" && (kind === "session" || kind === "weekly")) {
-    return CODEX_PLAN_CAPACITY[account.plan];
-  }
   if (account.driver === "claudeAgent" && kind === "session") {
     return CLAUDE_SESSION_CAPACITY[account.plan];
   }
@@ -871,14 +872,6 @@ function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, 
   };
 }
 
-const SUBSCRIPTION_CAPACITY = new Map([
-  ["codex:ChatGPT Plus Subscription", 1],
-  ["codex:ChatGPT Pro 100 Subscription", 5],
-  ["codex:ChatGPT Pro 200 Subscription", 20],
-  ["claudeAgent:Claude Pro Subscription", 1],
-  ["claudeAgent:Claude Max Subscription", 5],
-  ["claudeAgent:Claude Ultra Subscription", 10],
-]);
 /** Neumaier compensated summation. */
 function compensatedSum(values: readonly number[]): number {
   let sum = 0;

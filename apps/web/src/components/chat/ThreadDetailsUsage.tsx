@@ -606,8 +606,7 @@ function limitReading(
       ? pool.columns.filter((column) => column.window !== null)
       : null;
   let left = pool ? pool.remainingPercent : remainingPercent(window);
-  if (weeklyMembers) {
-    // The Usage page weights some plans by capacity. Here each reporting account counts once.
+  if (weeklyMembers && weeklyMembers[0]?.account.driver !== "codex") {
     const used = weeklyMembers.reduce((sum, member) => sum + member.window.usedPercent, 0);
     left = Math.round(100 - used / weeklyMembers.length);
   }

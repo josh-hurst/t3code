@@ -796,7 +796,7 @@ describe("pools", () => {
                   {
                     ...source,
                     accounts: [
-                      ["pro", "ChatGPT Pro 200 Subscription", 100],
+                      ["pro", "ChatGPT Pro 500 Subscription", 100],
                       ["plus", "ChatGPT Plus Subscription", 0],
                     ].map(([id, plan, usedPercent]) => ({
                       id: String(id),
@@ -818,14 +818,13 @@ describe("pools", () => {
       now,
     );
     const [pooledWeekly] = pool?.windows ?? [];
-    // Pro 20x holds 20 of the pool's 21 capacity parts.
-    expect(pooledWeekly?.remainingPercent).toBe(5);
+    expect(pooledWeekly?.remainingPercent).toBe(2);
     expect(
       pooledWeekly?.resets.map(({ member, restoresPercent }) => [
         member.account.email,
         restoresPercent,
       ]),
-    ).toContainEqual(["pro@example.com", 95]);
+    ).toContainEqual(["pro@example.com", 98]);
   });
 
   it("pools windows by id across accounts and orders resets by when they land", () => {
@@ -1028,12 +1027,12 @@ describe("pooled account columns", () => {
         "ChatGPT Pro 100 Subscription",
         "ChatGPT Pro 200 Subscription",
       ],
-      weights: [1, 5, 20],
-      remaining: 81,
-      restores: [4, 15, 0],
+      weights: [1, 10, 20],
+      remaining: 71,
+      restores: [3, 26, 0],
       capacityWeighted: true,
       pace: "under",
-      segments: [0, 4, 77],
+      segments: [0, 6, 65],
     },
     {
       driver: "claudeAgent",
