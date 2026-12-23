@@ -104,7 +104,7 @@ const WorkVerdict = Schema.Union([
 
 export const Momentum = DiscoveryMomentum.annotate({
   description:
-    "How it is going, honestly: `stuck` nothing is moving, `slight` inching forward, `steady` real progress, `major` a serious obstacle fell or a key piece is in place, `breakthrough` the thing that stood in the way is solved. Judge the step itself. T3 weighs it by how much the question matters.",
+    "How much closer you are to what the question is after, honestly: `stuck` nothing is moving, or a route closed, `slight` inching forward, `steady` real progress, `major` a serious obstacle fell or a key piece is in place, `breakthrough` the thing that stood in the way is solved. Bad news stays bad news however well you proved it: one more sign that something can't work or isn't worth it is `stuck`, unless that is what the question asks. T3 weighs it by how much the question matters, so leave that out.",
 });
 export const Outlook = text(
   240,

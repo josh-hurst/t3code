@@ -188,7 +188,7 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  /** When the session's turns ran, and what its thread says went wrong. */
+  /** When the session's turns ran, the model its thread is on, and what it says went wrong. */
   const lookBack = Effect.fnUntraced(function* (session: SessionRow, threadId: ThreadId) {
     if (session.environmentId === undefined) {
       const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
@@ -198,6 +198,7 @@ export const make = Effect.gen(function* () {
           startedAt: run.startedAt === null ? undefined : DateTime.toEpochMillis(run.startedAt),
           endedAt: run.completedAt === null ? undefined : DateTime.toEpochMillis(run.completedAt),
         })),
+        model: shell?.modelSelection.model,
         error: shell?.lastError ?? undefined,
         limitUntil:
           shell?.lastErrorClass === "usage_limit"
@@ -217,6 +218,7 @@ export const make = Effect.gen(function* () {
         startedAt: run.startedAt === null ? undefined : Date.parse(run.startedAt),
         endedAt: run.completedAt === null ? undefined : Date.parse(run.completedAt),
       })),
+      model: read.thread.model,
       error: read.items.findLast((item) => item.type === "error")?.text ?? undefined,
       limitUntil: undefined,
     };
@@ -244,6 +246,7 @@ export const make = Effect.gen(function* () {
       ...session,
       endedAt: iso(now),
       minutes: Math.max(0, Math.round((turns.length === 0 ? now - began : worked) / 60_000)),
+      ...(seen?.model === undefined ? {} : { model: seen.model }),
     };
     const lastEnd = turns.at(-1)?.endedAt;
     // Someone stopping a turn is seen as it happens. One that was over before this looked at it

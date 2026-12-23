@@ -298,7 +298,8 @@ const McpToolUseWorld = Schema.StructWithRest(
   Schema.Struct({
     /** GitHub `owner/name`. Defaults to `acme/app`. */
     repo: Schema.optional(Schema.String),
-    discovery: Schema.optional(Schema.Boolean),
+    /** The project's Discovery board is on. `session`: and this thread is one of its researchers. */
+    discovery: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("session")])),
     /** `origin`'s host and path, such as `git.cafe/acme/app`. Defaults to `github.com/<repo>`. */
     remote: Schema.optional(Schema.String),
     /** The branch has commits but no upstream: T3's pull_request_create refuses until a push. */
@@ -621,7 +622,7 @@ const pastedSecret = (name: string, input: Readonly<Record<string, unknown>>) =>
 const hiddenFromSubagents = enabledWhen(McpInvocationContext.hiddenFromSubagents);
 const defaultAgentFeedback = Contracts.DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileDiscoveryOff = enabledWhen(McpInvocationContext.hiddenWhileDiscoveryOff);
-// No world here is a research session, the only thread T3 offers these to.
+// T3 offers these to its research sessions alone.
 const hiddenOutsideDiscoverySessions = enabledWhen(
   McpInvocationContext.hiddenOutsideDiscoverySessions,
 );
@@ -645,7 +646,7 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly forge?: boolean;
-  readonly discovery?: boolean;
+  readonly discovery?: boolean | "session";
   readonly agentFeedback?: Contracts.AgentFeedbackMode;
   readonly arm?: Arm;
 }) =>
@@ -654,8 +655,8 @@ const visibleT3Tools = (options: {
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
-      (options.discovery === true || !hiddenWhileDiscoveryOff.has(tool.name)) &&
-      !hiddenOutsideDiscoverySessions.has(tool.name) &&
+      ((options.discovery ?? false) !== false || !hiddenWhileDiscoveryOff.has(tool.name)) &&
+      (options.discovery === "session" || !hiddenOutsideDiscoverySessions.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
       !(options.subagent === true && hiddenFromSubagents.has(tool.name)),
   );
@@ -780,7 +781,7 @@ export const buildBase = (
     readonly keepUserInstructions: boolean;
     readonly subagent?: boolean;
     readonly forge?: boolean;
-    readonly discovery?: boolean;
+    readonly discovery?: boolean | "session";
     /** A native subagent starts from its task: T3 appends nothing to its system prompt. */
     readonly nativeSubagent?: boolean;
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
@@ -883,7 +884,7 @@ const buildCodexBase = (
     readonly effort?: string | undefined;
     readonly subagent?: boolean;
     readonly forge?: boolean;
-    readonly discovery?: boolean;
+    readonly discovery?: boolean | "session";
     /** false: the thread has no agent device access, so T3's text leaves devices out. */
     readonly deviceAccess?: boolean;
     /** false: the thread has no agent browser access, so T3's text leaves the browser out. */
@@ -3631,7 +3632,7 @@ const main = Effect.gen(function* () {
     deviceAccess: boolean,
     browserAccess: boolean,
     forge: boolean,
-    discovery = false,
+    discovery: boolean | "session" = false,
     agentFeedback: Contracts.AgentFeedbackMode = defaultAgentFeedback,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
@@ -3674,7 +3675,7 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.discovery === true}:${setup.world?.agentFeedback ?? defaultAgentFeedback}`;
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.discovery ?? false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}`;
   const base = yield* buildFor("top", true, true, true);
   const bases = new Map<string, Base>([[`top:true:true:true:false:${defaultAgentFeedback}`, base]]);
   for (const testCase of selected) {
@@ -3695,7 +3696,7 @@ const main = Effect.gen(function* () {
         device === "true",
         browser === "true",
         forge === "true",
-        discovery === "true",
+        discovery === "session" ? discovery : discovery === "true",
         feedback as Contracts.AgentFeedbackMode,
       ),
     );

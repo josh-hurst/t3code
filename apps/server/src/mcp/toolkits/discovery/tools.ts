@@ -126,7 +126,12 @@ const update = Tool.make("t3_discovery_update", {
         "What just happened, in one or two short plain sentences, as you would burst out with it to a friend. Name the thing itself. Let real excitement show, and never fake it.",
     }),
     outlook: Schema.optionalKey(Outlook),
-    size: Schema.optionalKey(Size),
+    size: Schema.optionalKey(
+      Size.annotate({
+        description:
+          "Only when the brief gives the question no level yet: how much it would matter to have the whole question answered, on the scale in the brief. Not how much this step matters.",
+      }),
+    ),
   }),
   success: Schema.Struct({
     momentum: DiscoveryMomentum,

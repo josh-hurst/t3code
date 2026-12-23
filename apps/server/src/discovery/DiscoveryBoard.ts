@@ -287,6 +287,7 @@ const make = Effect.gen(function* () {
         AND json_extract(i.payload_json,'$.ending.how') = 'found') AS foundAt,
       (SELECT w.payload_json FROM tide_research_news w
         WHERE w.project_id = b.project_id AND w.heat >= ${DISCOVERY_BIG_NEWS}
+        AND json_extract(w.payload_json,'$.quiet') IS NULL
         ORDER BY w.at DESC, w.rowid DESC LIMIT 1) AS latest
     FROM tide_research_boards b WHERE b.enabled = 1 ORDER BY b.project_id
   `.pipe(

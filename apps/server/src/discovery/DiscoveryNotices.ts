@@ -1,6 +1,6 @@
 // Tells the board's main chat about the moments that matter as they happen, in the researcher's
-// own words. It is a notice and not a message, so it costs no model turn.
-import { CommandId, type DiscoveryNews, type ThreadId } from "@t3tools/contracts";
+// own words, and has its agent say what they mean.
+import { CommandId, type DiscoveryNews, MessageId, type ThreadId } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -13,8 +13,16 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 export class DiscoveryNotices extends Context.Service<
   DiscoveryNotices,
   {
-    /** Shows a moment in a chat that has begun. Repeating one that is there changes nothing. */
+    /**
+     * Shows a moment in a chat that has begun, without a model turn. Repeating one that is there
+     * changes nothing.
+     */
     readonly announce: (threadId: ThreadId, news: DiscoveryNews) => Effect.Effect<void>;
+    /** Asks the chat's agent for something. The chat shows the summary and then its answer. */
+    readonly ask: (
+      threadId: ThreadId,
+      request: { readonly id: string; readonly summary: string; readonly text: string },
+    ) => Effect.Effect<void>;
   }
 >()("t3/discovery/DiscoveryNotices") {}
 
@@ -66,6 +74,25 @@ const make = Effect.gen(function* () {
         });
       },
       Effect.catchCause((cause) => Effect.logWarning("discovery.notice-failed", { cause })),
+    ),
+    ask: Effect.fn("DiscoveryNotices.ask")(
+      function* (threadId, { id, summary, text }) {
+        const shell = yield* threads.getThreadShell(threadId);
+        if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return;
+        yield* threads.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`command:discovery:ask:${threadId}:${id}`),
+          threadId,
+          messageId: MessageId.make(`message:discovery:ask:${threadId}:${id}`),
+          text,
+          notification: { source: { kind: "system" }, outcome: "updated", summary },
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "agent",
+          creationSource: "server",
+        });
+      },
+      Effect.catchCause((cause) => Effect.logWarning("discovery.ask-failed", { cause })),
     ),
   });
 });

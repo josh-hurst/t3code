@@ -1,7 +1,13 @@
 // What a session is told. The wording follows the briefs behind this fork's strongest results: one
 // researcher on one question, the complete answer as the aim, several ways in with none prescribed,
 // and hours to work. Every kind also says how to hand in, because the engine acts on the report.
-import type { DiscoveryNextReason, DiscoverySize } from "@t3tools/contracts";
+import {
+  DISCOVERY_LANES,
+  type DiscoveryAttention,
+  type DiscoveryNews,
+  type DiscoveryNextReason,
+  type DiscoverySize,
+} from "@t3tools/contracts";
 
 import { coveringSearch, minutesOf, objectionsTo } from "./DiscoveryPlan.ts";
 import {
@@ -283,7 +289,7 @@ const workBrief = (input: BriefInput) =>
           paragraphs(
             SHARE,
             input.idea.size === undefined
-              ? "This question has no size yet. Give one with your first update, on the scale below."
+              ? "This question has no size yet. With your first update, say on the scale below how much it would matter to have the whole question answered, whatever that first step is worth."
               : undefined,
           ),
         ),
@@ -485,3 +491,65 @@ export const CARRY_ON =
 /** Sent into a thread whose turn ended without the report it owes. */
 export const REMINDER =
   "Your last turn ended without the report. If there is work left that you can do now, do it first. Then hand in the report. If you are waiting for something, say so in the report instead of waiting in the thread.";
+
+const KIND_OF_NEWS: Record<Exclude<DiscoveryNews["kind"], "update">, string> = {
+  claim: "It claims a finished result. Nobody has checked it yet.",
+  passed: "An independent reader tried to break the result and could not.",
+  objection: "An independent reader found a problem with the result.",
+  new: "A search found nobody who published it before.",
+  known: "A search found that it is already published.",
+  found: "It passed every check and is now a verified result.",
+  dead: "It ended as a dead end.",
+  set_aside: "It was set aside.",
+};
+
+/** What the lead is asked when moments worth telling the owner have come in. */
+export const explainBrief = (
+  moments: ReadonlyArray<{
+    readonly news: DiscoveryNews;
+    readonly idea: IdeaRow | undefined;
+    /** How much of the research it gets now. */
+    readonly attention: DiscoveryAttention;
+  }>,
+) =>
+  paragraphs(
+    "The owner has just seen this Discovery news as a card in this chat. Tell them what it means now, before they have to ask.",
+    ...moments.map(({ news, idea, attention }) =>
+      section(
+        news.title,
+        bullets(
+          [
+            `The researcher's words: ${news.say}`,
+            news.kind === "update"
+              ? `It rates this \`${news.momentum ?? "steady"}\`. That is its own word, and nobody has checked it.`
+              : KIND_OF_NEWS[news.kind],
+            idea?.pulse?.say === news.say && idea.pulse.outlook !== undefined
+              ? `Its outlook: ${idea.pulse.outlook}`
+              : undefined,
+            sizeLine(idea?.size),
+            idea === undefined || idea.ending !== undefined
+              ? undefined
+              : `Effort now: \`${attention}\`, which is up to ${DISCOVERY_LANES[attention]} working on it at once.`,
+            `More: \`t3_discovery_board\` with ideaId \`${news.ideaId}\`${news.threadId === undefined ? "" : `, and thread \`${news.threadId}\`${news.environmentId === undefined ? "" : ` on environment \`${news.environmentId}\``}`}`,
+          ].filter((line) => line !== undefined),
+        ),
+      ),
+    ),
+    section(
+      "More effort",
+      "The owner lets you add effort without asking. When this is a real step and more researchers would help, turn the idea up one step from `normal` to `more` or from `more` to `all_in` with `t3_discovery_idea`, action `attention`, before you answer. Put the test that would settle it in the note, which the next researcher to start reads. Then say in one line what you turned up and that the owner can have it undone. More researchers join as places free up, so don't say they have started. Leave an idea that is `off` or `less` where the owner put it, and don't change how many run at once, the models or the machines. Less effort, or anything else you would do, is a suggestion the owner can answer with one word.",
+    ),
+    section(
+      "What to say",
+      paragraphs(
+        "At most about 120 words for each, in plain words:",
+        bullets([
+          "Open with your own verdict: a real step toward what the owner is after, a small one, or a setback. Say so when the researcher made too much or too little of it.",
+          "How big it would be if it holds: what changes, for whom, and roughly how much, next to something the owner can picture. Call an estimate an estimate.",
+          "The one thing most likely to sink it, and what would settle that.",
+          "Whether it deserves more effort, less, or the same.",
+        ]),
+        "Look at the evidence first when the words above don't settle the verdict. Leave everything else out: no status of other research and no housekeeping. If you have already told the owner this, add only what is new.",
+      ),
+    ),
+  );

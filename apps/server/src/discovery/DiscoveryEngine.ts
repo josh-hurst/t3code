@@ -19,6 +19,7 @@ import {
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { withoutRoutineSpans } from "@t3tools/shared/observability";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
+import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -34,7 +35,7 @@ import type * as Scope from "effect/Scope";
 import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { forkParked } from "../serverActivation.ts";
-import { CARRY_ON, WIND_DOWN } from "./DiscoveryBriefs.ts";
+import { CARRY_ON, explainBrief, WIND_DOWN } from "./DiscoveryBriefs.ts";
 import { newIdea } from "./discoveryIdeas.ts";
 import { DiscoveryNotices } from "./DiscoveryNotices.ts";
 import {
@@ -45,7 +46,7 @@ import {
   planIdea,
   type SessionMove,
 } from "./DiscoveryPlan.ts";
-import { momentOf, newsAbout, withPulse } from "./discoveryPulse.ts";
+import { callsOwner, momentOf, newsAbout, withPulse } from "./discoveryPulse.ts";
 import {
   checkReportOf,
   scoutReportOf,
@@ -75,6 +76,8 @@ const QUICK_MINUTES = 5;
 const LISTEN = Duration.minutes(1);
 /** A report this soon after the same words on how it goes is no news by itself. */
 const SAID_ALREADY_MS = 15 * MINUTE_MS;
+/** An explanation takes a turn of the lead, so moments that come soon after one share the next. */
+const BETWEEN_EXPLANATIONS = Duration.minutes(10);
 const LIMIT_WORDS = /\b(usage|rate|session|weekly) limit|limit (reached|resets)|hit your limit/i;
 
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
@@ -194,9 +197,16 @@ const make = Effect.gen(function* () {
   const moments = yield* Queue.unbounded<{
     readonly lead: ThreadId;
     readonly news: DiscoveryNews;
+    readonly projectId: ProjectId;
+  }>();
+  const unexplained = yield* Queue.unbounded<{
+    readonly news: DiscoveryNews;
+    readonly projectId: ProjectId;
   }>();
   yield* Queue.take(moments).pipe(
-    Effect.flatMap(({ lead, news }) => notices.announce(lead, news)),
+    Effect.flatMap(({ lead, news, projectId }) =>
+      Effect.andThen(notices.announce(lead, news), Queue.offer(unexplained, { news, projectId })),
+    ),
     Effect.forever,
     Effect.forkScoped,
   );
@@ -214,14 +224,54 @@ const make = Effect.gen(function* () {
       Effect.asVoid,
     );
 
+  /** Has the lead say what moments mean, before the owner has to ask. */
+  const explain = Effect.fnUntraced(function* (
+    projectId: ProjectId,
+    told: Arr.NonEmptyReadonlyArray<DiscoveryNews>,
+  ) {
+    const board = yield* store.board(projectId);
+    if (board?.leadThreadId === undefined) return;
+    const about = yield* Effect.forEach(told, (news) =>
+      Effect.map(store.idea(projectId, news.ideaId), (idea) => ({
+        news,
+        idea,
+        attention: idea === undefined ? "normal" : discoveryAttention(idea, board.engine),
+      })),
+    );
+    yield* notices.ask(board.leadThreadId, {
+      id: told[0].id,
+      summary: told.length === 1 ? `What it means: ${told[0].title}` : "What the latest news means",
+      text: explainBrief(about),
+    });
+  });
+  yield* Queue.takeAll(unexplained).pipe(
+    Effect.flatMap((waiting) =>
+      Effect.forEach(
+        Object.values(Arr.groupBy(waiting, ({ projectId }) => projectId)),
+        (told) =>
+          quietly(
+            "explain-failed",
+            explain(
+              told[0].projectId,
+              Arr.map(told, ({ news }) => news),
+            ),
+          ),
+        { discard: true },
+      ),
+    ),
+    Effect.andThen(Effect.sleep(BETWEEN_EXPLANATIONS)),
+    Effect.forever,
+    Effect.forkScoped,
+  );
+
   /** Puts a moment on the board and, when it matters, in the chat the owner follows it from. */
   const publish = Effect.fnUntraced(function* (projectId: ProjectId, news: DiscoveryNews) {
-    if (!(yield* store.saveNews(projectId, news))) return false;
-    // A claim is told of whatever its size, so what a reader makes of it has to be as well.
-    const follows = ["claim", "objection", "known", "found"].includes(news.kind);
-    if (follows || news.heat >= DISCOVERY_BIG_NEWS) {
+    const told = callsOwner(news, yield* store.news(projectId, 50));
+    const quiet = !told && news.heat >= DISCOVERY_BIG_NEWS;
+    if (!(yield* store.saveNews(projectId, quiet ? { ...news, quiet } : news))) return false;
+    if (told) {
       const lead = (yield* store.board(projectId))?.leadThreadId;
-      if (lead !== undefined) yield* Queue.offer(moments, { lead, news });
+      if (lead !== undefined) yield* Queue.offer(moments, { lead, news, projectId });
     }
     return true;
   });
@@ -691,6 +741,8 @@ const make = Effect.gen(function* () {
       if (from?.threadId === undefined || from.researcher === undefined) return "gone";
       const key = researcherKey(from.researcher);
       if (!researchers.some((one) => researcherKey(one) === key)) return "gone";
+      // A provider can move a thread to another model by itself, which nobody chose for this.
+      if (from.model !== undefined && from.model !== from.researcher.model.model) return "gone";
       const missing = unavailable(from.researcher);
       if (missing === undefined) return "free";
       if (missing.until === undefined || missing.until - now > WAIT_FOR_AUTHOR_MS) return "gone";

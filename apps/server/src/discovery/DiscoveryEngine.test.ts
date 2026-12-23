@@ -13,6 +13,7 @@ import {
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -118,6 +119,8 @@ const setup = Effect.fn("setup")(function* (
 ) {
   const { researchers = 2 } = options;
   const announced = yield* Queue.unbounded<DiscoveryNews>();
+  /** What the lead was asked to explain. */
+  const asked = yield* Queue.unbounded<string>();
   /** Messages sent into threads on a linked machine. */
   const sent = yield* Queue.unbounded<string>();
   const started = yield* Queue.unbounded<Turn>();
@@ -207,6 +210,7 @@ const setup = Effect.fn("setup")(function* (
           }),
           Layer.succeed(DiscoveryNotices.DiscoveryNotices, {
             announce: (_thread, news) => Queue.offer(announced, news).pipe(Effect.asVoid),
+            ask: (_thread, { text }) => Queue.offer(asked, text).pipe(Effect.asVoid),
           }),
           NodeCrypto.layer,
         ),
@@ -236,7 +240,7 @@ const setup = Effect.fn("setup")(function* (
       Stream.runHead,
       Effect.map(Option.getOrThrow),
     );
-  return { announced, boot, end, idea, next, sent, started, store, turns, until };
+  return { announced, asked, boot, end, idea, next, sent, started, store, turns, until };
 });
 
 const ofKind = (turns: ReadonlyArray<Turn>, kind: string) =>
@@ -433,6 +437,70 @@ it.effect("hears how it goes from another machine and moves effort there and bac
     assert.include(yield* Queue.take(sent), "go on after all");
     assert.isUndefined(yield* winding);
     assert.strictEqual((yield* idea()).state, "working");
+  }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "has the lead explain big moments, and ordinary steps on a big question once an hour",
+  () =>
+    Effect.gen(function* () {
+      const { asked, boot, store } = yield* setup({ ideas: ["even", "odd"] });
+      for (const row of yield* store.ideas(projectId)) {
+        yield* store.saveIdea(projectId, { ...row, size: { level: 7, why: "Famous." } });
+      }
+      const { engine } = yield* boot;
+      const say = (ideaId: string, momentum: DiscoveryUpdate["momentum"], words: string) =>
+        Effect.gen(function* () {
+          const at = DateTime.formatIso(yield* DateTime.now);
+          const from = { ideaId, threadId: ThreadId.make(ideaId) };
+          yield* engine.hear(projectId, from, { id: words, at, momentum, say: words });
+        });
+
+      yield* say("even", "steady", "First step.");
+      const first = yield* Queue.take(asked);
+      assert.include(first, "First step.");
+      assert.include(first, "Level 7 of 8");
+      assert.include(first, "Effort now: `normal`");
+
+      yield* say("even", "steady", "One more step.");
+      yield* say("even", "major", "A wall fell.");
+      yield* say("odd", "steady", "The other one moves.");
+      yield* say("odd", "stuck", "It broke.");
+      yield* TestClock.adjust("9 minutes");
+      assert.strictEqual(yield* Queue.size(asked), 0);
+      yield* TestClock.adjust("1 minute");
+      const second = yield* Queue.take(asked);
+      assert.include(second, "A wall fell.");
+      assert.include(second, "The other one moves.");
+      assert.notInclude(second, "One more step.");
+      assert.notInclude(second, "It broke.");
+
+      yield* TestClock.adjust("1 hour");
+      yield* say("even", "steady", "An hour later.");
+      assert.include(yield* Queue.take(asked), "An hour later.");
+    }).pipe(Effect.scoped),
+);
+
+it.effect("leaves a thread that its provider moved to a model nobody chose", () =>
+  Effect.gen(function* () {
+    const { boot, next, store } = yield* setup({ researchers: 1 });
+    yield* store.saveSession(projectId, {
+      id: "flagged",
+      ideaId: "even",
+      kind: "work",
+      reason: "start",
+      researcher: { model: authorModel },
+      model: "fallback",
+      threadId: ThreadId.make("flagged-thread"),
+      startedAt: "1970-01-01T00:00:00.000Z",
+      endedAt: "1970-01-01T00:00:00.000Z",
+      minutes: 30,
+      outcome: "failed",
+    });
+    const { engine } = yield* boot;
+    yield* engine.look(projectId);
+    const work = ofKind([yield* next, yield* next], "work");
+    assert.deepStrictEqual([work.input.thread, work.input.model?.model], [undefined, "opus"]);
   }).pipe(Effect.scoped),
 );
 

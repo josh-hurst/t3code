@@ -104,6 +104,8 @@ export const DiscoveryNews = Schema.Struct({
   /** How much the idea matters, when that was known. */
   level: Schema.optionalKey(DiscoveryLevel),
   heat: DiscoveryHeat,
+  /** Big, but one more step soon after others on the same idea, so nobody was called over for it. */
+  quiet: Schema.optionalKey(Schema.Boolean),
   model: Schema.optionalKey(Schema.String),
   threadId: Schema.optionalKey(ThreadId),
   /** The linked machine the thread is on. Absent for this one. */

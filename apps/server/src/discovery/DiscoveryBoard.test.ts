@@ -35,7 +35,10 @@ const layer = DiscoveryBoard.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(WorkflowAgents)({}),
-      Layer.mock(DiscoveryNotices.DiscoveryNotices)({ announce: () => Effect.void }),
+      Layer.mock(DiscoveryNotices.DiscoveryNotices)({
+        announce: () => Effect.void,
+        ask: () => Effect.void,
+      }),
       Layer.mock(HostResources.HostResources)({}),
       Layer.mock(ServerEnvironment.ServerEnvironment)({
         getEnvironmentId: Effect.succeed(EnvironmentId.make("here")),

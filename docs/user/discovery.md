@@ -27,9 +27,12 @@ An excited update is the researcher's own word until someone else has checked it
 
 Big moments reach you outside the board too:
 
-- The research chat and the researcher's own thread show them as they arrive, without using a model turn.
+- The research chat and the researcher's own thread show them as they arrive.
+- The agent in the research chat then says what the news means: whether it is real progress, how big it would be, what could still sink it, and whether it deserves more effort. When it does, the agent turns that idea up one step by itself and says so. It stays within how many you let run at once, and leaves alone what you turned down or off. The explanation takes a turn of its model. News that follows within ten minutes shares the next one.
 - With in-app or desktop notifications turned on in Settings, you are told wherever you are.
 - The project in the sidebar carries a flame or a lightning bolt until you have looked.
+
+With several researchers on a big question, ordinary steps call you over at most once an hour. The board still shows every one.
 
 You can also ask "How is everything going?" in the research chat.
 
