@@ -13854,8 +13854,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             (message.subtype === "model_refusal_fallback" ||
               (message.subtype === "informational" && message.level !== "info"))
           ) {
+            const stopsHere =
+              message.subtype === "model_refusal_fallback" &&
+              message.scope !== "local" &&
+              adapterOptions.settings.stopOnSafeguardSwitch;
+            // The turn that stops here never runs on the other model, so the thread keeps its own.
             const switched =
-              input.replayed === true
+              input.replayed === true || stopsHere
                 ? undefined
                 : message.subtype === "model_refusal_fallback"
                   ? message.scope === "local"
@@ -13937,11 +13942,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 updatedAt: now,
               },
             });
-            if (
-              message.subtype === "model_refusal_fallback" &&
-              message.scope !== "local" &&
-              adapterOptions.settings.stopOnSafeguardSwitch
-            ) {
+            if (stopsHere) {
               // Closing waits for this message loop to exit, so it cannot run on it.
               yield* stopOnSafeguardSwitch(context, message).pipe(Effect.forkIn(sessionScope));
             }

@@ -4832,6 +4832,35 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps the thread's model when a safeguard switch stops the turn", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        settings: { ...DEFAULT_CLAUDE_SETTINGS, stopOnSafeguardSwitch: true },
+      });
+      yield* h.startTurn("Hello.", {
+        modelSelection: {
+          instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
+          model: "claude-opus-5-5",
+        },
+      });
+      yield* h.claude.emitAndWait(
+        F.raw({
+          type: "system",
+          subtype: "model_refusal_fallback",
+          trigger: "refusal",
+          direction: "retry",
+          scope: "session",
+          original_model: "claude-opus-5-5",
+          fallback_model: "claude-opus-4-8",
+          request_id: null,
+          content: "Switched to Claude Opus 4.8",
+        }),
+      );
+      assert.equal((yield* h.awaitTerminal(1)).status, "failed");
+      assert.lengthOf(h.harness.eventsOf("thread_model_selection.updated"), 0);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("follows the model Claude Code uses when the organization restricts the pick", () =>
     Effect.gen(function* () {
       const opus: ModelSelection = {
