@@ -99,6 +99,7 @@ export const DiscoveryOutcome = Schema.Literals([
   "blocked",
   // prior
   "new",
+  "close",
   "known",
   // check
   "holds",
@@ -222,7 +223,7 @@ export const DiscoveryChecks = Schema.Struct({
   /** Independent readings that passed since the claim last changed. */
   passed: NonNegativeInt,
   needed: NonNegativeInt,
-  /** Whether a search of published work found the result to be new. */
+  /** Whether a search of published work found no source that covers the result. */
   isNew: Schema.optionalKey(Schema.Boolean),
 });
 export type DiscoveryChecks = typeof DiscoveryChecks.Type;

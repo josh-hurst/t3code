@@ -195,7 +195,7 @@ function afterResult(
   const checks: DiscoveryChecks = {
     passed,
     needed,
-    ...(search === undefined ? {} : { isNew: search.outcome === "new" }),
+    ...(search === undefined ? {} : { isNew: search.outcome !== "known" }),
   };
   const inLane = claim.lane === undefined ? {} : { lane: claim.lane };
   const move = (next: Omit<SessionMove, "do" | "lane">) =>

@@ -10,6 +10,7 @@ import {
   FlameIcon,
   FootprintsIcon,
   SnowflakeIcon,
+  TrendingDownIcon,
   TrendingUpIcon,
   TriangleAlertIcon,
   TrophyIcon,
@@ -55,6 +56,7 @@ export const momentText = ({ kind, heat }: Pick<DiscoveryNews, "kind" | "heat">)
   kind === "set_aside" ? "text-muted-foreground" : heatText[heat];
 
 const MOMENTUM_ICON = {
+  setback: TrendingDownIcon,
   stuck: SnowflakeIcon,
   slight: FootprintsIcon,
   steady: TrendingUpIcon,
@@ -74,7 +76,7 @@ export function MomentIcon({
   const Icon =
     kind === "found"
       ? TrophyIcon
-      : kind === "objection" || kind === "known"
+      : kind === "objection" || kind === "close" || kind === "known"
         ? TriangleAlertIcon
         : kind === "dead" || kind === "set_aside"
           ? CircleSlashIcon
@@ -106,6 +108,7 @@ export function HeatMark({ heat }: { readonly heat: DiscoveryHeat | undefined })
 }
 
 const MOMENTUM_STEP = {
+  setback: 1,
   stuck: 1,
   slight: 2,
   steady: 3,

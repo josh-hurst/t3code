@@ -11,8 +11,12 @@ export const DiscoveryLevel = Schema.Int.check(
 export const DiscoverySize = Schema.Struct({ level: DiscoveryLevel, why: Schema.String });
 export type DiscoverySize = typeof DiscoverySize.Type;
 
-/** How the work is going in the eyes of whoever is doing it, from worst to best. */
+/**
+ * How the work is going in the eyes of whoever is doing it, from worst to best. `setback` is for bad
+ * news that took good work to find, which otherwise gets called progress.
+ */
 export const DiscoveryMomentum = Schema.Literals([
+  "setback",
   "stuck",
   "slight",
   "steady",
@@ -51,10 +55,10 @@ const HEAT: Record<
   "small" | "solid" | "big" | "giant",
   Record<DiscoveryMomentum, DiscoveryHeat>
 > = {
-  small: { stuck: 0, slight: 0, steady: 2, major: 2, breakthrough: 3 },
-  solid: { stuck: 0, slight: 1, steady: 2, major: 3, breakthrough: 4 },
-  big: { stuck: 1, slight: 2, steady: 3, major: 4, breakthrough: 5 },
-  giant: { stuck: 1, slight: 3, steady: 4, major: 5, breakthrough: 5 },
+  small: { setback: 0, stuck: 0, slight: 0, steady: 2, major: 2, breakthrough: 3 },
+  solid: { setback: 0, stuck: 0, slight: 1, steady: 2, major: 3, breakthrough: 4 },
+  big: { setback: 0, stuck: 1, slight: 2, steady: 3, major: 4, breakthrough: 5 },
+  giant: { setback: 0, stuck: 1, slight: 3, steady: 4, major: 5, breakthrough: 5 },
 };
 
 /** How much is at stake, in the four steps the words and colors for it use. */
@@ -78,8 +82,8 @@ export const discoveryHeat = (
 
 /**
  * One moment in the research. `update` is a researcher's own word on how it goes, `claim` a result
- * nobody checked yet, `passed` and `objection` what a reader made of it, `new` and `known` what the
- * search of published work found. The last three are how an idea ended.
+ * nobody checked yet, `passed` and `objection` what a reader made of it, `new`, `close` and `known`
+ * what the search of published work found. The last three are how an idea ended.
  */
 export const DiscoveryNews = Schema.Struct({
   id: Schema.String,
@@ -90,6 +94,7 @@ export const DiscoveryNews = Schema.Struct({
     "passed",
     "objection",
     "new",
+    "close",
     "known",
     "found",
     "dead",

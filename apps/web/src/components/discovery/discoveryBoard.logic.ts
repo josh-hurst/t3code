@@ -46,6 +46,7 @@ export const outcomeLabel = {
   failed: msg("Failed"),
   stopped: msg("Stopped"),
   new: msg("No match found"),
+  close: msg("Close match found"),
   known: msg("Already known"),
   holds: msg("Passed"),
   gaps: msg("Gaps found"),
@@ -62,6 +63,7 @@ export const outcomeTone = {
   failed: "error",
   stopped: "secondary",
   new: "success",
+  close: "warning",
   known: "error",
   holds: "success",
   gaps: "warning",
@@ -107,6 +109,7 @@ const nextLabel = {
 /** The same step reads differently by what is at stake: slow is bad news only on something small. */
 const momentumLabel = {
   small: {
+    setback: msg("Setback"),
     stuck: msg("Going nowhere"),
     slight: msg("Too slow for something this small"),
     steady: msg("On track"),
@@ -114,6 +117,7 @@ const momentumLabel = {
     breakthrough: msg("Cracked it"),
   },
   solid: {
+    setback: msg("Setback"),
     stuck: msg("Stuck"),
     slight: msg("Inching forward"),
     steady: msg("Good progress"),
@@ -121,6 +125,7 @@ const momentumLabel = {
     breakthrough: msg("Breakthrough"),
   },
   big: {
+    setback: msg("Setback on something big"),
     stuck: msg("Hitting a wall"),
     slight: msg("Something big is moving"),
     steady: msg("Strong progress on something big"),
@@ -128,6 +133,7 @@ const momentumLabel = {
     breakthrough: msg("Major breakthrough"),
   },
   giant: {
+    setback: msg("Setback on something huge"),
     stuck: msg("At the wall everyone hits"),
     slight: msg("A giant is moving"),
     steady: msg("Huge progress"),
@@ -143,7 +149,8 @@ const newsLabel = {
   claim: msg("Claims a result"),
   passed: msg("An independent check passed"),
   objection: msg("A reader found a problem"),
-  new: msg("Nobody has published this"),
+  new: msg("This looks new"),
+  close: msg("Something close is already published"),
   known: msg("Already published"),
   found: msg("Verified result"),
   dead: msg("Dead end"),

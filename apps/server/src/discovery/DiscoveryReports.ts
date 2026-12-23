@@ -104,7 +104,7 @@ const WorkVerdict = Schema.Union([
 
 export const Momentum = DiscoveryMomentum.annotate({
   description:
-    "How much closer you are to what the question is after, honestly: `stuck` nothing is moving, or a route closed, `slight` inching forward, `steady` real progress, `major` a serious obstacle fell or a key piece is in place, `breakthrough` the thing that stood in the way is solved. Bad news stays bad news however well you proved it: one more sign that something can't work or isn't worth it is `stuck`, unless that is what the question asks. T3 weighs it by how much the question matters, so leave that out.",
+    "Where this leaves what the owner hopes to get out of the question, honestly: `setback` what you learned makes that less likely or worth less, such as a route that closed, a gain that turned out small, or others who already have it, `stuck` nothing is moving, `slight` inching forward, `steady` real progress, `major` a serious obstacle fell or a key piece is in place, `breakthrough` the thing that stood in the way is solved. Bad news you proved well is still a `setback`, and so is a clear no to the question, unless no is the answer they hope for. T3 weighs it by how much the question matters, so leave that out.",
 });
 export const Outlook = text(
   240,
@@ -170,7 +170,7 @@ export const CheckReport = Schema.Struct({
 export type CheckReport = typeof CheckReport.Type;
 
 export const PriorReport = Schema.Struct({
-  verdict: Schema.Struct({ outcome: Schema.Literals(["new", "known"]) }),
+  verdict: Schema.Struct({ outcome: Schema.Literals(["new", "close", "known"]) }),
   headline: Headline,
   learned: Learned,
   closest: text(

@@ -21,7 +21,7 @@ Add your own questions with **Add idea**, or ask any agent in the project to add
 
 Researchers say how it goes in their own words the moment something changes. The card at the top of the board shows the best of it since you last looked. Below it, every direction has a mood, the hottest first.
 
-The mood depends on what is at stake. Slight progress on something small is bad news. The same step on a problem nobody has moved in decades is a big moment. Open an idea to change **How much it matters**.
+The mood depends on what is at stake. Slight progress on something small is bad news. The same step on a problem nobody has moved in decades is a big moment. Open an idea to change **How much it matters**. Bad news that took good work to find, such as a route that closed or a gain that turned out small, is a **Setback** however firmly it was proved.
 
 An excited update is the researcher's own word until someone else has checked it, and the board says so. Only **Verified results** have passed that check.
 

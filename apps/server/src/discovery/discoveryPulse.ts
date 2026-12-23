@@ -15,14 +15,20 @@ import type { IdeaRow, SessionRow } from "./DiscoveryStore.ts";
 const TRAIL = 12;
 const HOUR_MS = 60 * 60_000;
 /** A claim is told of whatever its size, so what a reader makes of it has to be as well. */
-const ALWAYS_TOLD: ReadonlyArray<DiscoveryNews["kind"]> = ["claim", "objection", "known", "found"];
+const ALWAYS_TOLD: ReadonlyArray<DiscoveryNews["kind"]> = [
+  "claim",
+  "objection",
+  "close",
+  "known",
+  "found",
+];
 
 /** For reports from before researchers said how it goes. */
 const MOMENTUM: Partial<Record<DiscoveryOutcome, DiscoveryMomentum>> = {
   result: "major",
   progress: "steady",
   nothing: "stuck",
-  dead: "stuck",
+  dead: "setback",
 };
 
 type Moment = Pick<DiscoveryNews, "kind"> & { readonly pulse: DiscoveryPulse };
@@ -42,11 +48,13 @@ export function momentOf(session: SessionRow, before?: DiscoveryMomentum): Momen
     case "gaps":
       return moment("objection", "slight");
     case "wrong":
-      return moment("objection", "stuck");
+      return moment("objection", "setback");
     case "new":
       return moment("new", atLeastMajor);
+    case "close":
+      return moment("close", "setback");
     case "known":
-      return moment("known", "stuck");
+      return moment("known", "setback");
     default: {
       if (session.kind !== "work" && session.kind !== "linked") return undefined;
       const report = workReportOf(session);

@@ -225,6 +225,14 @@ describe("DiscoveryPlan", () => {
     ],
     ["a result that passed is written up", ["write · write · in one"], {}, first, read, searched],
     [
+      "a result nobody published is written up although something close was",
+      ["write · write · in one"],
+      {},
+      first,
+      read,
+      { ...searched, outcome: "close" },
+    ],
+    [
       "a written result is found",
       ["end · found"],
       {},

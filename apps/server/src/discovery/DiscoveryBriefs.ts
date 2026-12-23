@@ -355,7 +355,12 @@ const priorBrief = (input: BriefInput) => {
     section(
       "The report",
       paragraphs(
-        "Answer `known` only when a source covers the claim, and give the link and the place in it. A related or a weaker result is not that: answer `new` and say in `closest` exactly how it differs.",
+        bullets([
+          "`new`: no source covers the claim, and the closest work leaves it worth as much as before.",
+          "`close`: no source covers the claim, but published work already does the same job about as well, or takes away much of what the claim is worth. This is not good news, and the headline says what is left.",
+          "`known`: a source covers the claim. Give the link and the place in it.",
+        ]),
+        "Say in `closest` exactly how the closest work differs.",
         PLAIN_WORDS,
       ),
     ),
@@ -497,6 +502,8 @@ const KIND_OF_NEWS: Record<Exclude<DiscoveryNews["kind"], "update">, string> = {
   passed: "An independent reader tried to break the result and could not.",
   objection: "An independent reader found a problem with the result.",
   new: "A search found nobody who published it before.",
+  close:
+    "A search found published work so close that it takes away much of what the claim is worth, although nobody published the claim itself.",
   known: "A search found that it is already published.",
   found: "It passed every check and is now a verified result.",
   dead: "It ended as a dead end.",
