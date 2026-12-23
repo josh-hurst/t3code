@@ -1,7 +1,7 @@
 import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import {
-  DISCOVERY_MAX_AT_ONCE,
+  DISCOVERY_AT_MOST,
   type DiscoveryBoard,
   type DiscoveryResearcher,
   type EnvironmentId,
@@ -281,7 +281,10 @@ export function DiscoverySettings({
   const models = useLocalModels(project);
   const { engine } = board;
   const [goal, setGoal] = useState(board.goal);
-  const [atOnce, setAtOnce] = useState(engine.atOnce);
+  const [atMost, setAtMost] = useState(engine.atMost ?? DISCOVERY_AT_MOST);
+  const [wanted, setAtOnce] = useState(engine.atOnce);
+  // Typing 30 passes through 3, so the lower number is not kept until it is saved.
+  const atOnce = Math.min(wanted, atMost);
   const [scout, setScout] = useState(engine.scout ?? true);
   const [chosen, setChosen] = useState<ReadonlyArray<DiscoveryResearcher> | null>(null);
   const [machine, setMachine] = useState<string>(HERE);
@@ -297,6 +300,7 @@ export function DiscoverySettings({
     const saved = await actions.setBoard({
       goal: goal.trim(),
       atOnce,
+      atMost,
       scout,
       researchers,
       ...(start ? { on: true } : {}),
@@ -306,7 +310,7 @@ export function DiscoverySettings({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{start ? <T>Start research</T> : <T>Goal and models</T>}</DialogTitle>
+        <DialogTitle>{start ? <T>Start research</T> : <T>Discovery settings</T>}</DialogTitle>
         <DialogDescription>
           <T>
             Sessions run for hours on your own subscriptions. Results are followed up, checked and
@@ -426,9 +430,34 @@ export function DiscoverySettings({
                 id="discovery-at-once"
                 size="sm"
                 min={1}
-                max={DISCOVERY_MAX_AT_ONCE}
+                max={atMost}
                 value={atOnce}
                 onValueChange={(value) => setAtOnce(value ?? 1)}
+              >
+                <NumberFieldGroup>
+                  <NumberFieldDecrement />
+                  <NumberFieldInput />
+                  <NumberFieldIncrement />
+                </NumberFieldGroup>
+              </NumberField>
+            </div>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Label htmlFor="discovery-at-most">
+                <T>Maximum at once</T>
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                <T>The number above cannot go past this, here or on the board.</T>
+              </p>
+            </div>
+            <div className="w-32 shrink-0">
+              <NumberField
+                id="discovery-at-most"
+                size="sm"
+                min={1}
+                value={atMost}
+                onValueChange={(value) => setAtMost(value ?? 1)}
               >
                 <NumberFieldGroup>
                   <NumberFieldDecrement />

@@ -171,7 +171,7 @@ describe("DiscoveryBoard", () => {
   );
 
   it.effect(
-    "turns a topic and one of its ideas up and down, and keeps words for other boards",
+    "turns a topic, one of its ideas and how many run at once up and down, and keeps words for other boards",
     () =>
       Effect.gen(function* () {
         const board = yield* boardOn;
@@ -190,6 +190,15 @@ describe("DiscoveryBoard", () => {
         assert.isUndefined(same.attention);
         yield* board.setBoard({ projectId, attention: { area: "Math", to: "normal" } });
         assert.isUndefined((yield* board.read(projectId)).engine.attention);
+
+        const limits = Effect.fn(function* (input: { atOnce?: number; atMost?: number }) {
+          yield* board.setBoard({ projectId, ...input });
+          const { atOnce, atMost } = (yield* board.read(projectId)).engine;
+          return [atOnce, atMost];
+        });
+        assert.deepEqual(yield* limits({ atOnce: 40 }), [24, 24]);
+        assert.deepEqual(yield* limits({ atOnce: 40, atMost: 40 }), [40, 40]);
+        assert.deepEqual(yield* limits({ atMost: 6 }), [6, 6]);
 
         const session = { threadId: climber.threadId, title: "Speed", model: "opus", board: idea };
         const said = { momentum: "steady", say: "It moves." } as const;

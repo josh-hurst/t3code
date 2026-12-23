@@ -1,7 +1,7 @@
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { discoveryShortfall, ideaHeat } from "@t3tools/client-runtime/state/discovery";
 import {
-  DISCOVERY_MAX_AT_ONCE,
+  DISCOVERY_AT_MOST,
   discoveryAttention,
   type DiscoveryBoard,
   type DiscoveryIdea,
@@ -76,11 +76,11 @@ function Direction({
   const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { pulse, waiting, state, trail, size } = idea;
-  const { atOnce } = board.engine;
+  const { atOnce, atMost = DISCOVERY_AT_MOST } = board.engine;
   const own = running.filter((row) => row.ideaId === idea.id && !row.idle && !row.unreachable);
   const missing = discoveryShortfall(idea, board, running);
   const attention = discoveryAttention(idea, board.engine);
-  const more = Math.min(DISCOVERY_MAX_AT_ONCE, atOnce + missing);
+  const more = Math.min(atMost, atOnce + missing);
   const say = pulse?.say ?? ideaSummary(idea);
   return (
     <li className={cn("px-4 py-3 text-sm", ROW_TINT[ideaHeat(idea) ?? 0])}>

@@ -94,11 +94,12 @@ const idea = Tool.make("t3_discovery_idea", {
 const engine = Tool.make("t3_discovery_engine", {
   ...shared,
   description:
-    "Only when the owner asks, configure this project's research or set on to start or pause it. Pausing lets current sessions finish. atOnce limits concurrent sessions. researchers replaces the list of models and their machines. Use scout with a goal for continuous research. No changes are needed to continue routine work.",
+    "Only when the owner asks, configure this project's research or set on to start or pause it. Pausing lets current sessions finish. atOnce limits concurrent sessions and cannot go above atMost. researchers replaces the list of models and their machines. Use scout with a goal for continuous research. No changes are needed to continue routine work.",
   parameters: Schema.Struct({
     goal: DiscoverySetBoardInput.fields.goal,
     on: DiscoverySetBoardInput.fields.on,
     atOnce: DiscoverySetBoardInput.fields.atOnce,
+    atMost: DiscoverySetBoardInput.fields.atMost,
     scout: DiscoverySetBoardInput.fields.scout,
     researchers: DiscoverySetBoardInput.fields.researchers,
     attention: DiscoverySetBoardInput.fields.attention.annotate({

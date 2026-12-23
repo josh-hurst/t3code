@@ -11,6 +11,7 @@ import {
   type DiscoveryIdea,
   type DiscoveryIdeaDetail,
   type DiscoveryIdeaInput,
+  DISCOVERY_AT_MOST,
   type DiscoveryMachineInput,
   DiscoveryMachine,
   DiscoveryNews,
@@ -372,9 +373,11 @@ const make = Effect.gen(function* () {
         const attention = { ...existing.attention };
         if (input.attention?.to === "normal") delete attention[input.attention.area];
         else if (input.attention) attention[input.attention.area] = input.attention.to;
+        const atMost = input.atMost ?? existing.atMost ?? DISCOVERY_AT_MOST;
         const engine = {
           on: active && (input.on ?? existing.on),
-          atOnce: input.atOnce ?? existing.atOnce,
+          atOnce: Math.min(input.atOnce ?? existing.atOnce, atMost),
+          atMost,
           researchers: input.researchers ?? existing.researchers,
           scout: input.scout ?? existing.scout ?? true,
           ...(Object.keys(attention).length === 0 ? {} : { attention }),

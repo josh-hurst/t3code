@@ -328,13 +328,17 @@ export const DiscoveryNeed = Schema.Struct({
 });
 export type DiscoveryNeed = typeof DiscoveryNeed.Type;
 
-export const DISCOVERY_MAX_AT_ONCE = 12;
+const AtOnce = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+/** The limit on `atOnce` until the owner sets another one. */
+export const DISCOVERY_AT_MOST = 24;
 export const DiscoveryEngine = Schema.Struct({
   /** Off, what is running finishes and nothing new starts. */
   on: Schema.Boolean,
   /** Search for more questions when the queue is short. Requires a goal. */
   scout: Schema.optionalKey(Schema.Boolean),
-  atOnce: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: DISCOVERY_MAX_AT_ONCE })),
+  atOnce: AtOnce,
+  /** How far `atOnce` can go up. `DISCOVERY_AT_MOST` when absent. */
+  atMost: Schema.optionalKey(AtOnce),
   /** In order of preference. A result is read by a different one than wrote it. */
   researchers: Schema.Array(DiscoveryResearcher).check(Schema.isMaxLength(32)),
   /** By area, for those that are not at `normal`. */
@@ -500,6 +504,8 @@ export const DiscoverySetBoardInput = Schema.Struct({
   on: Schema.optionalKey(Schema.Boolean),
   scout: Schema.optionalKey(Schema.Boolean),
   atOnce: Schema.optionalKey(DiscoveryEngine.fields.atOnce),
+  /** Set below `atOnce`, it takes that down with it. */
+  atMost: DiscoveryEngine.fields.atMost,
   researchers: Schema.optionalKey(DiscoveryEngine.fields.researchers),
   leadThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   attention: Schema.optionalKey(Schema.Struct({ area: Schema.String, to: DiscoveryAttention })),

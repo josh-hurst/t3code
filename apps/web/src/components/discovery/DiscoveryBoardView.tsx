@@ -231,7 +231,7 @@ function Overview({
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <T>Researchers at once</T>
-          <AtOnceDial atOnce={engine.atOnce} actions={actions} />
+          <AtOnceDial engine={engine} actions={actions} />
         </div>
         <Button
           size="sm"
@@ -307,7 +307,7 @@ function Overview({
             onClick={() => go({ view: "settings" })}
           >
             <Settings2Icon />
-            <T>Goal and models</T>
+            <T>Settings</T>
           </Button>
         </div>
       </div>

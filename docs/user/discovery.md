@@ -48,7 +48,7 @@ Every direction has a dial from **Off** to **All in**. **Agents at work**, group
 | **More**   | Two researchers at once on different approaches, ahead of the rest. |
 | **All in** | Up to four researchers at once, ahead of everything.                |
 
-**Researchers at once** is the limit for the whole board. When a direction waits for a free place, the board offers to raise it.
+**Researchers at once** is the number for the whole board. When a direction waits for a free place, the board offers to raise it. You can take it up to 24, or set another maximum under **Settings** on the board.
 
 ## Read the board
 
@@ -106,5 +106,5 @@ Your ideas, notes and threads move to the new board with research paused. Result
 - Discovery only runs while T3 Code is running on the machine that holds the project. After a restart it picks up where it was.
 - A linked machine needs a T3 Code version that has this board. Its researchers' updates arrive within about a minute.
 - **Machines** shows the load on this machine and any running AWS machines in the region its AWS command line is set to. It never starts or stops one.
-- **Goal and models** is where you change the setup or turn Discovery off for the project. Turning it off keeps the record.
+- **Settings** is where you change the setup or turn Discovery off for the project. Turning it off keeps the record.
 - The board is in the web and desktop apps. The mobile apps do not show it yet, but its threads open there like any other, and big moments appear in the research chat.

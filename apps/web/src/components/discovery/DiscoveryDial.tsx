@@ -1,4 +1,8 @@
-import { DISCOVERY_MAX_AT_ONCE, type DiscoveryAttention } from "@t3tools/contracts";
+import {
+  DISCOVERY_AT_MOST,
+  type DiscoveryAttention,
+  type DiscoveryEngine,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -130,20 +134,23 @@ export function AttentionDial({
 
 /** How many sessions of the whole board run side by side. */
 export function AtOnceDial({
-  atOnce,
+  engine,
   actions,
 }: {
-  readonly atOnce: number;
+  readonly engine: DiscoveryEngine;
   readonly actions: DiscoveryActions;
 }) {
   const gt = useGT();
-  const { shown, choose } = useChoice(atOnce, actions.tune.atOnce);
-  const to = (next: number) =>
-    next < 1 || next > DISCOVERY_MAX_AT_ONCE ? undefined : () => choose(next);
+  const { shown, choose } = useChoice(engine.atOnce, actions.tune.atOnce);
+  const { atMost = DISCOVERY_AT_MOST } = engine;
+  const to = (next: number) => (next < 1 || next > atMost ? undefined : () => choose(next));
   return (
     <Stepper
       label={gt`Researchers at once`}
       value={String(shown)}
+      {...(shown < atMost
+        ? {}
+        : { help: gt`This is your maximum. You can change it in Settings.` })}
       less={to(shown - 1)}
       more={to(shown + 1)}
       lessLabel={gt`One researcher fewer at once`}
