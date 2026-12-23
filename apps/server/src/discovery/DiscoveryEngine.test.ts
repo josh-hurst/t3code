@@ -5,6 +5,7 @@ import {
   type DiscoveryResearcher,
   type DiscoveryUpdate,
   EnvironmentId,
+  OrchestratorMcpFailure,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -188,8 +189,15 @@ const setup = Effect.fn("setup")(function* (
           layerThreads,
           ProviderRegistryMock.layer([provider("claude"), provider("codex")]),
           Layer.succeed(PeerMcpClient.PeerMcpClient, {
-            call: ({ arguments: input }) =>
-              Queue.offer(sent, String(input?.["message"])).pipe(Effect.andThen(Effect.never)),
+            call: ({ tool, arguments: input }) =>
+              tool === "t3_thread_send"
+                ? Queue.offer(sent, String(input?.["message"])).pipe(Effect.andThen(Effect.never))
+                : Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "orchestration_error",
+                      message: "No remote thread in this test.",
+                    }),
+                  ),
           }),
           Layer.succeed(PeerThreadRelay.PeerThreadRelay, {
             subscribe: () => Stream.never,
@@ -346,6 +354,94 @@ it.effect("asks twice for a missing report, then goes on in the same thread", ()
     );
     const [session] = yield* store.sessions(projectId, { ideaId: "even" });
     assert.strictEqual(session?.failure, "It ended without a report.");
+  }).pipe(Effect.scoped),
+);
+
+const desktopHub = {
+  machine: { environmentId: EnvironmentId.make("desktop"), projectId },
+  model: { instanceId: ProviderInstanceId.make("claude-hub"), model: "claude-opus-5-6" },
+};
+const limited = (turn: Turn) =>
+  Deferred.succeed(turn.result, {
+    ending: "failed",
+    detail: "failed: Claude API rate limit reached. Try again later.",
+    reply: "",
+  });
+
+it.effect("keeps the normal cooldown on direct Claude outside the Hub", () =>
+  Effect.gen(function* () {
+    const direct = { ...desktopHub.model, instanceId: ProviderInstanceId.make("claudeAgent") };
+    const { boot, next, turns } = yield* setup({
+      researchers: [{ ...desktopHub, model: direct }],
+      ideas: ["one", "two", "three"],
+    });
+    const { engine } = yield* boot;
+    yield* engine.look(projectId);
+    const first = yield* next;
+    yield* TestClock.adjust("1 minute");
+    yield* limited(first);
+    yield* TestClock.adjust("4 minutes");
+    assert.strictEqual(turns.size, 3);
+    yield* TestClock.adjust("1 minute");
+    assert.strictEqual(turns.size, 4);
+  }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "tries one linked Claude Hub thread immediately and backs off once per wave of limits",
+  () =>
+    Effect.gen(function* () {
+      const { boot, next, started, store, turns } = yield* setup({
+        researchers: [desktopHub],
+        ideas: ["one", "two", "three"],
+      });
+      const { engine } = yield* boot;
+      yield* engine.look(projectId);
+      const first = yield* next;
+      const second = yield* next;
+      const third = yield* next;
+      yield* TestClock.adjust("1 minute");
+      yield* limited(first);
+      yield* TestClock.adjust("1 second");
+      assert.strictEqual(yield* Queue.size(started), 1);
+      const retry = yield* next;
+      assert.strictEqual(retry.input.thread, first.threadId);
+      assert.strictEqual(retry.input.environment, "desktop");
+      yield* limited(second);
+      yield* limited(retry);
+      yield* TestClock.adjust("1 second");
+      yield* limited(third);
+      yield* TestClock.adjust("9 minutes");
+      assert.strictEqual(turns.size, 4);
+      assert.strictEqual((yield* store.board(projectId))?.trouble?.why, "limits");
+      yield* TestClock.adjust("1 minute");
+      assert.isAbove(turns.size, 4);
+    }).pipe(Effect.scoped),
+);
+
+it.effect("lets the other interrupted threads resume when the Claude retry succeeds", () =>
+  Effect.gen(function* () {
+    const { boot, end, next, started } = yield* setup({
+      researchers: [desktopHub],
+      ideas: ["one", "two", "three"],
+    });
+    const { engine } = yield* boot;
+    yield* engine.look(projectId);
+    const first = yield* next;
+    const second = yield* next;
+    const third = yield* next;
+    yield* TestClock.adjust("1 minute");
+    yield* limited(first);
+    const retry = yield* next;
+    yield* limited(second);
+    yield* limited(third);
+    yield* TestClock.adjust("1 second");
+    assert.strictEqual(yield* Queue.size(started), 0);
+    yield* end(retry, reports.result);
+    yield* TestClock.adjust("1 second");
+    // The claim also needs a reader and a literature search. Ordinary priorities still apply.
+    const resumed = ofKind(Array.from(yield* Queue.takeAll(started)), "work");
+    assert.include([second.threadId, third.threadId], resumed.input.thread);
   }).pipe(Effect.scoped),
 );
 

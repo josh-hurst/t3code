@@ -79,6 +79,8 @@ const SAID_ALREADY_MS = 15 * MINUTE_MS;
 /** An explanation takes a turn of the lead, so moments that come soon after one share the next. */
 const BETWEEN_EXPLANATIONS = Duration.minutes(10);
 const LIMIT_WORDS = /\b(usage|rate|session|weekly) limit|limit (reached|resets)|hit your limit/i;
+// Claude's generic 429, either from the linked thread or the workflow result.
+const CLAUDE_LIMIT = /^(?:failed: )?Claude API rate limit reached\. Try again later\.$/i;
 
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
 /** A time an agent wrote down, or the fallback when it is no time. */
@@ -124,6 +126,13 @@ interface Unavailable {
   readonly why: DiscoveryTrouble["why"];
   readonly until?: number;
   readonly text?: string;
+}
+
+interface Cooldown extends Unavailable {
+  readonly since: number;
+  readonly failures: number;
+  /** Only this failed session can resume early, through its existing provider. */
+  readonly retryFor?: string;
 }
 
 /** What keeps a whole board from starting anything: whatever lifts first. */
@@ -216,7 +225,7 @@ const make = Effect.gen(function* () {
   const following = yield* FiberMap.make<string>();
   const alarms = yield* FiberMap.make<ProjectId>();
   const listening = yield* FiberMap.make<ProjectId>();
-  const resting = new Map<string, Unavailable & { readonly failures: number }>();
+  const resting = new Map<string, Cooldown>();
 
   const quietly = <A, E>(what: string, effect: Effect.Effect<A, E>) =>
     effect.pipe(
@@ -571,6 +580,15 @@ const make = Effect.gen(function* () {
   const judge = Effect.fnUntraced(function* (ended: SessionRow, started: boolean) {
     if (ended.researcher === undefined || ended.outcome === "stopped") return;
     const key = researcherKey(ended.researcher);
+    const now = yield* Clock.currentTimeMillis;
+    const previous = resting.get(key);
+    // Turns already running when the limit hit are one incident. Neither their late
+    // failures nor their successes tell us whether the next request will work.
+    if (previous?.why === "limits" && Date.parse(ended.startedAt) < previous.since) {
+      if (ended.limitUntil === undefined || Date.parse(ended.limitUntil) <= (previous.until ?? 0)) {
+        return;
+      }
+    }
     if (ended.outcome !== "failed") {
       resting.delete(key);
       return;
@@ -578,12 +596,25 @@ const make = Effect.gen(function* () {
     const failure = ended.failure ?? "";
     const limited = ended.limitUntil !== undefined || LIMIT_WORDS.test(failure);
     if (started && !limited && (ended.minutes ?? 0) >= QUICK_MINUTES) return;
-    const failures = (resting.get(key)?.failures ?? 0) + 1;
+    // A linked Claude router may have another subscription ready. Let the planner
+    // retry one thread while the others wait. Never shorten an explicit reset.
+    const retry =
+      previous === undefined &&
+      started &&
+      ended.researcher.model.instanceId === "claude-hub" &&
+      ended.environmentId !== undefined &&
+      ended.threadId !== undefined &&
+      ended.reason !== "retry" &&
+      ended.limitUntil === undefined &&
+      CLAUDE_LIMIT.test(failure);
+    const failures = (previous?.failures ?? 0) + 1;
     const rest = Math.min(120, 5 * 2 ** (failures - 1)) * MINUTE_MS;
     resting.set(key, {
+      since: now,
+      ...(retry ? { retryFor: ended.id } : {}),
       failures,
       why: limited ? "limits" : "errors",
-      until: Date.parse(timeOr(ended.limitUntil, (yield* Clock.currentTimeMillis) + rest)),
+      until: Date.parse(timeOr(ended.limitUntil, now + rest)),
       text: failure,
     });
   });
@@ -737,14 +768,14 @@ const make = Effect.gen(function* () {
       return picked;
     };
     /** Whether a thread can go on: its researcher is still wanted, and free or free soon. */
-    const threadOf = (from: SessionRow | undefined) => {
+    const threadOf = (from: SessionRow | undefined, retry: boolean) => {
       if (from?.threadId === undefined || from.researcher === undefined) return "gone";
       const key = researcherKey(from.researcher);
       if (!researchers.some((one) => researcherKey(one) === key)) return "gone";
       // A provider can move a thread to another model by itself, which nobody chose for this.
       if (from.model !== undefined && from.model !== from.researcher.model.model) return "gone";
       const missing = unavailable(from.researcher);
-      if (missing === undefined) return "free";
+      if (missing === undefined || (retry && resting.get(key)?.retryFor === from.id)) return "free";
       if (missing.until === undefined || missing.until - now > WAIT_FOR_AUTHOR_MS) return "gone";
       held.push(missing);
       return "soon";
@@ -771,7 +802,7 @@ const make = Effect.gen(function* () {
     for (const { idea, move, claim } of turns) {
       if (free <= 0) break;
       const { continues: from } = move;
-      const thread = threadOf(from);
+      const thread = threadOf(from, move.reason === "retry");
       if (thread === "soon") continue;
       const goesOn = thread === "free";
       const machine = machineOf(idea, byIdea.get(idea.id) ?? []);

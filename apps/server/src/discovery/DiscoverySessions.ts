@@ -219,7 +219,9 @@ export const make = Effect.gen(function* () {
         endedAt: run.completedAt === null ? undefined : Date.parse(run.completedAt),
       })),
       model: read.thread.model,
-      error: read.items.findLast((item) => item.type === "error")?.text ?? undefined,
+      error:
+        read.items.findLast((item) => item.type === "error" && item.runId === session.turnId)
+          ?.text ?? undefined,
       limitUntil: undefined,
     };
   });
