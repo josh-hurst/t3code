@@ -4,6 +4,7 @@
 import {
   DISCOVERY_LANES,
   type DiscoveryAttention,
+  type DiscoveryNeed,
   type DiscoveryNews,
   type DiscoveryNote,
   type DiscoveryNextReason,
@@ -30,7 +31,17 @@ const RESEARCH_SCOPE = [
 ].join("\n\n");
 
 const OWNER_ONLY =
-  "List only real needs for funding, external contact or access under 'needs'. Routine research, review and additional effort never require an entry. If access is missing, try a permitted alternative first.";
+  "Under 'needs', ask only for money, contact with someone outside or access that the owner alone can give, that they could act on today and that would change the answer to the question. Ask for at most three things, the most telling first. Leave out what would merely be nice, what only matters once something else has happened, and research, review, more effort or computing time. If access is missing, try a permitted alternative first.";
+
+/** What the owner has not answered yet. A report's own list takes its place. */
+const alreadyAsked = (needs: ReadonlyArray<DiscoveryNeed> = []) =>
+  needs.length === 0
+    ? undefined
+    : paragraphs(
+        "The owner has these requests about this question and has not answered them yet:",
+        bullets(needs.map(({ what }) => what)),
+        "The 'needs' in your report take the place of this list. Repeat word for word what still matters, and leave out the rest.",
+      );
 
 const PLAIN_WORDS =
   "Write `headline` and `learned` for a smart friend who has not followed the work: plain words, whole sentences, and no file names, codes or session names. They are what the owner reads.";
@@ -168,6 +179,8 @@ export interface BriefInput {
   readonly about?: string | undefined;
   /** Which researcher on this idea it is, from 2, when there are several. The first has none. */
   readonly line?: number | undefined;
+  /** What the owner was asked for and has not answered. */
+  readonly asked?: ReadonlyArray<DiscoveryNeed> | undefined;
   readonly now: number;
 }
 
@@ -250,6 +263,7 @@ function goOn(input: BriefInput, from: SessionRow): string {
     instructions[input.reason],
     notes,
     section("What the others on this question found meanwhile", besides(sessions, from)),
+    section("What only the owner can do", alreadyAsked(input.asked)),
     "Post with `t3_discovery_update` when something really changes, good or bad. The owner is following.",
     RESEARCH_SCOPE,
   );
@@ -307,7 +321,7 @@ const workBrief = (input: BriefInput) =>
               : undefined,
           ),
         ),
-        section("What only the owner can do", OWNER_ONLY),
+        section("What only the owner can do", paragraphs(OWNER_ONLY, alreadyAsked(input.asked))),
         section("The report", paragraphs(WORK_REPORT, SIZE_SCALE)),
       );
 
@@ -567,14 +581,16 @@ export const explainBrief = (
     section(
       "What to say",
       paragraphs(
-        "At most about 120 words for each, in plain words:",
+        "Answer what the owner asks after every card: how big is this? Write for someone who sees only this message, has forgotten the work and doesn't know the field. At most about 120 words for each, in this order:",
         bullets([
-          "Open with your own verdict: a real step toward what the owner is after, a small one, or a setback. Say so when the researcher made too much or too little of it.",
-          "How big it would be if it holds: what changes, for whom, and roughly how much, next to something the owner can picture. Call an estimate an estimate.",
+          "Your verdict: a real step toward what the owner is after, a small one, or a setback. Say so when the researcher made too much or too little of it.",
+          "What it is: one sentence on the thing in the real world and who has the problem. Leave out names of benchmarks, files and methods.",
+          "What the whole question would be worth if it works out, not this step alone, and your odds that it gets there. When the aim is money, say what the owner could earn. Otherwise say what changes and for whom, next to something the owner can picture. Give a range and say what it rests on: a researcher's estimate, a comparable sale or only your own guess. A level, 'publishable', 'potentially valuable' or the odds that the work is correct do not answer this.",
+          "Whether this news moved that up, down or not at all, and why. Start from the worth and odds you last gave in this chat, and change them only for a reason you can name.",
           "The one thing most likely to sink it, and what would settle that.",
-          "Whether it deserves more effort, less, or the same.",
+          "More or less effort, only if you changed it or would.",
         ]),
-        "Look at the evidence first when the words above don't settle the verdict. Leave everything else out: no status of other research and no housekeeping. If you have already told the owner this, add only what is new.",
+        "Say what it is and what it would be worth every time, also when you have said it before. Give a number from the work only together with what it means in practice. Look at the evidence first when the words above don't settle the verdict. Leave everything else out: no status of other research and no housekeeping.",
       ),
     ),
   );

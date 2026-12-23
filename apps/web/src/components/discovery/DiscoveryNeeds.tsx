@@ -3,6 +3,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
 
+import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -27,9 +28,14 @@ export function DiscoveryRequest({
     void actions.answer({ needId: need.id, answer, note: note.trim() });
   const id = need.ideaId;
   return (
-    <article className="space-y-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+    <article
+      className={cn(
+        "space-y-2 rounded-xl border px-4 py-3 text-sm",
+        need.blocks ? "border-warning/30 bg-warning/5" : "bg-card",
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="warning">
+        <Badge variant={need.blocks ? "warning" : "outline"}>
           {need.kind === "access"
             ? gt`Access`
             : need.kind === "spend"

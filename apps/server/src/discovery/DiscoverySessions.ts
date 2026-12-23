@@ -108,6 +108,7 @@ export const make = Effect.gen(function* () {
       continues,
       about: session.about,
       line: session.lane === undefined ? undefined : lanes.indexOf(session.lane) + 2,
+      asked: (yield* store.needs(projectId)).filter((need) => need.ideaId === idea.id),
       now: Date.parse(session.startedAt),
     };
     return { title: idea.title, prompt: briefFor(kind, input) };

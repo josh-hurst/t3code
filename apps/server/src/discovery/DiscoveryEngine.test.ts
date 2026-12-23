@@ -468,6 +468,44 @@ it.effect("leaves a model that keeps failing alone, whatever is still in the que
   }).pipe(Effect.scoped),
 );
 
+it.effect("takes down what the owner was asked for once a report no longer lists it", () =>
+  Effect.gen(function* () {
+    const { boot, end, next, store, until } = yield* setup();
+    const ask = (what: string, askedAt: string, blocks = false) =>
+      store.saveNeed(projectId, {
+        id: what,
+        ideaId: "even",
+        kind: "access",
+        what,
+        blocks,
+        askedAt,
+      });
+    yield* ask("The old data", "1969-12-31T00:00:00.000Z");
+    yield* ask("The archive", "1969-12-31T00:00:00.000Z");
+    const { engine } = yield* boot;
+    yield* engine.look(projectId);
+    const work = ofKind([yield* next, yield* next], "work");
+    assert.include(work.input.prompt, "- The old data");
+    // Another researcher's request, which this one has not seen.
+    yield* ask("The key", "1970-01-01T00:00:30.000Z");
+    const why = "It would settle Step 2.";
+    yield* end(work, {
+      ...reports.result,
+      needs: [
+        { kind: "access", what: "The archive", why },
+        { kind: "outside", what: "A letter to the author", why },
+      ],
+    });
+    yield* until((idea) => idea.line === told.headline);
+    const left = yield* store.needs(projectId);
+    assert.sameMembers(
+      left.map((need) => need.what),
+      ["The archive", "The key", "A letter to the author"],
+    );
+    assert.strictEqual(left.find((need) => need.what === "The archive")?.id, "The archive");
+  }).pipe(Effect.scoped),
+);
+
 it.effect("keeps an idea stopped by hand where it is until it is pushed again", () =>
   Effect.gen(function* () {
     const { boot, next, turns, until } = yield* setup({ researchers: 1 });

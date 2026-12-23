@@ -135,7 +135,7 @@ export const WorkReport = Schema.Struct({
       }),
     ).annotate({
       description:
-        "Only what the owner alone can give: money, contact with someone outside, or access. Leave it out for anything you can decide or work around.",
+        "At most three things that the owner alone can give and that would change the answer: money, contact with someone outside, or access. This is the whole list for the question and takes the place of the one before. Leave it out when there is nothing, or for anything you can decide or work around.",
     }),
   ),
   ideas: Schema.optionalKey(

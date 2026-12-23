@@ -383,9 +383,11 @@ export function DiscoveryBoardView({
   const { headline } = mood;
   const asks = visible.filter((row) => row.asks);
   const titles = new Map(board.ideas.map((idea) => [idea.id, idea.title]));
-  const needs = board.needs.filter(
+  const requests = board.needs.filter(
     (need) => !filtering || (need.ideaId !== undefined && kept.has(need.ideaId)),
   );
+  const needs = requests.filter((need) => need.blocks);
+  const wishes = requests.filter((need) => !need.blocks);
   const feed =
     board.news.length > 0 && !filtering ? (
       <Section title={<T>What just happened</T>} count={board.news.length}>
@@ -534,6 +536,27 @@ export function DiscoveryBoardView({
             {groups.waiting.length > 0 ? (
               <Section title={<T>Waiting</T>} count={groups.waiting.length}>
                 <Ideas ideas={groups.waiting} open={open} />
+              </Section>
+            ) : null}
+            {wishes.length > 0 ? (
+              <Section
+                title={<T>Would help</T>}
+                count={wishes.length}
+                folded
+                forceOpen={filtering}
+                note={<T>Research goes on without these. Answer the ones you like.</T>}
+              >
+                <div className="space-y-2">
+                  {wishes.map((need) => (
+                    <DiscoveryRequest
+                      key={need.id}
+                      need={need}
+                      actions={actions}
+                      title={need.ideaId && titles.get(need.ideaId)}
+                      open={open}
+                    />
+                  ))}
+                </div>
               </Section>
             ) : null}
             {groups.carried.length > 0 ? (

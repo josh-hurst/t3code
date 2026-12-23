@@ -287,7 +287,8 @@ const make = Effect.gen(function* () {
     SELECT b.project_id AS projectId, json_extract(b.payload_json,'$.leadThreadId') AS leadThreadId,
       json_extract(b.payload_json,'$.engine.on') AS active,
       (SELECT COUNT(*) FROM tide_research_needs n
-        WHERE n.project_id = b.project_id AND closed_at IS NULL) AS needsYou,
+        WHERE n.project_id = b.project_id AND closed_at IS NULL
+        AND json_extract(n.payload_json,'$.blocks') = 1) AS needsYou,
       (SELECT MAX(json_extract(i.payload_json,'$.ending.at')) FROM tide_research_ideas i
         WHERE i.project_id = b.project_id AND ended = 1
         AND json_extract(i.payload_json,'$.ending.how') = 'found') AS foundAt,

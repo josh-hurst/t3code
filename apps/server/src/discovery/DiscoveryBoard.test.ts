@@ -270,6 +270,14 @@ describe("DiscoveryBoard", () => {
         (yield* board.steer({ ...input, action: "push" }).pipe(Effect.flip)).reason,
         "invalid",
       );
+      yield* store.saveNeed(projectId, {
+        id: "wish",
+        ideaId: id,
+        blocks: false,
+        kind: "outside",
+        what: "Nice to have",
+        askedAt: saved!.createdAt,
+      });
       const answer = { projectId, needId: "a", answer: "no" } as const;
       yield* board.answer(answer);
       assert.strictEqual((yield* board.idea(input)).idea.state, "waiting");

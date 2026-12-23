@@ -452,6 +452,7 @@ export const DiscoveryNavigation = Schema.Struct({
   /** Shown with the board, so the sidebar leaves it out of the other threads. */
   leadThreadId: Schema.optionalKey(ThreadId),
   on: Schema.Boolean,
+  /** Requests that research stands still for. */
   needsYou: NonNegativeInt,
   /** When the newest result passed its checks, for a mark until the owner has looked. */
   foundAt: Schema.optionalKey(IsoDateTime),

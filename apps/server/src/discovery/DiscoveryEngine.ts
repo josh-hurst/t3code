@@ -473,19 +473,32 @@ const make = Effect.gen(function* () {
           }),
     };
     if (idea.ending === undefined) {
-      const asked = yield* store.needs(projectId);
+      const asked = (yield* store.needs(projectId)).filter((need) => need.ideaId === idea.id);
       const needs =
         blocked?.who === "owner" && !work?.needs?.length
           ? [{ kind: "access" as const, what: blocked.what }]
           : (work?.needs ?? []);
+      // A research session was shown what is still open, and its report lists all that matters now.
+      // What was asked meanwhile, and what the idea waits for because of another one, stays.
+      for (const old of asked) {
+        if (
+          work !== undefined &&
+          ended.kind === "work" &&
+          old.askedAt < ended.startedAt &&
+          (alone || !old.blocks) &&
+          !needs.some((need) => need.what === old.what)
+        ) {
+          yield* store.closeNeed(projectId, old.id, at);
+        }
+      }
       for (const need of needs) {
-        if (asked.some((other) => other.ideaId === idea.id && other.what === need.what)) continue;
+        const old = asked.find((other) => other.what === need.what);
         yield* store.saveNeed(projectId, {
           ...need,
-          id: yield* random.uuidV4(),
+          id: old?.id ?? (yield* random.uuidV4()),
           ideaId: idea.id,
-          blocks: alone && blocked?.who === "owner",
-          askedAt: at,
+          blocks: alone ? blocked?.who === "owner" : (old?.blocks ?? false),
+          askedAt: old?.askedAt ?? at,
         });
       }
     }

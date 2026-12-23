@@ -28,7 +28,7 @@ An excited update is the researcher's own word until someone else has checked it
 Big moments reach you outside the board too:
 
 - The research chat and the researcher's own thread show them as they arrive.
-- The agent in the research chat then says what the news means: whether it is real progress, how big it would be, what could still sink it, and whether it deserves more effort. When it does, the agent turns that idea up one step by itself and says so. It stays within how many you let run at once, and leaves alone what you turned down or off. The explanation takes a turn of its model. News that follows within ten minutes shares the next one.
+- The agent in the research chat then says what the news means: whether it is real progress, what the whole thing could be worth and how likely that is, and what could still sink it. When more effort would help, the agent turns that idea up one step by itself and says so. It stays within how many you let run at once, and leaves alone what you turned down or off. The explanation takes a turn of its model. News that follows within ten minutes shares the next one.
 - With in-app or desktop notifications turned on in Settings, you are told wherever you are.
 - The project in the sidebar carries a flame or a lightning bolt until you have looked.
 
@@ -58,13 +58,14 @@ Each idea is one question. T3 Code works out where it stands from the sessions t
 
 | Section                      | What it holds                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Needs you**                | Something only you can give. See [When it needs you](#when-it-needs-you).                                                       |
+| **Needs you**                | What an idea stands still for until you answer. See [When it needs you](#when-it-needs-you).                                    |
 | **What just happened**       | Every update, claim, check and ending, newest first.                                                                            |
 | **Directions**               | Ideas that work has gone into and that are still open.                                                                          |
 | **Agents at work**           | Every agent in the project and the agents it started, by machine with its load, or by topic.                                    |
 | **Verified results**         | Results that passed an independent check, where a search of published work found no earlier match.                              |
 | **Up next**                  | The queue, in order.                                                                                                            |
 | **Waiting**                  | Ideas that wait for a reply, a date or for you.                                                                                 |
+| **Would help**               | Requests that research goes on without.                                                                                         |
 | **Dead ends**, **Set aside** | What was ruled out, already known or given up, and what you or an agent put away. Each shows the reason and the work behind it. |
 
 Open an idea to see where it stands and why, what the result means and what to do with it, and every session that worked on it with its full report and a link to its thread. A thread that belongs to an idea links back to it from its header.
@@ -89,7 +90,9 @@ None of these steps asks for your approval.
 
 A session can ask for three things: access to something, spending money, and contact with someone outside. Reading, computing, testing and choosing what to try next are never on this list.
 
-The request says whether work goes on without it. Answer **Yes** or **No**, with a note if you like. The next session on that idea gets your answer. A thread can also ask a question of its own, which you answer in the thread.
+Only a request that an idea stands still for is under **Needs you** and counts in the sidebar. The others are under **Would help**, and you can leave them. When a later session no longer needs something, its request goes away by itself.
+
+Answer **Yes** or **No**, with a note if you like. The next session on that idea gets your answer. A thread can also ask a question of its own, which you answer in the thread.
 
 Nothing is sent, published or submitted for you. When you have sent a result to someone, use **Mark as sent** so the board shows it.
 
