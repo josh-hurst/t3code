@@ -107,7 +107,7 @@ export const newsAbout = (
     title: idea.title,
     say: pulse.say,
     momentum: pulse.momentum,
-    heat: discoveryHeat(pulse.momentum, level),
+    heat: discoveryHeat(pulse.momentum, level, kind === "passed" || kind === "found"),
     ...(level === undefined ? {} : { level }),
     ...(model === undefined ? {} : { model }),
     ...(threadId === undefined ? {} : { threadId }),

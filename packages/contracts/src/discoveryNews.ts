@@ -44,7 +44,7 @@ export const DiscoveryUpdate = Schema.Struct({
 });
 export type DiscoveryUpdate = typeof DiscoveryUpdate.Type;
 
-/** How exciting a moment is, from 0 (bad news) to 5 (what a career is remembered for). */
+/** How exciting a moment is, from 0 (bad news) to 5 (big, and it passed a check). */
 export const DiscoveryHeat = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 }));
 export type DiscoveryHeat = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -55,13 +55,15 @@ const HEAT: Record<
   "small" | "solid" | "big" | "giant",
   Record<DiscoveryMomentum, DiscoveryHeat>
 > = {
-  small: { setback: 0, stuck: 0, slight: 0, steady: 2, major: 2, breakthrough: 3 },
+  small: { setback: 0, stuck: 0, slight: 1, steady: 2, major: 2, breakthrough: 3 },
   solid: { setback: 0, stuck: 0, slight: 1, steady: 2, major: 3, breakthrough: 4 },
   big: { setback: 0, stuck: 1, slight: 2, steady: 3, major: 4, breakthrough: 5 },
-  giant: { setback: 0, stuck: 1, slight: 3, steady: 4, major: 5, breakthrough: 5 },
+  giant: { setback: 0, stuck: 1, slight: 3, steady: 3, major: 5, breakthrough: 5 },
 };
 
-/** How much is at stake, in the four steps the words and colors for it use. */
+const UNCHECKED_HEAT = 4;
+
+/** How much is at stake, in the four steps the colors for it use. */
 export const discoveryStakes = (level: number | undefined): keyof typeof HEAT =>
   level === undefined || level === 3 || level === 4
     ? "solid"
@@ -72,13 +74,18 @@ export const discoveryStakes = (level: number | undefined): keyof typeof HEAT =>
         : "giant";
 
 /**
- * The same step forward is worth more on a bigger question: inching along is bad news on a small
- * one and remarkable on one that nobody has moved in decades.
+ * The same step forward is worth more on a bigger question: inching along is nothing much on a small
+ * one and remarkable on one that nobody has moved in decades. The top is kept for what someone
+ * other than its author has checked.
  */
 export const discoveryHeat = (
   momentum: DiscoveryMomentum,
   level: number | undefined,
-): DiscoveryHeat => HEAT[discoveryStakes(level)][momentum];
+  checked: boolean,
+): DiscoveryHeat => {
+  const heat = HEAT[discoveryStakes(level)][momentum];
+  return checked || heat <= UNCHECKED_HEAT ? heat : UNCHECKED_HEAT;
+};
 
 /**
  * One moment in the research. `update` is a researcher's own word on how it goes, `claim` a result

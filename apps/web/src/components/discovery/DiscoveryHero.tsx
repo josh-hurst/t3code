@@ -1,16 +1,15 @@
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { DiscoveryMood } from "@t3tools/client-runtime/state/discovery";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, FlameIcon, SnowflakeIcon, TrendingUpIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
-import { isUnchecked, newsTitle } from "./discoveryBoard.logic";
+import { newsTitle } from "./discoveryBoard.logic";
 import { DiscoveryConfetti } from "./DiscoveryConfetti";
 import { ConversationLink } from "./DiscoveryConversations";
-import { heatSurface, heatText, MomentIcon, momentText } from "./DiscoveryHeat";
+import { heatSurface, heatText, MomentFacts, MomentIcon, momentText } from "./DiscoveryHeat";
 import type { DiscoveryActions } from "./useDiscoveryActions";
 
 const SAY_SIZE = ["text-base", "text-lg", "text-lg", "text-xl", "text-2xl", "text-2xl"] as const;
@@ -79,12 +78,7 @@ export function DiscoveryHero({
             >
               {headline.title}
             </button>
-            {headline.model ? <span>· {formatModelSlugName(headline.model)}</span> : null}
-            {isUnchecked(headline) ? (
-              <span>
-                · <T>its own word, not checked yet</T>
-              </span>
-            ) : null}
+            <MomentFacts news={headline} />
             {headline.threadId ? (
               <ConversationLink
                 via={environmentId}

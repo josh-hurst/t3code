@@ -106,44 +106,18 @@ const nextLabel = {
   join: msg("One more researcher"),
 } satisfies Record<DiscoveryNextReason, string>;
 
-/** The same step reads differently by what is at stake: slow is bad news only on something small. */
+/** Only how far the work got. How much the question matters is said beside it. */
 const momentumLabel = {
-  small: {
-    setback: msg("Setback"),
-    stuck: msg("Going nowhere"),
-    slight: msg("Too slow for something this small"),
-    steady: msg("On track"),
-    major: msg("Nearly there"),
-    breakthrough: msg("Cracked it"),
-  },
-  solid: {
-    setback: msg("Setback"),
-    stuck: msg("Stuck"),
-    slight: msg("Inching forward"),
-    steady: msg("Good progress"),
-    major: msg("Major progress"),
-    breakthrough: msg("Breakthrough"),
-  },
-  big: {
-    setback: msg("Setback on something big"),
-    stuck: msg("Hitting a wall"),
-    slight: msg("Something big is moving"),
-    steady: msg("Strong progress on something big"),
-    major: msg("Major progress on something big"),
-    breakthrough: msg("Major breakthrough"),
-  },
-  giant: {
-    setback: msg("Setback on something huge"),
-    stuck: msg("At the wall everyone hits"),
-    slight: msg("A giant is moving"),
-    steady: msg("Huge progress"),
-    major: msg("Historic progress"),
-    breakthrough: msg("Historic breakthrough"),
-  },
-} satisfies Record<ReturnType<typeof discoveryStakes>, Record<DiscoveryMomentum, string>>;
+  setback: msg("Setback"),
+  stuck: msg("Stuck"),
+  slight: msg("Inching forward"),
+  steady: msg("Good progress"),
+  major: msg("Major progress"),
+  breakthrough: msg("Breakthrough"),
+} satisfies Record<DiscoveryMomentum, string>;
 
-export const moodLabel = (momentum: DiscoveryMomentum, level: number | undefined) =>
-  momentumLabel[discoveryStakes(level)][momentum];
+export const moodLabel = (momentum: DiscoveryMomentum, checked: boolean) =>
+  momentum === "breakthrough" && !checked ? msg("Claims a breakthrough") : momentumLabel[momentum];
 
 const newsLabel = {
   claim: msg("Claims a result"),
@@ -157,16 +131,26 @@ const newsLabel = {
   set_aside: msg("Set aside"),
 } satisfies Record<Exclude<DiscoveryNews["kind"], "update">, string>;
 
-export const newsTitle = ({ kind, level, momentum }: DiscoveryNews) =>
-  kind === "update"
-    ? moodLabel(momentum ?? "steady", level)
-    : kind === "claim" && momentum === "breakthrough"
-      ? msg("Claims a breakthrough")
-      : newsLabel[kind];
+export const newsTitle = ({ kind, level, momentum = "steady" }: DiscoveryNews) => {
+  if (kind === "update" || (kind === "claim" && momentum === "breakthrough")) {
+    return moodLabel(momentum, false);
+  }
+  return kind === "found" && discoveryStakes(level) === "giant"
+    ? msg("Historic result")
+    : newsLabel[kind];
+};
 
 /** Good news that so far rests on the word of whoever brought it. */
-export const isUnchecked = ({ kind, heat, momentum }: DiscoveryNews) =>
-  kind === "claim" || (kind === "update" && heat >= DISCOVERY_BIG_NEWS && momentum !== "stuck");
+export const isUnchecked = ({
+  kind,
+  heat,
+  momentum,
+}: Pick<DiscoveryNews, "kind" | "heat" | "momentum">) =>
+  kind === "claim" ||
+  (kind === "update" &&
+    heat >= DISCOVERY_BIG_NEWS &&
+    momentum !== "stuck" &&
+    momentum !== "slight");
 
 export const ATTENTION_STEPS = [
   "off",

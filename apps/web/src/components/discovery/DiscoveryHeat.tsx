@@ -1,10 +1,11 @@
 import {
-  discoveryHeat,
+  DISCOVERY_MAX_LEVEL,
   type DiscoveryHeat,
   type DiscoveryMomentum,
   type DiscoveryNews,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { formatModelSlugName } from "@t3tools/shared/model";
+import { T, useGT } from "gt-react";
 import {
   CircleSlashIcon,
   FlameIcon,
@@ -19,6 +20,7 @@ import {
 
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { isUnchecked } from "./discoveryBoard.logic";
 
 /**
  * From going nowhere to blazing. The words beside it say the same, so no color is needed to read
@@ -84,6 +86,23 @@ export function MomentIcon({
   return <Icon aria-hidden="true" className={cn("shrink-0", className)} />;
 }
 
+/** Who brought the news, how much its question matters and whether anyone has checked it. */
+export function MomentFacts({ news }: { readonly news: DiscoveryNews }) {
+  const gt = useGT();
+  const { model, level } = news;
+  return (
+    <>
+      {model ? <span>· {formatModelSlugName(model)}</span> : null}
+      {level ? <span>· {gt`Impact ${{ level }} of ${{ max: DISCOVERY_MAX_LEVEL }}`}</span> : null}
+      {isUnchecked(news) ? (
+        <span>
+          · <T>its own word, not checked yet</T>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 const STEPS = [1, 2, 3, 4, 5] as const;
 const HEIGHT = ["h-1.5", "h-2", "h-2.5", "h-3", "h-3.5"] as const;
 
@@ -107,23 +126,18 @@ export function HeatMark({ heat }: { readonly heat: DiscoveryHeat | undefined })
   );
 }
 
-const MOMENTUM_STEP = {
-  setback: 1,
-  stuck: 1,
-  slight: 2,
-  steady: 3,
-  major: 4,
-  breakthrough: 5,
-} as const satisfies Record<DiscoveryMomentum, number>;
+/** Not colored by how much the idea matters, or a new judgment of that would repaint the past. */
+const TRAIL_BAR = {
+  setback: cn(HEIGHT[0], heatFill[0]),
+  stuck: cn(HEIGHT[0], heatFill[0]),
+  slight: cn(HEIGHT[1], heatFill[2]),
+  steady: cn(HEIGHT[2], heatFill[3]),
+  major: cn(HEIGHT[3], heatFill[4]),
+  breakthrough: cn(HEIGHT[4], heatFill[4]),
+} as const satisfies Record<DiscoveryMomentum, string>;
 
 /** How it went lately, one bar for each time the researchers said so. */
-export function HeatTrail({
-  trail,
-  level,
-}: {
-  readonly trail: ReadonlyArray<DiscoveryMomentum>;
-  readonly level: number | undefined;
-}) {
+export function HeatTrail({ trail }: { readonly trail: ReadonlyArray<DiscoveryMomentum> }) {
   const gt = useGT();
   const label = gt`How it went over the last ${{ count: trail.length }} updates`;
   return (
@@ -137,11 +151,7 @@ export function HeatTrail({
           <span
             // oxlint-disable-next-line react/no-array-index-key -- the same step repeats and has no identity
             key={index}
-            className={cn(
-              "w-1.5 rounded-xs",
-              HEIGHT[MOMENTUM_STEP[momentum] - 1],
-              heatFill[discoveryHeat(momentum, level)],
-            )}
+            className={cn("w-1.5 rounded-xs", TRAIL_BAR[momentum])}
           />
         ))}
       </TooltipTrigger>

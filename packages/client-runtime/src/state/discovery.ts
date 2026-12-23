@@ -75,9 +75,13 @@ export function createDiscoveryEnvironmentAtoms<R, E>(
   };
 }
 
+/** Someone other than its author read the result and it held. */
+export const ideaIsChecked = ({ checks, ending }: DiscoveryIdea) =>
+  ending?.how === "found" || (checks?.passed ?? 0) > 0;
+
 /** How hot an idea is by its researchers' own account, or nothing before the first word. */
-export const ideaHeat = ({ pulse, size }: DiscoveryIdea): DiscoveryHeat | undefined =>
-  pulse && discoveryHeat(pulse.momentum, size?.level);
+export const ideaHeat = (idea: DiscoveryIdea): DiscoveryHeat | undefined =>
+  idea.pulse && discoveryHeat(idea.pulse.momentum, idea.size?.level, ideaIsChecked(idea));
 
 const isOpen = (idea: DiscoveryIdea) => !idea.ending && !idea.carried;
 /** Work has gone into it and it has not ended, whether or not someone is at it this minute. */

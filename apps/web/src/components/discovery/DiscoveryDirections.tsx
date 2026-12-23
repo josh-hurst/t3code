@@ -1,5 +1,9 @@
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { discoveryShortfall, ideaHeat } from "@t3tools/client-runtime/state/discovery";
+import {
+  discoveryShortfall,
+  ideaHeat,
+  ideaIsChecked,
+} from "@t3tools/client-runtime/state/discovery";
 import {
   DISCOVERY_AT_MOST,
   discoveryAttention,
@@ -16,7 +20,14 @@ import { cn } from "../../lib/utils";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { ideaSummary, kindLabel, moodLabel, statusLabel, statusTone } from "./discoveryBoard.logic";
+import {
+  ideaSummary,
+  isUnchecked,
+  kindLabel,
+  moodLabel,
+  statusLabel,
+  statusTone,
+} from "./discoveryBoard.logic";
 import { AttentionDial } from "./DiscoveryDial";
 import { DiscoveryEffort } from "./DiscoveryEffort";
 import { HeatMark, heatText, HeatTrail, MomentIcon } from "./DiscoveryHeat";
@@ -36,8 +47,9 @@ export function DirectionMood({ idea }: { readonly idea: DiscoveryIdea }) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}:00Z`);
-  const { pulse, size } = idea;
+  const { pulse } = idea;
   const heat = ideaHeat(idea);
+  const checked = ideaIsChecked(idea);
   if (pulse === undefined || heat === undefined) {
     return (
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -51,9 +63,14 @@ export function DirectionMood({ idea }: { readonly idea: DiscoveryIdea }) {
       <HeatMark heat={heat} />
       <span className={cn("inline-flex items-center gap-1 text-sm font-semibold", heatText[heat])}>
         <MomentIcon momentum={pulse.momentum} className="size-3.5" />
-        {m(moodLabel(pulse.momentum, size?.level))}
+        {m(moodLabel(pulse.momentum, checked))}
       </span>
-      <span className="text-muted-foreground">{formatRelativeTimeLabel(pulse.at, m, now)}</span>
+      <span className="text-muted-foreground">
+        {formatRelativeTimeLabel(pulse.at, m, now)}
+        {!checked && isUnchecked({ kind: "update", heat, momentum: pulse.momentum })
+          ? ` · ${gt`not checked yet`}`
+          : null}
+      </span>
     </span>
   );
 }
@@ -75,7 +92,7 @@ function Direction({
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { pulse, waiting, state, trail, size } = idea;
+  const { pulse, waiting, state, trail } = idea;
   const { atOnce, atMost = DISCOVERY_AT_MOST } = board.engine;
   const own = running.filter((row) => row.ideaId === idea.id && !row.idle && !row.unreachable);
   const missing = discoveryShortfall(idea, board, running);
@@ -146,7 +163,7 @@ function Direction({
         {trail && trail.length > 1 ? (
           <span className="flex items-center gap-1.5">
             <T>Lately</T>
-            <HeatTrail trail={trail} level={size?.level} />
+            <HeatTrail trail={trail} />
           </span>
         ) : null}
         {missing > 0 && (attention === "more" || attention === "all_in") ? (

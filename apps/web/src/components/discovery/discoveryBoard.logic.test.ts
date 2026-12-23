@@ -3,6 +3,7 @@ import {
   discoveryGroups,
   discoveryMood,
   discoveryShortfall,
+  ideaHeat,
 } from "@t3tools/client-runtime/state/discovery";
 import {
   type DiscoveryBoard,
@@ -65,7 +66,7 @@ const moment = (
   say: id,
   momentum,
   level,
-  heat: discoveryHeat(momentum, level),
+  heat: discoveryHeat(momentum, level, false),
 });
 
 it("ranks slight progress on a giant above good progress on something small", () => {
@@ -79,7 +80,14 @@ it("ranks slight progress on a giant above good progress on something small", ()
   const { underWay, next } = discoveryGroups(ideas);
   expect(underWay.map(({ id }) => id)).toEqual(["giant", "small", "fresh", "sum"]);
   expect(next.map(({ id }) => id)).toEqual(["queued"]);
-  expect(discoveryMood(board(ideas), 0)).toMatchObject({ hot: 1, moving: 1, stuck: 1 });
+  expect(discoveryMood(board(ideas), 0)).toMatchObject({ hot: 1, moving: 2, stuck: 0 });
+});
+
+it("keeps the top for a result someone else has checked", () => {
+  const heat = (extra: Partial<DiscoveryIdea>) =>
+    ideaHeat(idea("giant", "breakthrough", 8, { state: "checking", ...extra }));
+  expect(heat({ checks: { passed: 0, needed: 2 } })).toBe(4);
+  expect(heat({ checks: { passed: 1, needed: 2 } })).toBe(5);
 });
 
 it("leads with the best moment since the owner last looked, then with the best of the last day", () => {

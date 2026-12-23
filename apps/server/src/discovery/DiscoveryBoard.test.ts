@@ -322,7 +322,7 @@ describe("DiscoveryBoard", () => {
           { ...session, environmentId: EnvironmentId.make("here") },
           said,
         );
-        assert.strictEqual(news?.heat, 4);
+        assert.strictEqual(news?.heat, 3);
         assert.isUndefined(
           yield* board.say({ ...session, environmentId: EnvironmentId.make("away") }, said),
         );

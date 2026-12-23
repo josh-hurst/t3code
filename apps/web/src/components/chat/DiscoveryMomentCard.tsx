@@ -1,5 +1,4 @@
 import type { DiscoveryNews, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { formatModelSlugName } from "@t3tools/shared/model";
 import { Link } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -8,10 +7,10 @@ import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { useDiscoveryBoardRefs } from "../../state/discovery";
 import { useThreadShell } from "../../state/entities";
-import { isUnchecked, newsTitle } from "../discovery/discoveryBoard.logic";
+import { newsTitle } from "../discovery/discoveryBoard.logic";
 import { DiscoveryConfetti } from "../discovery/DiscoveryConfetti";
 import { ConversationLink } from "../discovery/DiscoveryConversations";
-import { heatSurface, MomentIcon, momentText } from "../discovery/DiscoveryHeat";
+import { heatSurface, MomentFacts, MomentIcon, momentText } from "../discovery/DiscoveryHeat";
 
 const JUST_NOW_MS = 20_000;
 /** Scrolling away and back mounts a row again, which is no second breakthrough. */
@@ -39,7 +38,7 @@ export function DiscoveryMomentCard({
   const hasBoard = useDiscoveryBoardRefs().some(
     (board) => board.environmentId === environmentId && board.projectId === projectId,
   );
-  const { heat, kind, momentum, model, title } = news;
+  const { heat, kind, momentum, title } = news;
   return (
     <div
       data-v2-item-type="system_notice"
@@ -71,12 +70,7 @@ export function DiscoveryMomentCard({
         ) : (
           <span className="wrap-anywhere">{title}</span>
         )}
-        {model ? <span>· {formatModelSlugName(model)}</span> : null}
-        {isUnchecked(news) ? (
-          <span>
-            · <T>its own word, not checked yet</T>
-          </span>
-        ) : null}
+        <MomentFacts news={news} />
         {news.threadId && news.threadId !== threadId ? (
           <ConversationLink
             via={environmentId}

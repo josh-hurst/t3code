@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-import { newsTitle } from "./discoveryBoard.logic";
+import { isUnchecked, newsTitle } from "./discoveryBoard.logic";
 import { MomentIcon, momentText } from "./DiscoveryHeat";
 
 const SHOWN = 6;
@@ -64,8 +64,11 @@ export function DiscoveryFeed({
               >
                 {item.say}
               </span>
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                {item.title}
+              <span className="mt-0.5 flex gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{item.title}</span>
+                {isUnchecked(item) ? (
+                  <span className="shrink-0">· {gt`not checked yet`}</span>
+                ) : null}
               </span>
             </button>
           </li>

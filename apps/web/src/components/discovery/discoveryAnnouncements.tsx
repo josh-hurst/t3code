@@ -14,7 +14,7 @@ import {
   playNotificationSound,
 } from "../../threadNotifications";
 import { toastManager } from "../ui/toast";
-import { newsTitle } from "./discoveryBoard.logic";
+import { isUnchecked, newsTitle } from "./discoveryBoard.logic";
 import { MomentIcon, momentText } from "./DiscoveryHeat";
 
 const keyOf = (environmentId: EnvironmentId, projectId: ProjectId) =>
@@ -55,7 +55,9 @@ export function startDiscoveryAnnouncements(
     const mode = resolveThreadAlertKinds(notificationsOnlyWhenNeeded).notifyOnCompletion
       ? notificationMode
       : "off";
-    const title = m(newsTitle(news));
+    const title = isUnchecked(news)
+      ? `${m(newsTitle(news))} · ${m(msg("not checked yet"))}`
+      : m(newsTitle(news));
     const show = () =>
       void router.navigate({
         to: "/discovery",
