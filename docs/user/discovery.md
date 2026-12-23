@@ -36,6 +36,8 @@ With several researchers on a big question, ordinary steps call you over at most
 
 You can also ask "How is everything going?" in the research chat.
 
+To change a limit for research that is already running, say so in the research chat and name the idea, or say "all Discovery researchers". Your own words go to the researchers. Answering "Go" to a proposal there works too, and approves only what that proposal says.
+
 ## Put effort where you believe in it
 
 Every direction has a dial from **Off** to **All in**. **Agents at work**, grouped **By topic**, has one for a whole topic. An idea follows its topic until you set it by itself.

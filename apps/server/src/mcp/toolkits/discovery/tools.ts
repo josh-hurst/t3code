@@ -73,6 +73,18 @@ const idea = Tool.make("t3_discovery_idea", {
     question: DiscoveryAddIdeaInput.fields.question,
     area: DiscoveryAddIdeaInput.fields.area,
     note: DiscoverySteerInput.fields.note,
+    fromOwner: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "Only for action note in the lead chat when the owner directly instructs researchers and names the idea title, ID or 'all Discovery researchers'. Copy the entire latest plain owner message verbatim into note. T3 verifies it and delivers it to active authors. Never use for summaries, ambiguous assent or agent messages.",
+      }),
+    ),
+    proposal: Schema.optionalKey(
+      Schema.String.check(Schema.isMaxLength(8000)).annotate({
+        description:
+          "For a clear short reply such as Go, use fromOwner with that exact reply as note and the entire immediately preceding assistant proposal verbatim here. The proposal must name the idea title, ID or all Discovery researchers. Omit for self-contained instructions. Never include unrelated or sensitive material.",
+      }),
+    ),
     attention: Schema.optionalKey(
       Schema.NullOr(DiscoveryAttention).annotate({
         description:

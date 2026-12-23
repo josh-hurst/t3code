@@ -267,6 +267,17 @@ export const DiscoveryNote = Schema.Struct({
   at: IsoDateTime,
   by: Schema.Literals(["owner", "agent"]),
   text: Schema.String,
+  /** Present only for a direct owner message verified against the lead conversation. */
+  source: Schema.optionalKey(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      messageId: Schema.String,
+      proposal: Schema.optionalKey(
+        Schema.Struct({ messageId: Schema.String, text: Schema.String }),
+      ),
+    }),
+  ),
 });
 export type DiscoveryNote = typeof DiscoveryNote.Type;
 

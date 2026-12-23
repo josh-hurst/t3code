@@ -15,6 +15,7 @@ import {
   type DiscoveryMachineInput,
   DiscoveryMachine,
   DiscoveryNews,
+  type DiscoveryNote,
   type DiscoveryUpdate,
   type EnvironmentId,
   NonNegativeInt,
@@ -40,6 +41,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { threadPacket } from "./DiscoveryAccess.ts";
+import { ownerUpdate } from "./DiscoveryBriefs.ts";
 import * as DiscoveryActivity from "./DiscoveryActivity.ts";
 import { readArchive } from "./DiscoveryArchive.ts";
 import * as DiscoveryEngine from "./DiscoveryEngine.ts";
@@ -51,7 +53,7 @@ import { reportForReader } from "./DiscoveryReports.ts";
 import { DEFAULT_BOARD, DiscoveryStore, type IdeaRow, type SessionRow } from "./DiscoveryStore.ts";
 
 export const DISCOVERY_TURN_NOTE =
-  "[T3 Code Discovery] Use t3_discovery_board for the current research and its history. The engine runs follow-ups, independent checks and write-ups automatically. When the owner asks how it is going, read the board and lead with the best news in the researchers' own spirit: thrilled when `heat` is 4 or 5, plainly worried where a direction is stuck, and never more excited than the board supports. Then say what is stuck and where the effort goes. Add or steer an idea with t3_discovery_idea. Do not relay assignments, repeat checks manually, or ask permission for routine research. Change the engine only at the owner's request.";
+  "[T3 Code Discovery] Use t3_discovery_board for the current research and its history. The engine runs follow-ups, independent checks and write-ups automatically. When the owner asks how it is going, read the board and lead with the best news in the researchers' own spirit: thrilled when `heat` is 4 or 5, plainly worried where a direction is stuck, and never more excited than the board supports. Then say what is stuck and where the effort goes. Add or steer an idea with t3_discovery_idea. To update active authors with a direct change of project limits from the lead chat, use action note with fromOwner and the exact owner text, excluding this reminder. For a clear short approval include the exact preceding proposal separately. Never substitute your summary. Do not relay assignments, repeat checks manually, or ask permission for routine research. Change the engine only at the owner's request.";
 
 export const discoveryEnabled = (sql: SqlClient.SqlClient, projectId: ProjectId) =>
   sql`SELECT 1 FROM tide_research_boards WHERE project_id = ${projectId} AND enabled = 1`.pipe(
@@ -169,6 +171,9 @@ const sizeFrom = (level: number | undefined, by: Author, why?: string) =>
 type Result<A> = Effect.Effect<A, DiscoveryError>;
 type Changes<A> = Stream.Stream<A, DiscoveryError>;
 type Author = "agent" | "owner";
+type NoteSender =
+  | Author
+  | { readonly leadThreadId: ThreadId; readonly proposal?: string | undefined };
 
 export class DiscoveryBoard extends Context.Service<
   DiscoveryBoard,
@@ -187,7 +192,7 @@ export class DiscoveryBoard extends Context.Service<
     readonly archive: (input: DiscoveryArchiveInput) => Result<DiscoveryArchive>;
     readonly setBoard: (input: DiscoverySetBoardInput) => Result<void>;
     readonly addIdea: (input: DiscoveryAddIdeaInput, by?: Author) => Result<DiscoveryIdea>;
-    readonly steer: (input: DiscoverySteerInput, by?: Author) => Result<DiscoveryIdea>;
+    readonly steer: (input: DiscoverySteerInput, by?: NoteSender) => Result<DiscoveryIdea>;
     readonly answer: (input: DiscoveryAnswerInput) => Result<void>;
     /** What sessions here said for boards on other machines, by thread. */
     readonly updates: DiscoveryStore["Service"]["updates"];
@@ -428,17 +433,111 @@ const make = Effect.gen(function* () {
     return ideaForReader(row);
   });
 
+  // Check the latest input before filtering its author. An intervening refusal,
+  // scheduled run or agent steer must not let a caller reuse an older grant.
+  const verifyOwner = Effect.fn("DiscoveryBoard.verifyOwner")(function* (
+    projectId: ProjectId,
+    threadId: ThreadId,
+    text: string,
+    proposal: string | undefined,
+  ) {
+    if ((yield* store.board(projectId))?.leadThreadId !== threadId)
+      return yield* new DiscoveryError({ reason: "invalid" });
+    const [source] = yield* sql<{ messageId: string; createdAt: string }>`
+      SELECT message_id AS messageId, created_at AS createdAt FROM (
+        SELECT message_id, payload_json, streaming, created_at FROM orchestration_v2_projection_messages
+        WHERE thread_id = ${threadId} AND role = 'user'
+        ORDER BY created_at DESC, message_id DESC LIMIT 1
+      )
+      WHERE streaming = 0
+        AND json_extract(payload_json, '$.createdBy') = 'user'
+        AND json_extract(payload_json, '$.creationSource') IN ('web','mobile')
+        AND json_extract(payload_json, '$.text') = ${text}
+        AND json_extract(payload_json, '$.scheduledTaskId') IS NULL
+        AND json_extract(payload_json, '$.senderThreadId') IS NULL
+        AND json_extract(payload_json, '$.linkedSender') IS NULL
+        AND json_extract(payload_json, '$.followUp') IS NULL
+        AND json_extract(payload_json, '$.delegatedCompletion') IS NULL
+        AND json_extract(payload_json, '$.notification') IS NULL
+        AND json_extract(payload_json, '$.workflowScript') IS NULL
+        AND json_extract(payload_json, '$.context') IS NULL
+        AND coalesce(json_array_length(payload_json, '$.attachments'),0) = 0
+    `.pipe(Effect.mapError(storage));
+    if (!source) return yield* new DiscoveryError({ reason: "invalid" });
+    const origin = {
+      environmentId: yield* here.getEnvironmentId,
+      threadId,
+      messageId: source.messageId,
+    };
+    const short = /^(?:go|yes|approve(?:d)?|do it|go ahead)[.!]?$/i.test(text.trim());
+    if (!short && proposal === undefined) return { origin, at: source.createdAt };
+    if (!short || !proposal) return yield* new DiscoveryError({ reason: "invalid" });
+    // Never search backwards for a matching proposal. The immediately preceding
+    // message must be a complete assistant reply, not a replay or a later summary.
+    const [previous] = yield* sql<{ messageId: string; createdAt: string }>`
+      SELECT message_id AS messageId, created_at AS createdAt FROM (
+        SELECT message_id, created_at, payload_json, role, streaming
+        FROM orchestration_v2_projection_messages
+        WHERE thread_id = ${threadId} AND created_at <= ${source.createdAt} AND message_id <> ${source.messageId}
+        ORDER BY created_at DESC, message_id DESC LIMIT 1
+      )
+      WHERE role = 'assistant' AND streaming = 0 AND created_at < ${source.createdAt}
+        AND json_extract(payload_json, '$.createdBy') = 'agent'
+        AND json_extract(payload_json, '$.creationSource') = 'provider'
+        AND json_extract(payload_json, '$.text') = ${proposal}
+        AND json_extract(payload_json, '$.notification') IS NULL
+        AND coalesce(json_array_length(payload_json, '$.attachments'),0) = 0
+    `.pipe(Effect.mapError(storage));
+    if (!previous) return yield* new DiscoveryError({ reason: "invalid" });
+    return {
+      origin: { ...origin, proposal: { messageId: previous.messageId, text: proposal } },
+      at: previous.createdAt,
+    };
+  });
+
   const steer = Effect.fn("DiscoveryBoard.steer")(function* (
     { projectId, ideaId, action, note, attention, level }: DiscoverySteerInput,
-    by: Author = "owner",
+    sender: NoteSender = "owner",
   ) {
-    const text = note?.trim();
+    const by = typeof sender === "string" ? sender : "owner";
+    const text = typeof sender === "string" ? note?.trim() : note;
+    let delivery: DiscoveryNote | undefined;
     const changed = yield* engine.change(
       projectId,
       ideaId,
       Effect.fnUntraced(function* (idea, now) {
         yield* enabled(projectId);
-        const next = text ? { ...idea, notes: [...idea.notes, { at: now, by, text }] } : idea;
+        if (typeof sender !== "string") {
+          if (action !== "note" || !text?.trim())
+            return yield* new DiscoveryError({ reason: "invalid" });
+          // Attribution alone cannot bind "yes" to an agent-selected question.
+          const words = sender.proposal ?? text;
+          const targets = [idea.id, idea.title, "all Discovery researchers"];
+          if (
+            !targets.some(
+              (name) =>
+                name.length > 0 &&
+                new RegExp(
+                  String.raw`(?<![\p{L}\p{N}_-])${RegExp.escape(name)}(?![\p{L}\p{N}_-])`,
+                  "iu",
+                ).test(words),
+            )
+          )
+            return yield* new DiscoveryError({ reason: "invalid" });
+          const { origin: source, at } = yield* verifyOwner(
+            projectId,
+            sender.leadThreadId,
+            text,
+            sender.proposal,
+          );
+          if (idea.notes.some((item) => item.source?.messageId === source.messageId)) return idea;
+          const since = idea.notes.findLast((item) => item.by === "owner")?.at ?? idea.createdAt;
+          if (at < since) return yield* new DiscoveryError({ reason: "invalid" });
+          delivery = { at: now, by, text, source };
+          return { ...idea, notes: [...idea.notes, delivery] };
+        }
+        const entry = text ? { at: now, by, text } : undefined;
+        const next = entry ? { ...idea, notes: [...idea.notes, entry] } : idea;
         switch (action) {
           case "attention": {
             if (attention === undefined || idea.ending) break;
@@ -451,7 +550,10 @@ const make = Effect.gen(function* () {
             break;
           }
           case "note":
-            if (text) return next;
+            if (entry) {
+              if (by === "owner") delivery = entry;
+              return next;
+            }
             break;
           case "first":
             if (next.state === "next") return { ...next, firstAt: now };
@@ -494,7 +596,7 @@ const make = Effect.gen(function* () {
     );
     if (!changed) return yield* new DiscoveryError({ reason: "not_found" });
     if (action === "set_aside") yield* engine.stop(projectId, ideaId);
-    if (text && action === "note" && by === "owner") yield* engine.tell(projectId, ideaId, text);
+    if (delivery) yield* engine.tell(projectId, ideaId, ownerUpdate(ideaId, delivery));
     yield* engine.look(projectId);
     return ideaForReader(changed);
   });
@@ -531,7 +633,11 @@ const make = Effect.gen(function* () {
       }),
     );
     if (!changed) return yield* new DiscoveryError({ reason: "not_found" });
-    yield* engine.tell(projectId, request.ideaId, text);
+    yield* engine.tell(
+      projectId,
+      request.ideaId,
+      ownerUpdate(request.ideaId, changed.notes.at(-1)!),
+    );
     yield* engine.look(projectId);
   });
 

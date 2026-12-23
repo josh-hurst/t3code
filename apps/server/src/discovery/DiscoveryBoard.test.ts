@@ -21,6 +21,7 @@ import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
 import { discoveryPacket } from "./DiscoveryAccess.ts";
 import * as DiscoveryActivity from "./DiscoveryActivity.ts";
 import * as DiscoveryBoard from "./DiscoveryBoard.ts";
+import { briefFor } from "./DiscoveryBriefs.ts";
 import * as DiscoveryEngine from "./DiscoveryEngine.ts";
 import * as DiscoveryNotices from "./DiscoveryNotices.ts";
 import * as DiscoveryStore from "./DiscoveryStore.ts";
@@ -29,35 +30,43 @@ const projectId = ProjectId.make("project:lab");
 const climber = { threadId: ThreadId.make("climber") };
 const checker = { threadId: ThreadId.make("checker") };
 
-const layer = DiscoveryBoard.layer.pipe(
-  Layer.provide(Layer.merge(DiscoveryEngine.layer, DiscoveryActivity.layer)),
-  Layer.provideMerge(DiscoveryStore.layer),
-  Layer.provide(
-    Layer.mergeAll(
-      Layer.mock(WorkflowAgents)({}),
-      Layer.mock(DiscoveryNotices.DiscoveryNotices)({
-        announce: () => Effect.void,
-        ask: () => Effect.void,
-      }),
-      Layer.mock(HostResources.HostResources)({}),
-      Layer.mock(ServerEnvironment.ServerEnvironment)({
-        getEnvironmentId: Effect.succeed(EnvironmentId.make("here")),
-      }),
-      Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
-      Layer.mock(PeerMcpClient.PeerMcpClient)({}),
-      Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-      Layer.mock(ProjectService.ProjectService)({
-        getById: (id) => Effect.succeedSome({ id } as never),
-      }),
-      Layer.mock(ThreadManagement.ThreadManagementService)({
-        getThreadShell: () => Effect.succeed(null),
-      }),
-      NodeCrypto.layer,
+const makeLayer = (sent: Array<Record<string, unknown>>) =>
+  DiscoveryBoard.layer.pipe(
+    Layer.provide(Layer.merge(DiscoveryEngine.layer, DiscoveryActivity.layer)),
+    Layer.provideMerge(DiscoveryStore.layer),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(WorkflowAgents)({}),
+        Layer.mock(DiscoveryNotices.DiscoveryNotices)({
+          announce: () => Effect.void,
+          ask: () => Effect.void,
+        }),
+        Layer.mock(HostResources.HostResources)({}),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(EnvironmentId.make("here")),
+        }),
+        Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
+        Layer.mock(PeerMcpClient.PeerMcpClient)({
+          call: ({ arguments: input }) =>
+            Effect.sync(() => {
+              sent.push(input);
+              return undefined as never;
+            }),
+        }),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(ProjectService.ProjectService)({
+          getById: (id) => Effect.succeedSome({ id } as never),
+        }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          getThreadShell: () => Effect.succeed(null),
+        }),
+        NodeCrypto.layer,
+      ),
     ),
-  ),
-  Layer.provideMerge(SqlitePersistence.layerMemory),
-);
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+  );
 
+const layer = makeLayer([]);
 const boardOn = Effect.gen(function* () {
   const board = yield* DiscoveryBoard.DiscoveryBoard;
   yield* board.setBoard({ projectId, enabled: true });
@@ -65,6 +74,113 @@ const boardOn = Effect.gen(function* () {
 });
 
 describe("DiscoveryBoard", () => {
+  it.effect(
+    "relays an exact lead instruction once and preserves its source across a continuation",
+    () => {
+      const sent: Array<Record<string, unknown>> = [];
+      return Effect.gen(function* () {
+        const board = yield* boardOn;
+        const store = yield* DiscoveryStore.DiscoveryStore;
+        const sql = yield* SqlClient.SqlClient;
+        const leadThreadId = ThreadId.make("lead");
+        const sender = { leadThreadId };
+        const original = yield* store.board(projectId);
+        yield* store.saveBoard({ ...original!, leadThreadId });
+        const idea = yield* board.addIdea({ projectId, title: "Batch size" });
+        const other = yield* board.addIdea({ projectId, title: "Materials" });
+        for (const kind of ["work", "check", "prior"] as const) {
+          yield* store.saveSession(projectId, {
+            id: kind,
+            kind,
+            ideaId: idea.id,
+            environmentId: EnvironmentId.make("desktop"),
+            threadId: ThreadId.make(kind),
+            startedAt: idea.createdAt,
+            endedAt: undefined,
+          });
+        }
+        const note = "For Batch size use only two local workers.";
+        const input = { projectId, ideaId: idea.id, action: "note", note } as const;
+        const write = (id: string, payload: object, role = "user") => {
+          const at = `1970-01-01T00:00:0${id}.000Z`;
+          return sql`
+            INSERT INTO orchestration_v2_projection_messages(message_id,thread_id,role,streaming,created_at,updated_at,payload_json)
+            VALUES (${id},${leadThreadId},${role},0,${at},${at},${JSON.stringify({ text: note, ...payload })})`;
+        };
+        yield* board.steer(input, "agent");
+        for (const [id, payload] of [
+          ["1", { createdBy: "agent", creationSource: "mcp" }],
+          ["2", { createdBy: "user", creationSource: "server" }],
+          ["3", { createdBy: "user", creationSource: "web", scheduledTaskId: "task" }],
+        ] as const) {
+          yield* write(id, payload);
+          yield* Effect.flip(board.steer(input, sender));
+        }
+        yield* write("4", { createdBy: "user", creationSource: "mobile" });
+        yield* Effect.flip(board.steer(input, { leadThreadId: checker.threadId }));
+        yield* Effect.flip(board.steer({ ...input, ideaId: other.id }, sender));
+        yield* Effect.flip(board.steer({ ...input, note: note + " Spend $20." }, sender));
+        yield* Effect.flip(board.steer({ ...input, action: "set_aside" }, sender));
+        yield* board.steer(input, sender);
+        yield* board.steer(input, sender);
+        yield* write("5", { createdBy: "user", creationSource: "web", text: "Stop." });
+        yield* Effect.flip(board.steer(input, sender));
+        assert.deepEqual(
+          sent.map((x) => [x.threadId, x.mode]),
+          [["work", "steer"]],
+        );
+        assert.include(String(sent[0]?.message), note);
+        assert.include(String(sent[0]?.message), '"environmentId":"here"');
+        const saved = (yield* store.idea(projectId, idea.id))!;
+        assert.deepEqual(
+          saved.notes.map((n) => [n.by, n.source?.messageId]),
+          [
+            ["agent", undefined],
+            ["owner", "4"],
+          ],
+        );
+        const previous = {
+          id: "a",
+          ideaId: idea.id,
+          kind: "work",
+          threadId: climber.threadId,
+          startedAt: "1969-12-31T23:59:00.000Z",
+          endedAt: "1970-01-01T00:01:00.000Z",
+        } as const;
+        const brief = {
+          idea: saved,
+          goal: "Investigate",
+          sessions: [previous],
+          reason: "continue",
+          continues: previous,
+          now: 61000,
+        } as const;
+        assert.include(briefFor("work", brief), '"messageId":"4"');
+        assert.notInclude(briefFor("check", brief), note);
+        assert.notInclude(briefFor("prior", brief), note);
+        const proposal = "For Batch size, lower the cap to one worker?";
+        const short = { ...input, note: "Go" };
+        const ok = { createdBy: "user", creationSource: "web", text: short.note };
+        yield* write(
+          "6",
+          { createdBy: "agent", creationSource: "provider", text: proposal },
+          "assistant",
+        );
+        yield* write("7", ok);
+        yield* Effect.flip(board.steer(short, sender));
+        yield* Effect.flip(
+          board.steer(short, { ...sender, proposal: proposal + " Also spend $20." }),
+        );
+        yield* board.steer(short, { ...sender, proposal });
+        assert.lengthOf(sent, 2);
+        const accepted = (yield* board.idea(input)).notes.at(-1)!;
+        assert.strictEqual(accepted.text, "Go");
+        assert.deepEqual(accepted.source?.proposal, { messageId: "6", text: proposal });
+        yield* write("8", ok);
+        yield* Effect.flip(board.steer(short, { ...sender, proposal }));
+      }).pipe(Effect.provide(makeLayer(sent)));
+    },
+  );
   it.effect(
     "keeps packet restrictions from the first assignment across turns and board toggles",
     () =>

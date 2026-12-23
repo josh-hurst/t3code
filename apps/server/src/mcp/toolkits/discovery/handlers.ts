@@ -90,7 +90,17 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
   ),
   t3_discovery_idea: McpToolAccess.writesOwnerWork("steer Discovery research", (input) =>
     Effect.gen(function* () {
-      const { boards, projectId } = yield* caller(true);
+      const { boards, projectId, threadId } = yield* caller(true);
+      if (
+        (input.proposal !== undefined && !input.fromOwner) ||
+        (input.fromOwner && (input.action !== "note" || !input.ideaId || !input.note))
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "An owner instruction requires a note for one idea and the complete original message.",
+        });
+      }
       if (input.action === "add" && input.title) {
         return yield* boards
           .addIdea({ ...input, projectId, title: input.title }, "agent")
@@ -98,7 +108,10 @@ export const layer = McpToolAccess.toLayer(DiscoveryToolkit, {
       }
       if (input.action !== "add" && input.ideaId) {
         return yield* boards
-          .steer({ ...input, projectId, action: input.action, ideaId: input.ideaId }, "agent")
+          .steer(
+            { ...input, projectId, action: input.action, ideaId: input.ideaId },
+            input.fromOwner ? { leadThreadId: threadId, proposal: input.proposal } : "agent",
+          )
           .pipe(Effect.mapError(refused));
       }
       return yield* new OrchestratorMcpFailure({
