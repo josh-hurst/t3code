@@ -28,6 +28,7 @@ import {
   MessageId,
   EnvironmentId,
   NodeId,
+  ForwardCompatibleOptional,
   ForwardCompatibleUnion,
   ForwardCompatibleUnionArray,
   hasUnknownUnionTag,
@@ -2527,7 +2528,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       level: Schema.optional(OrchestrationV2SystemNoticeLevel),
       mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
       /** The moment in the project's research it tells of, which a client can show as a card. */
-      discovery: Schema.optional(DiscoveryNews),
+      discovery: ForwardCompatibleOptional(DiscoveryNews),
     }),
     Schema.Struct({
       ...base,

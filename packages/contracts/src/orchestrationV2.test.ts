@@ -131,7 +131,10 @@ describe("orchestration V2 contracts", () => {
       updatedAt: DateTime.formatIso(now),
       ...extra,
     });
-    const known = item("item-known", "system_notice", { message: "Hello" });
+    const known = item("item-known", "system_notice", {
+      message: "Hello",
+      discovery: { id: "news-1", kind: "kind-from-newer-server" },
+    });
     const future = item("item-future", "hologram", { beam: "ref-1" });
     const projected = (position: number, turnItem: { readonly id: string }) => ({
       position,
@@ -201,6 +204,9 @@ describe("orchestration V2 contracts", () => {
     if (snapshot?.kind !== "snapshot") throw new Error("expected a snapshot");
     expect(snapshot.projection.turnItems.map((turnItem) => turnItem.id)).toEqual(["item-known"]);
     expect(snapshot.projection.visibleTurnItems.map((row) => row.item.id)).toEqual(["item-known"]);
+    // A card this client cannot read leaves its notice as plain text.
+    expect(snapshot.projection.turnItems[0]).toMatchObject({ message: "Hello" });
+    expect(snapshot.projection.turnItems[0]).not.toHaveProperty("discovery");
     // The same snapshot with an ID table: refs resolve before unknown items are skipped.
     const tabled = (turnItem: { readonly id: string }, ref: number) => ({ ...turnItem, id: ref });
     const [tabledSnapshot] = decodeWireItems([
