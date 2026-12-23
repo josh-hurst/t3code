@@ -29,8 +29,10 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 
 import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -76,7 +78,7 @@ const QUICK_MINUTES = 5;
 const LISTEN = Duration.minutes(1);
 /** A report this soon after the same words on how it goes is no news by itself. */
 const SAID_ALREADY_MS = 15 * MINUTE_MS;
-/** An explanation takes a turn of the lead, so moments that come soon after one share the next. */
+/** While the owner stays in the chat, moments that come soon after an explanation share the next. */
 const BETWEEN_EXPLANATIONS = Duration.minutes(10);
 const LIMIT_WORDS = /\b(usage|rate|session|weekly) limit|limit (reached|resets)|hit your limit/i;
 // Claude's generic 429, either from the linked thread or the workflow result.
@@ -208,23 +210,13 @@ const make = Effect.gen(function* () {
     readonly news: DiscoveryNews;
     readonly projectId: ProjectId;
   }>();
-  const unexplained = yield* Queue.unbounded<{
-    readonly news: DiscoveryNews;
-    readonly projectId: ProjectId;
-  }>();
-  yield* Queue.take(moments).pipe(
-    Effect.flatMap(({ lead, news, projectId }) =>
-      Effect.andThen(notices.announce(lead, news), Queue.offer(unexplained, { news, projectId })),
-    ),
-    Effect.forever,
-    Effect.forkScoped,
-  );
   const scope = yield* Effect.scope;
   // Taken around every change of an idea and every look, which read before they write.
   const locks = yield* KeyedLock.make<ProjectId>();
   const following = yield* FiberMap.make<string>();
   const alarms = yield* FiberMap.make<ProjectId>();
   const listening = yield* FiberMap.make<ProjectId>();
+  const explaining = yield* FiberMap.make<ProjectId>();
   const resting = new Map<string, Cooldown>();
 
   const quietly = <A, E>(what: string, effect: Effect.Effect<A, E>) =>
@@ -236,39 +228,86 @@ const make = Effect.gen(function* () {
   /** Has the lead say what moments mean, before the owner has to ask. */
   const explain = Effect.fnUntraced(function* (
     projectId: ProjectId,
+    lead: ThreadId,
     told: Arr.NonEmptyReadonlyArray<DiscoveryNews>,
   ) {
     const board = yield* store.board(projectId);
-    if (board?.leadThreadId === undefined) return;
-    const about = yield* Effect.forEach(told, (news) =>
-      Effect.map(store.idea(projectId, news.ideaId), (idea) => ({
-        news,
-        idea,
-        attention: idea === undefined ? "normal" : discoveryAttention(idea, board.engine),
-      })),
+    const about = yield* Effect.forEach(
+      Object.values(Arr.groupBy(told, ({ ideaId }) => ideaId)),
+      (moments) =>
+        Effect.map(store.idea(projectId, moments[0].ideaId), (idea) => ({
+          moments,
+          idea,
+          attention: idea === undefined ? "normal" : discoveryAttention(idea, board?.engine ?? {}),
+        })),
     );
-    yield* notices.ask(board.leadThreadId, {
+    const asked = yield* notices.ask(lead, {
       id: told[0].id,
       summary: told.length === 1 ? `What it means: ${told[0].title}` : "What the latest news means",
       text: explainBrief(about),
     });
+    if (!asked) return;
+    yield* store.explained(
+      projectId,
+      told.map(({ id }) => id),
+    );
   });
-  yield* Queue.takeAll(unexplained).pipe(
-    Effect.flatMap((waiting) =>
-      Effect.forEach(
-        Object.values(Arr.groupBy(waiting, ({ projectId }) => projectId)),
-        (told) =>
-          quietly(
-            "explain-failed",
-            explain(
-              told[0].projectId,
-              Arr.map(told, ({ news }) => news),
-            ),
-          ),
-        { discard: true },
+  /** Explains all that has gathered, then what comes in while the owner stays. */
+  const explainWhileViewed = (projectId: ProjectId, lead: ThreadId) =>
+    store.snapshots(projectId, store.unexplained(projectId)).pipe(
+      Stream.filter(Arr.isReadonlyArrayNonEmpty),
+      Stream.runHead,
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.void,
+          // Leaving right now must not drop the news between asking and noting that it was asked.
+          onSome: (told) => Effect.uninterruptible(explain(projectId, lead, told)),
+        }),
       ),
+      (once) => quietly("explain-failed", once),
+      Effect.andThen(Effect.sleep(BETWEEN_EXPLANATIONS)),
+      Effect.forever,
+    );
+  /** An explanation takes a turn of the lead, so it waits until the owner looks at that chat. */
+  const explainWhenViewed = (projectId: ProjectId) =>
+    FiberMap.run(
+      explaining,
+      projectId,
+      quietly(
+        "explainer-failed",
+        store
+          .snapshots(
+            projectId,
+            Effect.map(store.board(projectId), (board) => board?.leadThreadId),
+          )
+          .pipe(
+            Stream.switchMap((lead) =>
+              lead === undefined
+                ? Stream.empty
+                : notices
+                    .viewed(lead)
+                    .pipe(
+                      Stream.switchMap((viewed) =>
+                        viewed
+                          ? Stream.fromEffect(explainWhileViewed(projectId, lead))
+                          : Stream.empty,
+                      ),
+                    ),
+            ),
+            Stream.runDrain,
+          ),
+      ),
+      { onlyIfMissing: true },
+    );
+  yield* Queue.take(moments).pipe(
+    Effect.flatMap(({ lead, news, projectId }) =>
+      notices
+        .announce(lead, news)
+        .pipe(
+          Effect.andThen(quietly("queue-failed", store.explainLater(projectId, news.id))),
+          Effect.andThen(explainWhenViewed(projectId)),
+        ),
     ),
-    Effect.andThen(Effect.sleep(BETWEEN_EXPLANATIONS)),
     Effect.forever,
     Effect.forkScoped,
   );
@@ -906,9 +945,12 @@ const make = Effect.gen(function* () {
   return DiscoveryEngine.of({
     start: Effect.fn("DiscoveryEngine.start")(function* () {
       const boards = Effect.flatMap(store.enabled, (projects) =>
-        Effect.forEach(projects, (projectId) => quietly("look-failed", look(projectId)), {
-          discard: true,
-        }),
+        Effect.forEach(
+          projects,
+          (projectId) =>
+            Effect.andThen(explainWhenViewed(projectId), quietly("look-failed", look(projectId))),
+          { discard: true },
+        ),
       );
       yield* forkParked(quietly("start-failed", boards));
     }),

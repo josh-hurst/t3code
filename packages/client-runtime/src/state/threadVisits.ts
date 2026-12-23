@@ -65,6 +65,8 @@ export interface ThreadVisitTrackerOptions {
   readonly markLocalVisit?: (ref: ScopedThreadRef, visitedAt: string) => void;
   /** Without it, the whole stay counts as looked at. */
   readonly looking?: ThreadVisitLooking;
+  /** Called when the user starts looking at a thread; what it returns, when they stop. */
+  readonly onView?: (ref: ScopedThreadRef) => () => void;
 }
 
 /** A scheduled wake later than `updatedAt` is activity the server never sent. */
@@ -96,6 +98,7 @@ interface ThreadVisitTrackerHooks {
     done: (accepted: boolean, generation: number) => void,
   ) => void;
   readonly markLocalVisit?: ((ref: ScopedThreadRef, visitedAt: string) => void) | undefined;
+  readonly onView?: ((ref: ScopedThreadRef) => () => void) | undefined;
 }
 
 /**
@@ -122,6 +125,7 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
   const shownAtMs = hooks.now();
   let lookedMs = 0;
   let lookingSinceMs: number | null = hooks.looking() ? shownAtMs : null;
+  let endView = lookingSinceMs === null ? undefined : hooks.onView?.(ref);
   const lookedUntil = (nowMs: number) =>
     lookedMs + (lookingSinceMs === null ? 0 : nowMs - lookingSinceMs);
   const stayUntil = (nowMs: number): NonNullable<VisitThreadInput["stay"]> => ({
@@ -230,8 +234,11 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       if (!hooks.looking()) {
         if (lookingSinceMs !== null) lookedMs += nowMs - lookingSinceMs;
         lookingSinceMs = null;
+        endView?.();
+        endView = undefined;
       } else if (lookingSinceMs === null) {
         lookingSinceMs = nowMs;
+        endView = hooks.onView?.(ref);
       }
       see();
       armHeld();
@@ -239,6 +246,7 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
     stop: () => {
       active = false;
       clearHeldTimer();
+      endView?.();
       hooks.threadOpens.release(ref.environmentId, ref.threadId);
       if (shell === null) return;
       const seenAtMs = seenAt === null ? NaN : Date.parse(seenAt);
@@ -301,6 +309,7 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
           } catch {}
         },
         markLocalVisit: options.markLocalVisit,
+        onView: options.onView,
       });
       const stopLooking = looking.subscribe(tracker.onLooking);
       get.addFinalizer(() => {

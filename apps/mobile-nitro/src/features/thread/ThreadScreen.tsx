@@ -79,6 +79,7 @@ import {
   View,
 } from "nitro-ui-renderer";
 
+import { viewThread } from "../../connection/backgroundActivity.ts";
 import { type MessageResolver, m as mNow, useLocale, useMessages } from "../../i18n/messages.ts";
 import {
   SplitInspector,
@@ -522,6 +523,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
 
   useEffect(() => {
     void visitThread(threadRef);
+    return viewThread(threadRef);
   }, [threadRef]);
 
   useEffect(() => {

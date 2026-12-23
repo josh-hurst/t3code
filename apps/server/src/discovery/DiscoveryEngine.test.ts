@@ -23,6 +23,7 @@ import * as Queue from "effect/Queue";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -35,6 +36,7 @@ import Boards from "../persistence/ForkMigrations/009_TideDiscovery.ts";
 import Goals from "../persistence/ForkMigrations/010_TideDiscoveryGoals.ts";
 import Research from "../persistence/ForkMigrations/012_TideResearch.ts";
 import News from "../persistence/ForkMigrations/013_TideResearchNews.ts";
+import Unexplained from "../persistence/ForkMigrations/014_TideResearchUnexplained.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -122,6 +124,8 @@ const setup = Effect.fn("setup")(function* (
   const announced = yield* Queue.unbounded<DiscoveryNews>();
   /** What the lead was asked to explain. */
   const asked = yield* Queue.unbounded<string>();
+  /** Whether the owner has the lead's chat in front of them. */
+  const viewed = yield* SubscriptionRef.make(true);
   /** Messages sent into threads on a linked machine. */
   const sent = yield* Queue.unbounded<string>();
   const started = yield* Queue.unbounded<Turn>();
@@ -154,7 +158,7 @@ const setup = Effect.fn("setup")(function* (
   });
 
   const database = yield* Layer.build(NodeSqliteClient.layer({ filename: ":memory:" }));
-  yield* Effect.all([Boards, Goals, Research, News], { discard: true }).pipe(
+  yield* Effect.all([Boards, Goals, Research, News, Unexplained], { discard: true }).pipe(
     Effect.provide(database),
   );
   const stored = yield* Layer.build(DiscoveryStore.layer).pipe(Effect.provide(database));
@@ -218,7 +222,8 @@ const setup = Effect.fn("setup")(function* (
           }),
           Layer.succeed(DiscoveryNotices.DiscoveryNotices, {
             announce: (_thread, news) => Queue.offer(announced, news).pipe(Effect.asVoid),
-            ask: (_thread, { text }) => Queue.offer(asked, text).pipe(Effect.asVoid),
+            ask: (_thread, { text }) => Queue.offer(asked, text),
+            viewed: () => Stream.changes(SubscriptionRef.changes(viewed)),
           }),
           NodeCrypto.layer,
         ),
@@ -248,7 +253,7 @@ const setup = Effect.fn("setup")(function* (
       Stream.runHead,
       Effect.map(Option.getOrThrow),
     );
-  return { announced, asked, boot, end, idea, next, sent, started, store, turns, until };
+  return { announced, asked, boot, end, idea, next, sent, started, store, turns, until, viewed };
 });
 
 const ofKind = (turns: ReadonlyArray<Turn>, kind: string) =>
@@ -613,6 +618,52 @@ it.effect(
       yield* say("even", "steady", "An hour later.");
       assert.include(yield* Queue.take(asked), "An hour later.");
     }).pipe(Effect.scoped),
+);
+
+it.effect("keeps news for one explanation until the owner looks, also over a restart", () =>
+  Effect.gen(function* () {
+    const { announced, asked, boot, store, viewed } = yield* setup({ ideas: ["even", "odd"] });
+    yield* SubscriptionRef.set(viewed, false);
+    const say = (
+      engine: DiscoveryEngine.DiscoveryEngine["Service"],
+      ideaId: string,
+      words: string,
+    ) =>
+      Effect.gen(function* () {
+        const at = DateTime.formatIso(yield* DateTime.now);
+        const from = { ideaId, threadId: ThreadId.make(ideaId) };
+        yield* engine.hear(projectId, from, { id: words, at, momentum: "major", say: words });
+        // The card is there at once, without a turn of the lead.
+        assert.strictEqual((yield* Queue.take(announced)).say, words);
+        yield* TestClock.adjust("1 hour");
+      });
+    for (const row of yield* store.ideas(projectId)) {
+      yield* store.saveIdea(projectId, { ...row, size: { level: 7, why: "Famous." } });
+    }
+
+    const before = yield* boot;
+    yield* say(before.engine, "even", "A wall fell.");
+    yield* say(before.engine, "odd", "The other one moves.");
+    yield* Scope.close(before.scope, yield* Effect.exit(Effect.void));
+    const { engine } = yield* boot;
+    yield* say(engine, "even", "The wall is back.");
+    assert.strictEqual(yield* Queue.size(asked), 0);
+
+    yield* SubscriptionRef.set(viewed, true);
+    const missed = yield* Queue.take(asked);
+    for (const words of ["A wall fell.", "The other one moves.", "The wall is back."]) {
+      assert.include(missed, words);
+    }
+
+    // Looking again brings nothing they were told already, and new news without the usual wait.
+    yield* SubscriptionRef.set(viewed, false);
+    yield* say(engine, "odd", "It works.");
+    yield* SubscriptionRef.set(viewed, true);
+    const next = yield* Queue.take(asked);
+    assert.include(next, "It works.");
+    assert.notInclude(next, "The other one moves.");
+    assert.strictEqual(yield* Queue.size(asked), 0);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("leaves a thread that its provider moved to a model nobody chose", () =>

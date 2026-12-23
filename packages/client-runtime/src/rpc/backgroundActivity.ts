@@ -2,6 +2,7 @@ import {
   type BackgroundScope,
   type ClientActivityReportInput,
   type EnvironmentId,
+  type ScopedThreadRef,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -173,32 +174,40 @@ export function makeBackgroundActivity<R>(options: {
     };
   };
 
+  const retain = (environmentId: EnvironmentId, scope: BackgroundScope): (() => void) => {
+    const key = stableScopeKey(environmentId, scope);
+    const current = retained.get(key);
+    if (current) {
+      current.refCount += 1;
+    } else {
+      retained.set(key, { environmentId, scope, refCount: 1 });
+      notify();
+    }
+    return () => {
+      const entry = retained.get(key);
+      if (!entry) return;
+      entry.refCount -= 1;
+      if (entry.refCount <= 0) {
+        retained.delete(key);
+        notify();
+      }
+    };
+  };
+
   const observeSubscription = (
     observation: EnvironmentRpcSubscriptionObservation,
   ): Effect.Effect<Effect.Effect<void>> => {
     const scope = scopeForSubscription(observation);
     if (scope === null) return Effect.succeed(Effect.void);
     return Effect.sync(() => {
-      const environmentId = observation.environmentId as EnvironmentId;
-      const key = stableScopeKey(environmentId, scope);
-      const current = retained.get(key);
-      if (current) {
-        current.refCount += 1;
-      } else {
-        retained.set(key, { environmentId, scope, refCount: 1 });
-        notify();
-      }
-      return Effect.sync(() => {
-        const entry = retained.get(key);
-        if (!entry) return;
-        entry.refCount -= 1;
-        if (entry.refCount <= 0) {
-          retained.delete(key);
-          notify();
-        }
-      });
+      const release = retain(observation.environmentId as EnvironmentId, scope);
+      return Effect.sync(release);
     });
   };
+
+  /** Tells the thread's environment that the user has it on screen, until released. */
+  const viewThread = ({ environmentId, threadId }: ScopedThreadRef) =>
+    retain(environmentId, { type: "thread", threadId });
 
   const layerObserver = Layer.succeed(
     EnvironmentRpcSubscriptionObserver,
@@ -647,6 +656,7 @@ export function makeBackgroundActivity<R>(options: {
     layerObserver,
     layerReporter,
     observeSubscription,
+    viewThread,
     retainedScopes,
     onRetainedScopesChange,
   };

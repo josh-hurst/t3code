@@ -8,6 +8,7 @@ import {
   type BackgroundScope,
   type ClientActivityReportInput,
   type EnvironmentId,
+  type ScopedThreadRef,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -201,6 +202,15 @@ function retainBackgroundScope(environmentId: EnvironmentId, scope: BackgroundSc
       notifyRetainedScopesChanged();
     }
   };
+}
+
+const viewListeners = new Set<() => void>();
+
+/** Tells the thread's environment that the user has it in front of them, until released. */
+export function viewThread({ environmentId, threadId }: ScopedThreadRef): () => void {
+  // Coming to a thread is using the app, also in a pop-out, whose input the reporter never hears.
+  for (const listener of viewListeners) listener();
+  return retainBackgroundScope(environmentId, { type: "thread", threadId });
 }
 
 export function observeBackgroundActivitySubscription(
@@ -607,6 +617,7 @@ export const layer = Layer.effectDiscard(
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         retainedScopeListeners.add(requestReport);
+        viewListeners.add(recordInteraction);
         document.addEventListener("visibilitychange", handleVisibilityChange);
         window.addEventListener("focus", requestReport);
         window.addEventListener("blur", requestReport);
@@ -624,6 +635,7 @@ export const layer = Layer.effectDiscard(
             cancelPendingLookup(environmentId);
           }
           retainedScopeListeners.delete(requestReport);
+          viewListeners.delete(recordInteraction);
           document.removeEventListener("visibilitychange", handleVisibilityChange);
           window.removeEventListener("focus", requestReport);
           window.removeEventListener("blur", requestReport);

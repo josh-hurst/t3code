@@ -139,6 +139,7 @@ describe("runMigrations", () => {
           "tide_research_sessions",
           "tide_research_sessions_by_idea",
           "tide_research_sessions_running",
+          "tide_research_unexplained",
           "tide_research_updates",
           "tide_research_updates_by_thread",
           "tide_run_work",

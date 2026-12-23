@@ -231,6 +231,19 @@ export class DiscoveryStore extends Context.Service<
       projectId: ProjectId,
       news: DiscoveryNews,
     ) => Effect.Effect<boolean, DiscoveryError>;
+    /** Keeps a moment for the lead to explain once the owner looks. */
+    readonly explainLater: (
+      projectId: ProjectId,
+      newsId: string,
+    ) => Effect.Effect<void, DiscoveryError>;
+    /** The moments the lead has not explained yet, oldest first. */
+    readonly unexplained: (
+      projectId: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<DiscoveryNews>, DiscoveryError>;
+    readonly explained: (
+      projectId: ProjectId,
+      newsIds: ReadonlyArray<string>,
+    ) => Effect.Effect<void, DiscoveryError>;
     /** Keeps what a session said here for the machine whose board it works for. */
     readonly keepUpdate: (
       threadId: ThreadId,
@@ -454,6 +467,28 @@ const make = Effect.gen(function* () {
       `;
       if (saved.length > 0) yield* written(projectId);
       return saved.length > 0;
+    }, storage),
+    explainLater: Effect.fn("DiscoveryStore.explainLater")(function* (projectId, newsId) {
+      yield* sql`
+        INSERT INTO tide_research_unexplained (project_id, news_id)
+        VALUES (${projectId}, ${newsId}) ON CONFLICT DO NOTHING
+      `;
+      yield* written(projectId);
+    }, storage),
+    unexplained: Effect.fn("DiscoveryStore.unexplained")(function* (projectId) {
+      const rows = yield* sql<{ readonly payload: string }>`
+        SELECT n.payload_json AS payload FROM tide_research_unexplained u
+        JOIN tide_research_news n ON n.project_id = u.project_id AND n.news_id = u.news_id
+        WHERE u.project_id = ${projectId} ORDER BY n.at, n.rowid
+      `;
+      return rows.flatMap((row) => Option.toArray(decodeNews(row.payload)));
+    }, storage),
+    explained: Effect.fn("DiscoveryStore.explained")(function* (projectId, newsIds) {
+      yield* sql`
+        DELETE FROM tide_research_unexplained
+        WHERE project_id = ${projectId} AND ${sql.in("news_id", newsIds)}
+      `;
+      yield* written(projectId);
     }, storage),
     keepUpdate: Effect.fn("DiscoveryStore.keepUpdate")(function* (threadId, update) {
       const payload = yield* encodeUpdate(update);

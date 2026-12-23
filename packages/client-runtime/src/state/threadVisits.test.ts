@@ -58,6 +58,7 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
   let looking = true;
   const lookingListeners = new Set<() => void>();
   const localVisits: Array<string> = [];
+  const views: Array<"start" | "end"> = [];
   let online = true;
   let pendingResult: Effect.Effect<void, string> | undefined;
   const attempts: Array<VisitThreadInput> = [];
@@ -83,6 +84,10 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
         }),
     },
     markLocalVisit: (_ref, visitedAt) => localVisits.push(visitedAt),
+    onView: () => {
+      views.push("start");
+      return () => views.push("end");
+    },
     looking: {
       current: () => looking,
       subscribe: (onChange) => {
@@ -102,6 +107,7 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
       for (const listener of lookingListeners) listener();
     },
     localVisits,
+    views,
     attempts,
     deferNextVisit: () => {
       const deferred = Deferred.makeUnsafe<void, string>();
@@ -160,6 +166,7 @@ it("records the open without marking anything read, holds after a real look, and
   t.leave(unmount);
   expect(t.visits.slice(2)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(20), held: true }]);
   expect(t.stays).toEqual([{ forMs: 60_000, lookedMs: 45_000 }]);
+  expect(t.views).toEqual(["start", "end", "start", "end"]);
 });
 
 it("holds nothing after a glance, and leaves the watermark where it was when nothing was new", () => {

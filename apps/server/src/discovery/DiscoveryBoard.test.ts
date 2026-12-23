@@ -39,7 +39,8 @@ const makeLayer = (sent: Array<Record<string, unknown>>) =>
         Layer.mock(WorkflowAgents)({}),
         Layer.mock(DiscoveryNotices.DiscoveryNotices)({
           announce: () => Effect.void,
-          ask: () => Effect.void,
+          ask: () => Effect.succeed(true),
+          viewed: () => Stream.make(false),
         }),
         Layer.mock(HostResources.HostResources)({}),
         Layer.mock(ServerEnvironment.ServerEnvironment)({

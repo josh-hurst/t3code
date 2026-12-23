@@ -8,6 +8,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";
+import { viewThread } from "../../lib/backgroundActivityReporter";
 import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
 import { windowLooking } from "../../lib/windowLooking";
 import { useOwnerWindow } from "../../lib/ownerWindow";
@@ -51,6 +52,7 @@ function threadVisitTrackerFor(view: Window) {
     threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
     sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
     visit: threadEnvironment.visit,
+    onView: viewThread,
     markLocalVisit: (ref, visitedAt) =>
       useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
     looking:

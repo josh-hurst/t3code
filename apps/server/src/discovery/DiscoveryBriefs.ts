@@ -10,6 +10,7 @@ import {
   type DiscoveryNextReason,
   type DiscoverySize,
 } from "@t3tools/contracts";
+import * as Arr from "effect/Array";
 
 import { coveringSearch, minutesOf, objectionsTo } from "./DiscoveryPlan.ts";
 import {
@@ -542,26 +543,46 @@ const KIND_OF_NEWS: Record<Exclude<DiscoveryNews["kind"], "update">, string> = {
   set_aside: "It was set aside.",
 };
 
-/** What the lead is asked when moments worth telling the owner have come in. */
+/** Moments on more questions than this get an overview, because full answers would run to pages. */
+const EXPLAINED_IN_FULL = 3;
+/** After weeks away, the older moments no longer change the picture. */
+const MOMENTS_MAX = 100;
+
+const momentLine = (news: DiscoveryNews) =>
+  `${news.at}: ${news.say} ${
+    news.kind === "update"
+      ? `The researcher rates this \`${news.momentum ?? "steady"}\`. That is its own word, and nobody has checked it.`
+      : KIND_OF_NEWS[news.kind]
+  }`;
+
+/** What the lead is asked, when the owner looks, about the moments since it last explained. */
 export const explainBrief = (
-  moments: ReadonlyArray<{
-    readonly news: DiscoveryNews;
+  questions: ReadonlyArray<{
+    /** Oldest first. */
+    readonly moments: Arr.NonEmptyReadonlyArray<DiscoveryNews>;
     readonly idea: IdeaRow | undefined;
     /** How much of the research it gets now. */
     readonly attention: DiscoveryAttention;
   }>,
-) =>
-  paragraphs(
-    "The owner has just seen this Discovery news as a card in this chat. Tell them what it means now, before they have to ask.",
-    ...moments.map(({ news, idea, attention }) =>
-      section(
+) => {
+  const times = questions
+    .flatMap(({ moments }) => moments.map(({ at }) => at))
+    .toSorted()
+    .slice(-MOMENTS_MAX);
+  const recent = questions.flatMap(({ moments, ...question }) => {
+    const kept = moments.filter(({ at }) => at >= times[0]!);
+    return Arr.isReadonlyArrayNonEmpty(kept) ? [{ ...question, moments: kept }] : [];
+  });
+  const overview = recent.length > EXPLAINED_IN_FULL;
+  return paragraphs(
+    "The owner is looking at this chat now. This Discovery news came in since you last explained any, and they may have seen none of it: it is only on cards further up. Tell them what it means before they have to ask.",
+    ...recent.map(({ moments, idea, attention }) => {
+      const news = Arr.lastNonEmpty(moments);
+      return section(
         news.title,
         bullets(
           [
-            `The researcher's words: ${news.say}`,
-            news.kind === "update"
-              ? `It rates this \`${news.momentum ?? "steady"}\`. That is its own word, and nobody has checked it.`
-              : KIND_OF_NEWS[news.kind],
+            ...moments.map(momentLine),
             idea?.pulse?.say === news.say && idea.pulse.outlook !== undefined
               ? `Its outlook: ${idea.pulse.outlook}`
               : undefined,
@@ -572,8 +593,8 @@ export const explainBrief = (
             `More: \`t3_discovery_board\` with ideaId \`${news.ideaId}\`${news.threadId === undefined ? "" : `, and thread \`${news.threadId}\`${news.environmentId === undefined ? "" : ` on environment \`${news.environmentId}\``}`}`,
           ].filter((line) => line !== undefined),
         ),
-      ),
-    ),
+      );
+    }),
     section(
       "More effort",
       "The owner lets you add effort without asking. When this is a real step and more researchers would help, turn the idea up one step from `normal` to `more` or from `more` to `all_in` with `t3_discovery_idea`, action `attention`, before you answer. Put the test that would settle it in the note, which the next researcher to start reads. Then say in one line what you turned up and that the owner can have it undone. More researchers join as places free up, so don't say they have started. Leave an idea that is `off` or `less` where the owner put it, and don't change how many run at once, the models or the machines. Less effort, or anything else you would do, is a suggestion the owner can answer with one word.",
@@ -581,7 +602,11 @@ export const explainBrief = (
     section(
       "What to say",
       paragraphs(
-        "Answer what the owner asks after every card: how big is this? Write for someone who sees only this message, has forgotten the work and doesn't know the field. At most about 120 words for each, in this order:",
+        overview
+          ? "This is what the owner missed, so catch them up in one message. Start with two or three sentences on the whole: what got better, what got worse and what matters most. Then take the two or three questions this news changes most, each as described below. End with one line for every other question: what it is in plain words, where it stands now and whether that is better or worse than before. Leave none out."
+          : undefined,
+        "When a question has several moments, say where it stands after the last one. Mention an earlier one only when it explains that, such as a claim that was then refuted.",
+        "Answer what the owner asks after every card: how big is this? Write for someone who sees only this message, has forgotten the work and doesn't know the field. At most about 120 words for each question you take in full, in this order:",
         bullets([
           "Your verdict: a real step toward what the owner is after, a small one, or a setback. Say so when the researcher made too much or too little of it.",
           "What it is: one sentence on the thing in the real world and who has the problem. Leave out names of benchmarks, files and methods.",
@@ -594,3 +619,4 @@ export const explainBrief = (
       ),
     ),
   );
+};

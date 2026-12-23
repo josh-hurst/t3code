@@ -6,6 +6,7 @@ import {
   type ClientActivityReportInput,
   type HostPowerSnapshot,
   type RpcClientId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   getBackgroundActivityPresetSettings,
@@ -16,7 +17,8 @@ import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
@@ -38,6 +40,8 @@ export class BackgroundPolicy extends Context.Service<
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
     /** Host power and lock state only, for server-owned work that no client lease asks for. */
     readonly shouldRunHostWork: Effect.Effect<boolean>;
+    /** Whether someone has the thread in front of them on any device: now, then each change. */
+    readonly threadViewed: (threadId: ThreadId) => Stream.Stream<boolean>;
   }
 >()("t3/background/BackgroundPolicy") {}
 
@@ -120,6 +124,19 @@ function leaseHasScope(lease: ClientActivityLease, scope: BackgroundScope): bool
   return lease.scopes.some((leaseScope) => scopeKey(leaseScope) === key);
 }
 
+/** A window left open on a thread keeps its scope, so someone also has to have touched it lately. */
+function leaseViewsThread(
+  lease: ClientActivityLease,
+  threadId: ThreadId,
+  now: DateTime.Utc,
+): boolean {
+  return (
+    isLeaseActive(lease, now) &&
+    lease.recentlyInteracted &&
+    leaseHasScope(lease, { type: "thread", threadId })
+  );
+}
+
 function hasThermalPressure(hostPower: HostPowerSnapshot): boolean {
   return hostPower.thermalState === "serious" || hostPower.thermalState === "critical";
 }
@@ -197,7 +214,9 @@ function computeSnapshot(input: {
 export const make = Effect.fn("background.policy.make")(function* () {
   const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
+  const leasesRef = yield* SubscriptionRef.make<ReadonlyMap<string, ClientActivityLease>>(
+    new Map(),
+  );
 
   const backgroundActivitySettings = serverSettings.getSettings.pipe(
     Effect.map(resolveServerBackgroundActivitySettings),
@@ -207,7 +226,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
   const snapshot = Effect.gen(function* () {
     const [hostPower, leases, now, settings] = yield* Effect.all([
       hostPowerMonitor.snapshot,
-      Ref.get(leasesRef),
+      SubscriptionRef.get(leasesRef),
       DateTime.now,
       backgroundActivitySettings,
     ]);
@@ -234,14 +253,16 @@ export const make = Effect.fn("background.policy.make")(function* () {
       updatedAt: now,
       expiresAt,
     };
-    yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease, now));
+    yield* SubscriptionRef.update(leasesRef, (leases) =>
+      upsertClientActivityLease(leases, lease, now),
+    );
   });
 
   const removeRpcClient: BackgroundPolicy["Service"]["removeRpcClient"] = (
     sessionId,
     rpcClientId,
   ) =>
-    Ref.update(leasesRef, (leases) => {
+    SubscriptionRef.update(leasesRef, (leases) => {
       const next = new Map(leases);
       for (const [key, lease] of next) {
         if (lease.sessionId === sessionId && lease.rpcClientId === rpcClientId) {
@@ -263,6 +284,16 @@ export const make = Effect.fn("background.policy.make")(function* () {
     );
   });
 
+  const threadViewed: BackgroundPolicy["Service"]["threadViewed"] = (threadId) =>
+    SubscriptionRef.changes(leasesRef).pipe(
+      Stream.mapEffect((leases) =>
+        Effect.map(DateTime.now, (now) =>
+          [...leases.values()].some((lease) => leaseViewsThread(lease, threadId, now)),
+        ),
+      ),
+      Stream.changes,
+    );
+
   const shouldRunHostWork = Effect.all([
     hostPowerMonitor.snapshot,
     backgroundActivitySettings,
@@ -278,7 +309,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
       Effect.andThen(
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          yield* Ref.update(leasesRef, (leases) => {
+          yield* SubscriptionRef.update(leasesRef, (leases) => {
             const next = new Map(leases);
             for (const [key, lease] of next) {
               if (!isLeaseActive(lease, now)) {
@@ -299,6 +330,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
     shouldRunScopeWork,
     shouldRunOpportunisticWork,
     shouldRunHostWork,
+    threadViewed,
   });
 });
 

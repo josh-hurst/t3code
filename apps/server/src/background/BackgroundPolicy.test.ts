@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   AuthSessionId,
   RpcClientId,
+  ThreadId,
   type HostPowerSnapshot,
   type ClientActivityReportInput,
 } from "@t3tools/contracts";
@@ -9,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -109,6 +111,36 @@ describe("BackgroundPolicy", () => {
       assert.equal(snapshot.leases[0]?.sessionId, AuthSessionId.make("session-2"));
       assert.equal(snapshot.leases[0]?.clientId, "client-2");
     }).pipe(Effect.provide(layerFor(nominalHostPower))),
+  );
+
+  it.effect(
+    "a thread counts as viewed while someone is at it, not while its window is left open",
+    () =>
+      Effect.gen(function* () {
+        const policy = yield* BackgroundPolicy.BackgroundPolicy;
+        const threadId = ThreadId.make("thread-1");
+        const seen = yield* Queue.unbounded<boolean>();
+        yield* policy.threadViewed(threadId).pipe(
+          Stream.runForEach((viewed) => Queue.offer(seen, viewed)),
+          Effect.forkScoped,
+        );
+        const report = (overrides: Partial<ClientActivityReportInput>) =>
+          policy.reportClientActivity(
+            AuthSessionId.make("session-1"),
+            RpcClientId.make(1),
+            makeReport({ scopes: [{ type: "thread", threadId }], ...overrides }),
+          );
+        assert.equal(yield* Queue.take(seen), false);
+        yield* report({});
+        assert.equal(yield* Queue.take(seen), true);
+        yield* report({ recentlyInteracted: false });
+        assert.equal(yield* Queue.take(seen), false);
+        yield* report({});
+        assert.equal(yield* Queue.take(seen), true);
+        // A client that vanished says nothing more; its lease runs out.
+        yield* TestClock.adjust("1 minute");
+        assert.equal(yield* Queue.take(seen), false);
+      }).pipe(Effect.scoped, Effect.provide(layerFor(nominalHostPower))),
   );
 
   it.effect("host work follows host constraints without any client lease", () =>

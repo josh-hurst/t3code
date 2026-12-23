@@ -6,7 +6,9 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Stream from "effect/Stream";
 
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 
@@ -18,11 +20,16 @@ export class DiscoveryNotices extends Context.Service<
      * changes nothing.
      */
     readonly announce: (threadId: ThreadId, news: DiscoveryNews) => Effect.Effect<void>;
-    /** Asks the chat's agent for something. The chat shows the summary and then its answer. */
+    /**
+     * Asks the chat's agent for something. The chat shows the summary and then its answer. False
+     * when it could not be asked and may be later.
+     */
     readonly ask: (
       threadId: ThreadId,
       request: { readonly id: string; readonly summary: string; readonly text: string },
-    ) => Effect.Effect<void>;
+    ) => Effect.Effect<boolean>;
+    /** Whether the owner is looking at a chat: now, then each change. */
+    readonly viewed: (threadId: ThreadId) => Stream.Stream<boolean>;
   }
 >()("t3/discovery/DiscoveryNotices") {}
 
@@ -30,6 +37,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
+  const { threadViewed } = yield* BackgroundPolicy.BackgroundPolicy;
 
   return DiscoveryNotices.of({
     announce: Effect.fn("DiscoveryNotices.announce")(
@@ -78,7 +86,7 @@ const make = Effect.gen(function* () {
     ask: Effect.fn("DiscoveryNotices.ask")(
       function* (threadId, { id, summary, text }) {
         const shell = yield* threads.getThreadShell(threadId);
-        if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return;
+        if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return true;
         yield* threads.dispatch({
           type: "message.dispatch",
           commandId: CommandId.make(`command:discovery:ask:${threadId}:${id}`),
@@ -91,9 +99,13 @@ const make = Effect.gen(function* () {
           createdBy: "agent",
           creationSource: "server",
         });
+        return true;
       },
-      Effect.catchCause((cause) => Effect.logWarning("discovery.ask-failed", { cause })),
+      Effect.catchCause((cause) =>
+        Effect.as(Effect.logWarning("discovery.ask-failed", { cause }), false),
+      ),
     ),
+    viewed: threadViewed,
   });
 });
 
