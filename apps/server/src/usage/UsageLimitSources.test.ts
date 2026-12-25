@@ -34,6 +34,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
+import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as UsageLimitSources from "./UsageLimitSources.ts";
 
@@ -62,6 +63,7 @@ const layerUsageTestEnv = (
     secretResolver,
     Layer.succeed(HttpClient.HttpClient, httpClient),
     NodeCrypto.layer,
+    ProviderRegistryMock.layer(),
   ).pipe(Layer.provideMerge(ServerSettings.layerTest(overrides)));
 
 it.effect("keeps malformed source URLs encodable for config subscribers", () =>

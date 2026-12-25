@@ -4,7 +4,7 @@ import {
   UsageLimitSourceError,
   type UsageLimitSourceConsumeResetCreditInput,
   type ProviderConsumeResetCreditResult,
-  type ProviderDriverKind,
+  ProviderDriverKind,
   type ServerSettings,
   UsageLimitSourceConfig,
   settingsSecretLiteral,
@@ -12,6 +12,7 @@ import {
   type UsageLimitSourceSnapshot,
 } from "@t3tools/contracts";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 import { hubRoutes, windowLimitsModel } from "@t3tools/shared/usageLimits";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -29,10 +30,13 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { resolveSettingsSecrets } from "../secrets/settingsSecretValue.ts";
 import * as Settings from "../serverSettings.ts";
 import { makeCliproxyApi } from "./cliproxyApi.ts";
+
+const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 
 const decodeHttpQuotaJson = Schema.decodeUnknownEffect(Schema.fromJsonString(HttpQuotaResponse));
 const decodeHttpQuotaResponse = Effect.fn("UsageLimitSources.decodeHttpQuotaResponse")(function* (
@@ -172,7 +176,20 @@ const HUB_AUTOMATIC_READ_INTERVAL_MS = 5 * 60_000;
 
 /** @public */
 export const make = Effect.gen(function* () {
-  const api = yield* makeCliproxyApi;
+  const providers = yield* ProviderRegistry.ProviderRegistry;
+  const api = yield* makeCliproxyApi(
+    Effect.map(providers.getProviders, (all) =>
+      all.reduce<string | null>(
+        (newest, { driver, version }) =>
+          driver === CLAUDE_DRIVER &&
+          version &&
+          (!newest || compareSemverVersions(version, newest) > 0)
+            ? version
+            : newest,
+        null,
+      ),
+    ),
+  );
   const http = yield* HttpClient.HttpClient;
   const settingsService = yield* Settings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;

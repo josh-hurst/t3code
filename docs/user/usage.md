@@ -53,7 +53,7 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 - **In chat**: Run `/usage` (or the older `/usage-limits`) in the composer to see the current model's limits and the thread's cost, working time, and token use, including cache hit rate, without running the agent or adding to its context. Cost is what the provider reported, or an estimate at API rates. For providers not under **Usage → Limits**, the provider's own `/usage` runs instead. To keep limits in view on web and desktop, enable **Settings → Appearance → Thread details → Usage limits**. Drag the grip at an item's left edge to move it on the thread details card.
 - **What's using your limits?** (Claude): The `/usage` panel shows, for the last 24 hours or 7 days, how much usage ran above 150k tokens of context, came from subagent-heavy sessions, ran with four or more sessions active, or came from sessions active eight hours or more, then the subagents, MCP servers, and skills that used the most. Shares are weighted by estimated API cost and overlap, so they do not add up to 100%. They cover Claude Code history on the environment's machine, not claude.ai.
 - **Thread cost and tokens** (thread details card, on by default): Shows the same thread totals as `/usage`. For Claude and Codex it also estimates the thread's share of the weekly limit: its share of everything the provider spent on this machine since the window began, applied to the percentage used.
-- **Reset credits**: Click an account segment/row to inspect plan details and redeem banked Codex/Claude reset credits via **Use reset** (Claude resets unavailable on macOS Keychain logins).
+- **Reset credits**: Click an account segment/row to inspect plan details and redeem banked Codex/Claude reset credits via **Use reset** (Claude resets on macOS Keychain logins need a hub).
 - **Provider notes**:
   - **OpenCode**: OpenCode 2 servers with usage reporting show Go allowances and Console budgets for the connected workspace. Local servers can also report Go usage from a Go API key (`OPENCODE_API_KEY`).
   - **Grok Build**: Reports monthly Auto + API quotas via `CURSOR_AUTH_TOKEN` or default-endpoint sign-in/`CURSOR_API_KEY`.
@@ -64,7 +64,7 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 ## Connect a CLIProxyAPI hub
 
-Open **Settings → Providers → Usage providers → Add hub**, choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.
+Open **Settings → Providers → Usage providers → Add hub**, choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex and Claude **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.
 
 ## Connect an HTTP quota source
 

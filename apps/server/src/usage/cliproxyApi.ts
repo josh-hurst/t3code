@@ -22,9 +22,11 @@ import {
   HttpClientResponse,
 } from "effect/http";
 
+import { compareSemverVersions } from "@t3tools/shared/semver";
 import { windowLimitsModel } from "@t3tools/shared/usageLimits";
 import { transportErrorCode, UNTRUSTED_CERTIFICATE_CODES } from "../httpClientErrors.ts";
 import { codexPlanLabel } from "../provider/CodexProvider.ts";
+import * as ClaudeResetCredits from "../provider/claudeResetCredits.ts";
 import { codexRateLimitsToLimits } from "../provider/codexUsageLimits.ts";
 import { claudeUsageResponseToLimits } from "../provider/claudeUsageLimits.ts";
 import {
@@ -94,7 +96,12 @@ const ClaudeWindow = Schema.Struct({
 });
 const ClaudeProfile = Schema.Struct({
   organization: Schema.optional(
-    Schema.NullOr(Schema.Struct({ rate_limit_tier: Schema.optional(Schema.String) })),
+    Schema.NullOr(
+      Schema.Struct({
+        uuid: Schema.optional(Schema.String),
+        rate_limit_tier: Schema.optional(Schema.String),
+      }),
+    ),
   ),
 });
 const CLAUDE_PLAN_LABELS = new Map([
@@ -105,6 +112,7 @@ const CLAUDE_PLAN_LABELS = new Map([
 const ClaudeUsage = Schema.Struct({
   five_hour: Schema.optional(Schema.NullOr(ClaudeWindow)),
   seven_day: Schema.optional(Schema.NullOr(ClaudeWindow)),
+  cedar_ember: Schema.optional(Schema.Unknown),
   spend: Schema.optional(Schema.Unknown),
   extra_usage: Schema.optional(
     Schema.NullOr(
@@ -243,6 +251,10 @@ const decodeConsumeResponse = Schema.decodeUnknownEffect(
   ),
 );
 
+const decodeClaudeClaim = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(ClaudeResetCredits.ClaimResponse),
+);
+
 const CODEX_BASE = "https://chatgpt.com/backend-api/wham";
 const CREDIT_URL = `${CODEX_BASE}/rate-limit-reset-credits`;
 
@@ -276,7 +288,7 @@ type HubCall = (
 type HubReading = Omit<UsageLimitSourceAccount, "id" | "driver">;
 interface HubProvider {
   readonly driver: ProviderDriverKind;
-  readonly header: (account: AuthFile) => Record<string, string>;
+  readonly header: (account: AuthFile, claudeVersion: string) => Record<string, string>;
   readonly read: (input: {
     readonly account: AuthFile;
     readonly call: HubCall;
@@ -406,62 +418,80 @@ const CODEX_HUB: HubProvider = {
 };
 
 const GROK_CLI_VERSION = "1.0.77";
+// Used until a newer installed Claude is known; Claude refuses resets to CLIs it considers old.
+const CLAUDE_CLI_VERSION = "2.1.358";
+const CLAUDE_PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
+
+/**
+ * A grant keeps its id across several resets, so the displayed credit also carries how many were
+ * left: retries of one redemption share a request id, and the next reset gets its own.
+ */
+const claudeHubCreditId = (grant: { readonly id: string; readonly resets_left: number }) =>
+  `${grant.id}:${grant.resets_left}`;
+
+const CLAUDE_HUB: HubProvider = {
+  driver: ProviderDriverKind.make("claudeAgent"),
+  header: (_account, claudeVersion) => ({
+    Authorization: "Bearer $TOKEN$",
+    "Content-Type": "application/json",
+    "anthropic-beta": "oauth-2025-04-20",
+    // The OAuth usage endpoint can return 429 without a Claude Code user agent.
+    "User-Agent": ClaudeResetCredits.claudeCliUserAgent(claudeVersion),
+  }),
+  read: Effect.fnUntraced(function* ({ account, call, checkedAt }) {
+    const usage = yield* decodeClaudeUsage(
+      yield* call(`${ClaudeResetCredits.CLAUDE_USAGE_URL}?cedar_ember=1`),
+    );
+    const plan = yield* call(CLAUDE_PROFILE_URL).pipe(
+      Effect.flatMap(decodeClaudeProfile),
+      Effect.map(
+        (profile) =>
+          CLAUDE_PLAN_LABELS.get(profile.organization?.rate_limit_tier ?? "") ??
+          "Claude Subscription",
+      ),
+      Effect.orElseSucceed(() => "Claude Subscription"),
+    );
+    const model_scoped = (usage.limits ?? []).flatMap((limit) =>
+      limit.kind === "weekly_scoped" && limit.scope?.model && typeof limit.percent === "number"
+        ? [
+            {
+              display_name: limit.scope.model.display_name,
+              utilization: limit.percent,
+              resets_at: limit.resets_at ?? null,
+            },
+          ]
+        : [],
+    );
+    const rateLimits = {
+      five_hour: usage.five_hour ?? null,
+      seven_day: usage.seven_day ?? null,
+      model_scoped,
+      spend: usage.spend,
+      extra_usage: usage.extra_usage ?? null,
+    };
+    const resetCredits = ClaudeResetCredits.claudeResetCreditsToContract(
+      usage.cedar_ember,
+      DateTime.toEpochMillis(yield* DateTime.now),
+      claudeHubCreditId,
+    );
+    return {
+      ...listedIdentity(account),
+      plan,
+      usageLimits: {
+        ...claudeUsageResponseToLimits({
+          checkedAt,
+          response: { rate_limits_available: true, rate_limits: rateLimits },
+        }).limits,
+        ...(resetCredits ? { resetCredits } : {}),
+      },
+    };
+  }),
+};
 
 // Keyed by the auth-files `provider`; accounts of any other provider are skipped.
 const HUB_PROVIDERS = new Map<string, HubProvider>([
   ["codex", CODEX_HUB],
-  [
-    "claude",
-    {
-      driver: ProviderDriverKind.make("claudeAgent"),
-      header: () => ({
-        Authorization: "Bearer $TOKEN$",
-        "anthropic-beta": "oauth-2025-04-20",
-        // The OAuth usage endpoint can return 429 without a Claude Code user agent.
-        "User-Agent": "claude-code/2.1.273",
-      }),
-      read: Effect.fnUntraced(function* ({ account, call, checkedAt }) {
-        const usage = yield* decodeClaudeUsage(
-          yield* call("https://api.anthropic.com/api/oauth/usage"),
-        );
-        const plan = yield* call("https://api.anthropic.com/api/oauth/profile").pipe(
-          Effect.flatMap(decodeClaudeProfile),
-          Effect.map(
-            (profile) =>
-              CLAUDE_PLAN_LABELS.get(profile.organization?.rate_limit_tier ?? "") ??
-              "Claude Subscription",
-          ),
-          Effect.orElseSucceed(() => "Claude Subscription"),
-        );
-        const model_scoped = (usage.limits ?? []).flatMap((limit) =>
-          limit.kind === "weekly_scoped" && limit.scope?.model && typeof limit.percent === "number"
-            ? [
-                {
-                  display_name: limit.scope.model.display_name,
-                  utilization: limit.percent,
-                  resets_at: limit.resets_at ?? null,
-                },
-              ]
-            : [],
-        );
-        const rateLimits = {
-          five_hour: usage.five_hour ?? null,
-          seven_day: usage.seven_day ?? null,
-          model_scoped,
-          spend: usage.spend,
-          extra_usage: usage.extra_usage ?? null,
-        };
-        return {
-          ...listedIdentity(account),
-          plan,
-          usageLimits: claudeUsageResponseToLimits({
-            checkedAt,
-            response: { rate_limits_available: true, rate_limits: rateLimits },
-          }).limits,
-        };
-      }),
-    },
-  ],
+  ["claude", CLAUDE_HUB],
   [
     "xai",
     {
@@ -484,9 +514,17 @@ const HUB_PROVIDERS = new Map<string, HubProvider>([
   ],
 ]);
 
-export const makeCliproxyApi = Effect.gen(function* () {
+export const makeCliproxyApi = Effect.fn("makeCliproxyApi")(function* (
+  installedClaudeVersion: Effect.Effect<string | null>,
+) {
   const client = yield* HttpClient.HttpClient;
   const digest = yield* Digest.Digest;
+
+  const claudeVersion = Effect.map(installedClaudeVersion, (installed) =>
+    installed && compareSemverVersions(installed, CLAUDE_CLI_VERSION) > 0
+      ? installed
+      : CLAUDE_CLI_VERSION,
+  );
 
   const management = Effect.fn("CliproxyApi.management")(function* (
     hub: CliproxyHub,
@@ -567,7 +605,8 @@ export const makeCliproxyApi = Effect.gen(function* () {
     provider: HubProvider,
   ) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    const call: HubCall = (url, data) => apiCall(hub, account, provider.header(account), url, data);
+    const header = provider.header(account, yield* claudeVersion);
+    const call: HubCall = (url, data) => apiCall(hub, account, header, url, data);
     const reading = yield* provider.read({ account, call, checkedAt }).pipe(
       Effect.catch((error) =>
         Effect.succeed({
@@ -654,6 +693,56 @@ export const makeCliproxyApi = Effect.gen(function* () {
     };
   });
 
+  const requestIdFor = (accountKey: string, creditId: string) =>
+    creditRedeemRequestId(accountKey, creditId).pipe(Effect.provideService(Digest.Digest, digest));
+
+  const redeemCodex = Effect.fn("CliproxyApi.redeemCodex")(function* (
+    account: AuthFile,
+    call: HubCall,
+    creditId: string,
+  ) {
+    const body = yield* call(`${CREDIT_URL}/consume`, {
+      redeem_request_id: yield* requestIdFor(
+        account.id_token?.chatgpt_account_id ?? account.id,
+        creditId,
+      ),
+      credit_id: creditId,
+    });
+    const response = yield* decodeConsumeResponse(body);
+    return (
+      {
+        reset: "reset",
+        nothing_to_reset: "nothingToReset",
+        no_credit: "noCredit",
+        already_redeemed: "alreadyRedeemed",
+      } as const
+    )[response.code];
+  });
+
+  const redeemClaude = Effect.fn("CliproxyApi.redeemClaude")(
+    function* (_account: AuthFile, call: HubCall, creditId: string) {
+      const profile = yield* decodeClaudeProfile(yield* call(CLAUDE_PROFILE_URL));
+      const organization = profile.organization?.uuid?.trim();
+      if (!organization) {
+        return yield* new UsageLimitSourceError({
+          detail: "The hub could not read this account's Claude organization.",
+        });
+      }
+      const claim = yield* ClaudeResetCredits.claudeResetClaim({
+        organization,
+        // A native reading of the same account names the grant without a count.
+        grantId: creditId.split(":", 1)[0]!,
+        requestId: yield* requestIdFor(organization, creditId),
+      });
+      const response = yield* decodeClaudeClaim(yield* call(claim.url, claim.body));
+      return yield* ClaudeResetCredits.claudeClaimOutcome(response.result);
+    },
+    Effect.catchTags({
+      ClaudeResetCreditError: (error) =>
+        Effect.fail(new UsageLimitSourceError({ detail: error.message })),
+    }),
+  );
+
   const consume = Effect.fn("CliproxyApi.consume")(function* (
     hub: CliproxyHub,
     accountId: string,
@@ -661,33 +750,16 @@ export const makeCliproxyApi = Effect.gen(function* () {
   ): Effect.fn.Return<ProviderConsumeResetCreditResult, UsageLimitSourceError> {
     const operation = Effect.gen(function* () {
       const account = (yield* authFiles(hub)).find((account) => account.id === accountId);
-      if (!account || account.disabled || account.provider !== "codex") {
+      const provider = account && !account.disabled ? HUB_PROVIDERS.get(account.provider) : null;
+      if (!account || (provider !== CODEX_HUB && provider !== CLAUDE_HUB)) {
         return yield* new UsageLimitSourceError({
-          detail: "The Codex hub account is missing or disabled.",
+          detail: "The hub account is missing, disabled or has no resets to redeem.",
         });
       }
-      const body = yield* apiCall(
-        hub,
-        account,
-        CODEX_HUB.header(account),
-        `${CREDIT_URL}/consume`,
-        {
-          redeem_request_id: yield* creditRedeemRequestId(
-            account.id_token?.chatgpt_account_id ?? account.id,
-            creditId,
-          ).pipe(Effect.provideService(Digest.Digest, digest)),
-          credit_id: creditId,
-        },
-      );
-      const response = yield* decodeConsumeResponse(body);
-      const outcome = (
-        {
-          reset: "reset",
-          nothing_to_reset: "nothingToReset",
-          no_credit: "noCredit",
-          already_redeemed: "alreadyRedeemed",
-        } as const
-      )[response.code];
+      const header = provider.header(account, yield* claudeVersion);
+      const call: HubCall = (url, data) => apiCall(hub, account, header, url, data);
+      const redeem = provider === CLAUDE_HUB ? redeemClaude : redeemCodex;
+      const outcome = yield* redeem(account, call, creditId);
       if (outcome !== "reset" && outcome !== "alreadyRedeemed") return { outcome };
       const cleared = yield* management(hub, "reset-quota", {
         auth_index: account.auth_index,

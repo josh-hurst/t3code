@@ -61,6 +61,7 @@ function fixture(
     }>;
     upstream?: (request: RequestBody) => { status: number; body: unknown; delayMs?: number };
     cooldownStatus?: number;
+    claudeVersion?: string;
     models?: (name: string) => Response;
   } = {},
 ) {
@@ -126,7 +127,7 @@ function fixture(
   );
   return {
     requests,
-    api: makeCliproxyApi.pipe(
+    api: makeCliproxyApi(Effect.succeed(options.claudeVersion ?? null)).pipe(
       Effect.provideService(HttpClient.HttpClient, http),
       Effect.provide(NodeCrypto.layer),
     ),
@@ -143,7 +144,7 @@ describe("CLIProxyAPI hub failures", () => {
         if (init?.redirect === "error") throw new TypeError("fetch failed");
         return Response.json({ files: [] });
       };
-      const api = yield* makeCliproxyApi.pipe(
+      const api = yield* makeCliproxyApi(Effect.succeed(null)).pipe(
         Effect.provide(FetchHttpClient.layer),
         Effect.provideService(FetchHttpClient.Fetch, fetch),
         Effect.provide(NodeCrypto.layer),
@@ -305,7 +306,7 @@ describe("CLIProxyAPI built-in management API", () => {
           request.url?.endsWith("/profile")
             ? { status, body: { organization: { rate_limit_tier: tier } } }
             : {
-                status: request.header?.["User-Agent"]?.startsWith("claude-code/") ? 200 : 429,
+                status: request.header?.["User-Agent"]?.startsWith("claude-cli/") ? 200 : 429,
                 body: {
                   five_hour: { utilization: 10, resets_at: null },
                   seven_day: { utilization: 50, resets_at: "2099-01-01T00:00:00Z" },
@@ -387,6 +388,60 @@ describe("CLIProxyAPI built-in management API", () => {
           .filter((request) => request.path.endsWith("/reset-quota"))
           .map((request) => request.body?.auth_index),
       ).toEqual(["b", "b"]);
+    }),
+  );
+
+  it.effect("offers and redeems each kind of banked Claude reset as the installed CLI", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1788710400000);
+      const test = fixture({
+        claudeVersion: "9.0.0",
+        accounts: [{ id: "claude.json", auth_index: "c", provider: "claude" }],
+        upstream: (request) => ({
+          status: 200,
+          body: request.url?.endsWith("/profile")
+            ? { organization: { uuid: "org-1" } }
+            : request.url?.endsWith("/reset_rate_limits")
+              ? { result: "reset" }
+              : {
+                  seven_day: { utilization: 35, resets_at: "2099-01-01T00:00:00Z" },
+                  cedar_ember: {
+                    eligible: true,
+                    next_grant_id: "weekly",
+                    grants: [
+                      { id: "weekly", resets_left: 2, usable_now: true, type: "weekly" },
+                      { id: "fable", resets_left: 1, usable_now: true, gives_back_weekly: true },
+                    ],
+                  },
+                },
+        }),
+      });
+      const api = yield* test.api;
+      const { accounts: result } = yield* api.readAccounts(config);
+      expect(result[0]?.usageLimits.resetCredits).toMatchObject({
+        availableCount: 3,
+        nextCreditId: "weekly:2",
+        options: [
+          { creditId: "weekly:2", label: "Weekly reset", availableCount: 2 },
+          { creditId: "fable:1", label: "Fable reset", availableCount: 1 },
+        ],
+      });
+      // One retry of the first reset, then the grant's second reset.
+      for (const creditId of ["weekly:2", "weekly:2", "weekly:1"]) {
+        expect(yield* api.consume(config, "claude.json", creditId)).toEqual({ outcome: "reset" });
+      }
+      const claims = test.requests.filter((request) =>
+        request.body?.url?.endsWith("/organizations/org-1/reset_rate_limits"),
+      );
+      expect(claims.map((request) => request.body?.header?.["User-Agent"])).toEqual(
+        Array(3).fill("claude-cli/9.0.0 (external, cli)"),
+      );
+      expect(claims[0]?.body?.data).toContain('"grant_id":"weekly"');
+      expect(claims[1]?.body?.data).toBe(claims[0]?.body?.data);
+      expect(claims[2]?.body?.data).not.toBe(claims[0]?.body?.data);
+      expect(test.requests.filter((request) => request.path.endsWith("/reset-quota"))).toHaveLength(
+        3,
+      );
     }),
   );
 
