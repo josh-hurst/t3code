@@ -211,6 +211,25 @@ function Share({ count, total }: { readonly count: number; readonly total: numbe
   );
 }
 
+export function AgentCount({ count }: { readonly count: number }) {
+  const gt = useGT();
+  return count === 0
+    ? gt`Nobody at work`
+    : gt`${plural({ count }, { one: part`1 agent`, other: part`${{ count }} agents` })}`;
+}
+
+/** What to call a machine that agents of `here` work on. Undefined is `here` itself. */
+export function useMachineName(here: EnvironmentId, running: ReadonlyArray<DiscoveryRunning>) {
+  const gt = useGT();
+  const linked = useLinkedEnvironments(here);
+  const identities = useEnvironmentIdentities();
+  return (id: EnvironmentId | undefined) =>
+    identities.find((one) => one.environmentId === (id ?? here))?.label ??
+    (id === undefined ? gt`This machine` : linked.get(id)) ??
+    running.find((row) => row.environmentId === id)?.machine ??
+    gt`Linked machine`;
+}
+
 function MachineLoad({ load }: { readonly load: DiscoveryMachineLoad }) {
   const gt = useGT();
   const cpu = load.cpuUsedPercent === null ? null : Math.round(load.cpuUsedPercent);
@@ -248,7 +267,6 @@ function Branch({
   readonly extra?: ReactNode;
   readonly place: Place;
 }) {
-  const gt = useGT();
   const { agents, count } = branch;
   return (
     <section className="overflow-hidden rounded-xl border bg-card">
@@ -260,9 +278,7 @@ function Branch({
         {extra}
         <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground tabular-nums">
           <Share count={count} total={total} />
-          {count === 0
-            ? gt`Nobody at work`
-            : gt`${plural({ count }, { one: part`1 agent`, other: part`${{ count }} agents` })}`}
+          <AgentCount count={count} />
         </span>
       </h3>
       {agents.length > 0 ? (
@@ -292,14 +308,7 @@ export function DiscoveryAgents({
 }) {
   const gt = useGT();
   const [by, setBy] = useState<"machine" | "topic">("machine");
-  const here = actions.environmentId;
-  const linked = useLinkedEnvironments(here);
-  const identities = useEnvironmentIdentities();
-  const machineName = (id: EnvironmentId | undefined) =>
-    identities.find((one) => one.environmentId === (id ?? here))?.label ??
-    (id === undefined ? gt`This machine` : linked.get(id)) ??
-    running.find((row) => row.environmentId === id)?.machine ??
-    gt`Linked machine`;
+  const machineName = useMachineName(actions.environmentId, running);
   const occupied =
     by === "machine"
       ? discoveryAgentsByMachine(running, machines)

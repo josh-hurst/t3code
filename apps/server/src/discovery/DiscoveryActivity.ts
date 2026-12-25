@@ -14,7 +14,6 @@ import {
   ThreadId,
   ThreadProgress,
 } from "@t3tools/contracts";
-import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -26,6 +25,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
@@ -38,7 +38,6 @@ const REFRESH = Duration.seconds(15);
 const BATCH = Duration.millis(250);
 const LINK_TIMEOUT = Duration.seconds(5);
 const LOAD_REFRESH = Duration.minutes(1);
-const THIS_MACHINE = "";
 
 const { environmentId: _environmentId, ...load } = DiscoveryMachineLoad.fields;
 const RemoteMachine = Schema.Struct({ machine: Schema.optionalKey(Schema.Struct(load)) });
@@ -86,49 +85,52 @@ const make = Effect.gen(function* () {
   const store = yield* DiscoveryStore;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const relay = yield* PeerThreadRelay.PeerThreadRelay;
+  const links = yield* PeerLinks.PeerLinks;
   const peers = yield* PeerMcpClient.PeerMcpClient;
   const host = yield* HostResources.HostResources;
 
-  const loads = yield* Cache.make({
-    capacity: 32,
-    timeToLive: LOAD_REFRESH,
-    lookup: (machine: string): Effect.Effect<DiscoveryMachineLoad | undefined> => {
-      if (machine === THIS_MACHINE) {
-        return host.read.pipe(
-          Effect.map((now) => ({
-            cpuCount: now.cpuCount,
-            cpuUsedPercent:
-              now.cpuUtilization === null ? null : Math.round(now.cpuUtilization * 100),
-            memoryAvailableGb: gigabytes(now.availableMemoryBytes),
-            memoryTotalGb: gigabytes(now.totalMemoryBytes),
-          })),
-        );
-      }
-      const environmentId = EnvironmentId.make(machine);
-      return peers
-        .call({
-          environmentId,
-          tool: "t3_environment_read",
-          arguments: {},
-          limits: { runtimeMode: "approval-required", interactionMode: "default" },
-          success: RemoteMachine,
-        })
-        .pipe(
-          Effect.timeout(LINK_TIMEOUT),
-          Effect.map(({ machine: now }) => now && { ...now, environmentId }),
-          Effect.orElseSucceed(() => undefined),
-        );
-    },
-  });
-  const machinesOf = (running: ReadonlyArray<DiscoveryRunning>) =>
-    Effect.forEach(
-      new Set([
-        THIS_MACHINE,
-        ...running.flatMap((row) => (row.unreachable ? [] : (row.environmentId ?? []))),
-      ]),
-      (machine) => Cache.get(loads, machine),
-      { concurrency: "unbounded" },
-    ).pipe(Effect.map((all) => all.flatMap((machine) => machine ?? [])));
+  const loadHere = host.read.pipe(
+    Effect.map((now): DiscoveryMachineLoad => ({
+      cpuCount: now.cpuCount,
+      cpuUsedPercent: now.cpuUtilization === null ? null : Math.round(now.cpuUtilization * 100),
+      memoryAvailableGb: gigabytes(now.availableMemoryBytes),
+      memoryTotalGb: gigabytes(now.totalMemoryBytes),
+    })),
+  );
+  const loadThere = (environmentId: EnvironmentId) =>
+    peers
+      .call({
+        environmentId,
+        tool: "t3_environment_read",
+        arguments: {},
+        limits: { runtimeMode: "approval-required", interactionMode: "default" },
+        success: RemoteMachine,
+      })
+      .pipe(
+        Effect.timeout(LINK_TIMEOUT),
+        Effect.map(({ machine }): ReadonlyArray<DiscoveryMachineLoad> =>
+          machine === undefined ? [] : [{ ...machine, environmentId }],
+        ),
+        Effect.orElseSucceed((): ReadonlyArray<DiscoveryMachineLoad> => []),
+      );
+  /** This machine first, then each linked one that answers. */
+  const readLoads = links.names.pipe(
+    Effect.orElseSucceed(() => []),
+    Effect.flatMap((linked) =>
+      Effect.all(
+        [
+          loadHere,
+          Effect.forEach(linked, (link) => loadThere(link.environmentId), {
+            concurrency: "unbounded",
+          }),
+        ],
+        {
+          concurrency: "unbounded",
+        },
+      ),
+    ),
+    Effect.map(([here, there]) => [here, ...there.flat()]),
+  );
 
   const read = Effect.fn("DiscoveryActivity.read")(
     function* (projectId: ProjectId) {
@@ -389,8 +391,13 @@ const make = Effect.gen(function* () {
         // What came in during a read is one batch, so a busy project is read no faster than this.
         Stream.chunks,
         Stream.mapEffect(() => Effect.andThen(Effect.sleep(BATCH), read(projectId))),
-        Stream.mapEffect((running) =>
-          machinesOf(running).pipe(Effect.map((machines) => ({ running, machines }))),
+        // Apart from the list, so a linked machine that is asleep never holds the list up.
+        Stream.zipLatestWith(
+          Stream.tick(LOAD_REFRESH).pipe(
+            Stream.mapEffect(() => readLoads),
+            Stream.prepend<ReadonlyArray<DiscoveryMachineLoad>>([[]]),
+          ),
+          (running, machines) => ({ running, machines }),
         ),
         Stream.changesWith((before, after) => Equal.equals(before, after)),
       ),

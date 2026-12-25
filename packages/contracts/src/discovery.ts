@@ -430,7 +430,7 @@ export const DiscoveryRunning = Schema.Struct({
 });
 export type DiscoveryRunning = typeof DiscoveryRunning.Type;
 
-/** How busy a machine that has agents at work is. */
+/** How busy a machine is. */
 export const DiscoveryMachineLoad = Schema.Struct({
   /** Absent for this one. */
   environmentId: Schema.optionalKey(EnvironmentId),
@@ -443,6 +443,7 @@ export type DiscoveryMachineLoad = typeof DiscoveryMachineLoad.Type;
 
 export const DiscoveryRunningResult = Schema.Struct({
   running: Schema.Array(DiscoveryRunning),
+  /** This one and each linked one that answered. Empty until they are read. */
   machines: Schema.Array(DiscoveryMachineLoad),
 });
 export type DiscoveryRunningResult = typeof DiscoveryRunningResult.Type;

@@ -262,7 +262,7 @@ function ProjectBoard({
               </DialogPanel>
             </>
           ) : view === "machines" ? (
-            <DiscoveryMachines environmentId={environmentId} />
+            <DiscoveryMachines environmentId={environmentId} projectId={projectId} />
           ) : view === "add" ? (
             <AddIdea actions={actions} close={close} />
           ) : editable ? (

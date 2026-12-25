@@ -1,15 +1,22 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  type DiscoveryRunningResult,
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "../peer/PeerThreadRelay.ts";
 import Research from "../persistence/ForkMigrations/012_TideResearch.ts";
@@ -47,6 +54,7 @@ const makeLayer = (sent: Array<Record<string, unknown>>) =>
           getEnvironmentId: Effect.succeed(EnvironmentId.make("here")),
         }),
         Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
+        Layer.mock(PeerLinks.PeerLinks)({}),
         Layer.mock(PeerMcpClient.PeerMcpClient)({
           call: ({ arguments: input }) =>
             Effect.sync(() => {
@@ -365,4 +373,68 @@ describe("DiscoveryBoard", () => {
       assert.strictEqual((yield* board.read(projectId)).ideas.length, 3);
     }).pipe(Effect.provide(layer)),
   );
+
+  it.effect("lists who is at work before every linked machine has answered", () => {
+    const [awake, asleep] = [EnvironmentId.make("awake"), EnvironmentId.make("asleep")];
+    const load = {
+      cpuCount: 8,
+      cpuUsedPercent: 50,
+      memoryAvailableGb: 4,
+      memoryTotalGb: 16,
+    };
+    return Effect.gen(function* () {
+      const activity = yield* DiscoveryActivity.DiscoveryActivity;
+      const seen = yield* Queue.unbounded<DiscoveryRunningResult>();
+      yield* activity.watch(projectId).pipe(
+        Stream.runForEach((result) => Queue.offer(seen, result)),
+        Effect.forkScoped,
+      );
+      // Less in all than the sleeping machine is given to answer.
+      yield* TestClock.adjust("250 millis").pipe(Effect.repeat({ times: 15 }));
+      assert.deepEqual(yield* Queue.take(seen), { running: [], machines: [] });
+      yield* TestClock.adjust("5 seconds");
+      assert.deepEqual((yield* Queue.take(seen)).machines, [
+        { cpuCount: 4, cpuUsedPercent: 25, memoryAvailableGb: 2, memoryTotalGb: 8 },
+        { ...load, environmentId: awake },
+      ]);
+    }).pipe(
+      Effect.provide(
+        DiscoveryActivity.layer.pipe(
+          Layer.provide(DiscoveryStore.layer),
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.mock(HostResources.HostResources)({
+                read: Effect.succeed({
+                  sampledAt: 0,
+                  cpuCount: 4,
+                  cpuUtilization: 0.25,
+                  availableMemoryBytes: 2e9,
+                  totalMemoryBytes: 8e9,
+                }),
+              }),
+              Layer.mock(PeerLinks.PeerLinks)({
+                names: Effect.succeed([
+                  { environmentId: asleep, label: "Asleep" },
+                  { environmentId: awake, label: "Awake" },
+                ]),
+              }),
+              Layer.mock(PeerMcpClient.PeerMcpClient)({
+                call: ({ environmentId }) =>
+                  environmentId === asleep
+                    ? Effect.never
+                    : Effect.succeed({ machine: load } as never),
+              }),
+              Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
+              Layer.mock(ThreadManagement.ThreadManagementService)({
+                streamDomainEvents: Stream.never,
+              }),
+              NodeCrypto.layer,
+            ),
+          ),
+          Layer.provideMerge(SqlitePersistence.layerMemory),
+        ),
+      ),
+      Effect.scoped,
+    );
+  });
 });
