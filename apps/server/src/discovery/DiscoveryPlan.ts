@@ -43,6 +43,8 @@ const WORTH_WAITING_MS = 2 * HOUR_MS;
 
 /** A partial result this big is claimed by itself before its idea is given up. */
 const SALVAGE_LEVEL = 3;
+/** What is left of a claim beside the closest published work has to matter this much. */
+const LEFT_LEVEL = 3;
 /** From this level on, two readers have to agree. */
 const TWO_READERS_LEVEL = 5;
 
@@ -82,7 +84,10 @@ export interface IdeaPlan {
   readonly surplus: ReadonlyArray<SessionRow>;
 }
 
-type Idea = Pick<StoredIdea, "size" | "ending" | "waiting" | "reopenedAt" | "attentionAt">;
+type Idea = Pick<
+  StoredIdea,
+  "size" | "byOwner" | "ending" | "waiting" | "reopenedAt" | "attentionAt"
+>;
 
 const WORK_OUTCOMES = new Set(["result", "progress", "nothing", "dead", "blocked"]);
 const isWork = (session: SessionRow) => session.kind === "work" || session.kind === "linked";
@@ -115,9 +120,22 @@ const hoursOf = (sessions: ReadonlyArray<SessionRow>, now: number) =>
 const modelsOf = (sessions: ReadonlyArray<SessionRow | undefined>) =>
   sessions.flatMap((session) => (session?.model === undefined ? [] : [session.model]));
 
+const LIMIT_WORDS = /\b(usage|rate|session|weekly) limit|limit (reached|resets)|hit your limit/i;
+/** Whether a usage limit ended it, which says nothing about the work. */
+export const hitLimit = ({
+  failure,
+  limitUntil,
+  outcome,
+}: Pick<SessionRow, "failure" | "limitUntil" | "outcome">) =>
+  outcome === "failed" && (limitUntil !== undefined || LIMIT_WORDS.test(failure ?? ""));
+/** Whether too little was done in it to wait for its model while another is free. */
+export const isShort = (session: SessionRow, now: number) =>
+  minutesOf(session, now) < WORTH_WAITING_MINUTES;
+
 /**
  * A move after the sessions of its kind that ended without a report. One error is picked up in the
- * same thread, a second goes to another model, and a run of them rests the idea for a while.
+ * same thread, a second goes to another model, and a run of them rests the idea for a while. What a
+ * usage limit cut off goes on in its thread, however often the limit gets in the way.
  */
 function afterFailures(
   move: SessionMove,
@@ -138,21 +156,26 @@ function afterFailures(
   }
   const last = failures[0];
   if (last === undefined) return move;
-  const goOn = (reason: DiscoveryNextReason): SessionMove => ({ ...move, reason, continues: last });
+  const goOn = (from: SessionRow): SessionMove => ({ ...move, reason: "retry", continues: from });
   if (last.outcome === "stopped") {
-    return last.threadId === undefined ? move : goOn("retry");
+    return last.threadId === undefined ? move : goOn(last);
   }
-  const failed = failures.filter((session) => session.outcome === "failed");
-  const worthIt = minutesOf(last, now) >= WORTH_WAITING_MINUTES && last.threadId !== undefined;
-  if (last.limitUntil !== undefined) {
-    const left = at(last.limitUntil) - now;
-    if (worthIt && left <= 0) return goOn("retry");
-    if (worthIt && left <= WORTH_WAITING_MS) {
-      return { do: "wait", waiting: { on: "limit", until: last.limitUntil } };
+  if (hitLimit(last)) {
+    // The thread that got furthest, and of several that did not the first.
+    const cut = failures
+      .filter((session) => hitLimit(session) && session.threadId !== undefined)
+      .toReversed()
+      .toSorted((left, right) => minutesOf(right, now) - minutesOf(left, now))[0];
+    if (cut !== undefined) {
+      const until = last.limitUntil;
+      const left = at(until) - now;
+      return until !== undefined && left > 0 && left <= WORTH_WAITING_MS && !isShort(cut, now)
+        ? { do: "wait", waiting: { on: "limit", until } }
+        : { ...goOn(cut), avoid: [...modelsOf([cut]), ...move.avoid] };
     }
-  } else if (failed.length === 1 && last.threadId !== undefined) {
-    return goOn("retry");
   }
+  const failed = failures.filter((session) => session.outcome === "failed" && !hitLimit(session));
+  if (failed.length === 1 && last.threadId !== undefined) return goOn(last);
   if (failed.length >= FAILURES) {
     const rest = Math.min(12, 2 ** (failed.length - FAILURES)) * HOUR_MS;
     const until = at(last.endedAt) + rest;
@@ -171,17 +194,50 @@ function afterFailures(
   return { ...fresh, avoid: [...modelsOf(failed), ...move.avoid] };
 }
 
+/** Whether published work leaves too little of a claim to go on with it. */
+const leavesLittle = (search: SessionRow | undefined) => {
+  const left = search?.outcome === "close" ? priorReportOf(search)?.left : undefined;
+  return left !== undefined && left.level < LEFT_LEVEL;
+};
+
+/**
+ * The search of published work that covers a claim. A repair keeps the main answer, so the search
+ * for the claim before it still counts, unless its author gives another answer or that search is
+ * what sent the author on.
+ */
+export function searchFor(sessions: ReadonlyArray<SessionRow>, claim: SessionRow) {
+  const searches = sessions.filter(reported("prior"));
+  const claims = sessions.filter(
+    (session) =>
+      reportedWork(session) &&
+      session.outcome === "result" &&
+      threadOf(session) === threadOf(claim) &&
+      at(session.endedAt) <= at(claim.endedAt),
+  );
+  for (const [index, one] of claims.toReversed().entries()) {
+    const verdict = workReportOf(one)?.verdict;
+    if (verdict?.outcome !== "result") return undefined;
+    const search = searches.findLast((session) => session.about === verdict.statement);
+    if (search !== undefined) {
+      const sentOn = index > 0 && (search.outcome === "known" || leavesLittle(search));
+      return sentOn ? undefined : search;
+    }
+    if (verdict.newAnswer === true || one.reason === "narrow" || one.reason === "salvage") break;
+  }
+  return undefined;
+}
+
 /** The checks a claimed result still needs, or what they found. */
 function afterResult(
   idea: Idea,
   sessions: ReadonlyArray<SessionRow>,
   works: ReadonlyArray<SessionRow>,
   claim: SessionRow,
+  wanted: number,
   now: number,
 ): { readonly moves: ReadonlyArray<Move>; readonly checks: DiscoveryChecks } {
   const claimed = at(claim.endedAt);
   const verdict = workReportOf(claim)?.verdict;
-  const statement = verdict?.outcome === "result" ? verdict.statement : undefined;
   const level =
     (verdict?.outcome === "result" ? verdict.size.level : undefined) ?? idea.size?.level ?? 0;
   const needed = level >= TWO_READERS_LEVEL ? 2 : 1;
@@ -190,8 +246,7 @@ function afterResult(
       reported("check")(session) && at(session.startedAt) >= claimed && isAbout(session, claim),
   );
   const passed = readings.filter((session) => session.outcome === "holds").length;
-  const searches = sessions.filter(reported("prior"));
-  const search = searches.findLast((session) => session.about === statement);
+  const search = searchFor(sessions, claim);
   const checks: DiscoveryChecks = {
     passed,
     needed,
@@ -206,41 +261,49 @@ function afterResult(
       now,
     );
   const author = modelsOf([claim]);
+  const claims = works.filter(
+    (session) => threadOf(session) === threadOf(claim) && session.outcome === "result",
+  ).length;
+  const backToAuthor = (reason: "narrow" | "repair") =>
+    claims >= CLAIMS
+      ? move({ kind: "work", reason: "fresh", avoid: author })
+      : move({ kind: "work", reason, continues: claim, avoid: author });
 
-  if (readings.some((session) => session.outcome !== "holds")) {
-    const claims = works.filter(
-      (session) => threadOf(session) === threadOf(claim) && session.outcome === "result",
-    ).length;
+  if (leavesLittle(search)) {
+    // What the owner asked for or turned up, and what has had little time, goes on past it instead.
+    const early = hoursOf(works, now) < hoursBeforeGivingUp(idea.size?.level);
     return {
       checks,
       moves: [
-        claims >= CLAIMS
-          ? move({ kind: "work", reason: "fresh", avoid: author })
-          : move({ kind: "work", reason: "repair", continues: claim, avoid: author }),
+        idea.byOwner === true || wanted > 1 || early
+          ? backToAuthor("narrow")
+          : { do: "end", how: "set_aside", reason: search?.headline ?? "" },
       ],
     };
+  }
+  if (readings.some((session) => session.outcome !== "holds")) {
+    return { checks, moves: [backToAuthor("repair")] };
   }
   if (search?.outcome === "known") {
     return {
       checks,
       moves: [
-        searches.filter((session) => session.outcome === "known").length > 1
+        sessions.filter((session) => session.outcome === "known").length > 1
           ? { do: "end", how: "known", reason: search.headline ?? "" }
           : move({ kind: "work", reason: "narrow", continues: claim, avoid: author }),
       ],
     };
   }
-  const moves: Array<Move> = [];
+  // Most claims turn out to be close to something published, so nobody reads one before that is known.
+  if (search === undefined) {
+    return { checks, moves: [move({ kind: "prior", reason: "prior", avoid: author })] };
+  }
   if (passed < needed) {
     // With two models, the second reader is the author's model in a fresh thread: its blind spots
     // differ more from the first reader's than a second reading by that same reader.
-    const readers = modelsOf(readings);
-    moves.push(move({ kind: "check", reason: "check", avoid: [...readers, ...author] }));
+    const avoid = [...modelsOf(readings), ...author];
+    return { checks, moves: [move({ kind: "check", reason: "check", avoid })] };
   }
-  if (search === undefined) {
-    moves.push(move({ kind: "prior", reason: "prior", avoid: author }));
-  }
-  if (moves.length > 0) return { checks, moves };
   const written = sessions.findLast(
     (session) => reported("write")(session) && at(session.startedAt) >= claimed,
   );
@@ -410,6 +473,8 @@ function laneMove(
 const closed = (lane: Lane, move: Move) =>
   lane.sessions.at(-1)?.outcome === "stopped" ||
   lane.last?.outcome === "blocked" ||
+  // Its claim left nothing to see through.
+  lane.last?.outcome === "result" ||
   move.do === "end" ||
   (move.do === "session" &&
     (move.reason === "second_opinion" ||
@@ -421,16 +486,17 @@ function standingClaim(
   idea: Idea,
   current: ReadonlyArray<SessionRow>,
   lanes: ReadonlyArray<Lane>,
+  wanted: number,
   now: number,
 ) {
   const works = current.filter(reportedWork);
   return lanes
     .flatMap((lane) => {
       if (lane.last?.outcome !== "result") return [];
-      const next = afterResult(idea, current, works, lane.last, now);
+      const next = afterResult(idea, current, works, lane.last, wanted, now);
       const [move] = next.moves;
-      // Found to be known already, an extra lane leaves the idea to the others.
-      if (lane.id !== undefined && move?.do === "end" && move.how === "known") return [];
+      // With nothing new in its claim, an extra lane leaves the idea to the others.
+      if (lane.id !== undefined && move?.do === "end" && move.how !== "found") return [];
       const contested = move?.do === "session" && move.kind === "work";
       return [{ ...next, lane, claimedAt: at(lane.last.endedAt), late: lane.busy || contested }];
     })
@@ -532,7 +598,7 @@ export function planIdea(
   const running = sessions.filter((session) => session.endedAt === undefined);
   const working = running.filter(isWork);
   const lanes = lanesOf(current);
-  const claim = standingClaim(idea, current, lanes, now);
+  const claim = standingClaim(idea, current, lanes, wanted, now);
   const checks = claim?.checks;
   const passed = checks !== undefined && checks.passed >= checks.needed && checks.isNew === true;
   const plan = (state: DiscoveryState, moves: ReadonlyArray<Move>): IdeaPlan => ({
@@ -595,25 +661,23 @@ const isAbout = (session: SessionRow, claim: SessionRow) => {
   );
 };
 
-/** What a researcher is told to repair, taken from the readings of the claim it made. */
-export const objectionsTo = (sessions: ReadonlyArray<SessionRow>, claim: SessionRow) =>
-  sessions
+/** What readers of a claim found: what takes its main answer away, and what only needs correcting. */
+export const objectionsTo = (sessions: ReadonlyArray<SessionRow>, claim: SessionRow) => {
+  const reports = sessions
     .filter(
       (session) =>
         session.kind === "check" &&
         at(session.startedAt) >= at(claim.endedAt) &&
         isAbout(session, claim),
     )
-    .flatMap((session) => {
-      const verdict = checkReportOf(session)?.verdict;
-      return verdict === undefined || verdict.outcome === "holds" ? [] : verdict.objections;
-    });
-
-/** The search that found a claim published already. */
-export const coveringSearch = (sessions: ReadonlyArray<SessionRow>, claim: SessionRow) =>
-  priorReportOf(
-    sessions.findLast((session) => session.outcome === "known" && isAbout(session, claim)),
-  );
+    .flatMap((session) => checkReportOf(session) ?? []);
+  return {
+    objections: reports.flatMap(({ verdict }) =>
+      verdict.outcome === "holds" ? [] : verdict.objections,
+    ),
+    corrections: reports.flatMap(({ corrections = [] }) => corrections),
+  };
+};
 
 export interface Turn {
   readonly idea: Pick<StoredIdea, "byOwner" | "firstAt" | "size" | "createdAt">;

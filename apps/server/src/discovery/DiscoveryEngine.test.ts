@@ -85,7 +85,12 @@ const reports = {
     verdict: { outcome: "gaps", objections: [{ where: "Step 2", problem: "It skips zero." }] },
     size,
   },
-  holds: { ...told, verdict: { outcome: "holds", weakest: "Step 3." }, size },
+  holds: {
+    ...told,
+    verdict: { outcome: "holds", weakest: "Step 3." },
+    corrections: [{ where: "Table 2", problem: "It adds up to 41." }],
+    size,
+  },
   isNew: { ...told, verdict: { outcome: "new" }, closest: "Nothing close.", sources: [] },
   written: {
     headline: "Every even one works.",
@@ -270,14 +275,13 @@ it.effect("sees a claimed result through to found without anyone approving a ste
     assert.strictEqual(work.input.model?.model, "opus");
     assert.include(work.input.prompt, "Find something true.");
 
-    // The claim is read by the other model and searched for at the same time.
+    // Once nobody seems to have published the claim, the other model reads it.
     yield* end(work, reports.result);
-    const checks = [yield* next, yield* next];
-    const check = ofKind(checks, "check");
+    yield* end(ofKind([yield* next], "prior"), reports.isNew);
+    const check = ofKind([yield* next], "check");
     assert.strictEqual(check.input.model?.model, "astra");
     assert.include(check.input.prompt, "Every even one works.");
     assert.notInclude(check.input.prompt, "Plain words.");
-    yield* end(ofKind(checks, "prior"), reports.isNew);
     yield* end(check, reports.gaps);
 
     // Its own author repairs it, in the thread that knows the argument.
@@ -292,6 +296,7 @@ it.effect("sees a claimed result through to found without anyone approving a ste
 
     const write = yield* next;
     assert.strictEqual(write.input.origin.step, "write");
+    assert.include(write.input.prompt, "It adds up to 41.");
     yield* end(write, reports.written);
     const found = yield* until((idea) => idea.state === "found");
     assert.strictEqual(found.ending?.how, "found");
@@ -419,8 +424,12 @@ it.effect(
       yield* TestClock.adjust("9 minutes");
       assert.strictEqual(turns.size, 4);
       assert.strictEqual((yield* store.board(projectId))?.trouble?.why, "limits");
+      // One goes first again. Once it stays alive, everyone resumes where they were cut off.
       yield* TestClock.adjust("1 minute");
-      assert.isAbove(turns.size, 4);
+      assert.strictEqual(turns.size, 5);
+      yield* TestClock.adjust("2 minutes");
+      const resumed = Array.from(yield* Queue.takeAll(started), (turn) => turn.input.thread);
+      assert.sameMembers(resumed, [first.threadId, second.threadId, third.threadId]);
     }).pipe(Effect.scoped),
 );
 

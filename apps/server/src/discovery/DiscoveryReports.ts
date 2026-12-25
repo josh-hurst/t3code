@@ -55,16 +55,28 @@ const Partial = Schema.Struct({
     "The best result so far that would be worth having even if the rest never works out.",
 });
 
-const WorkVerdict = Schema.Union([
-  Schema.Struct({
-    outcome: Schema.Literal("result"),
-    statement: text(
-      6_000,
-      "The result, stated exactly and completely enough to be judged without your notes.",
-    ),
-    size: Size,
-    weakest: text(1_000, "The step or number most likely to be wrong, and why you believe it."),
-  }),
+const Result = Schema.Struct({
+  outcome: Schema.Literal("result"),
+  statement: Schema.String,
+  size: Size,
+  weakest: text(1_000, "The step or number most likely to be wrong, and why you believe it."),
+  newAnswer: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Only after a repair: true when the main answer is now a different one, so that published work is searched again. Leave it out when the same answer was corrected, narrowed or shortened.",
+    }),
+  ),
+});
+/** Short, because a reader has to test every sentence of it. Older reports have longer ones. */
+const ShortResult = Schema.Struct({
+  ...Result.fields,
+  statement: text(
+    1_500,
+    "The main answer first, in one or two sentences. Then only the numbers, conditions and comparisons that answer needs, exact enough to be judged without your notes. A reader tests every sentence, so everything else stays in the files.",
+  ),
+});
+
+const OtherVerdicts = [
   Schema.Struct({
     outcome: Schema.Literal("progress"),
     next: text(1_500, "The move you would make next."),
@@ -100,7 +112,7 @@ const WorkVerdict = Schema.Union([
       }),
     ),
   }),
-]);
+] as const;
 
 export const Momentum = DiscoveryMomentum.annotate({
   description:
@@ -112,7 +124,7 @@ export const Outlook = text(
 );
 
 export const WorkReport = Schema.Struct({
-  verdict: WorkVerdict,
+  verdict: Schema.Union([Result, ...OtherVerdicts]),
   headline: Headline,
   momentum: Schema.optionalKey(Momentum),
   outlook: Schema.optionalKey(Outlook),
@@ -146,7 +158,20 @@ export const WorkReport = Schema.Struct({
 });
 export type WorkReport = typeof WorkReport.Type;
 
+const Points = Schema.Array(
+  Schema.Struct({
+    where: text(400, "The place in the text."),
+    problem: text(2_000, "What is wrong or missing there, with the counterexample if any."),
+  }),
+);
+
+const Answer = text(
+  600,
+  "The main answer the claim gives to the question, in one or two sentences of your own, with what it is better than. Side numbers, extra comparisons and advice are not part of it.",
+);
+
 export const CheckReport = Schema.Struct({
+  answer: Schema.optionalKey(Answer),
   verdict: Schema.Union([
     Schema.Struct({
       outcome: Schema.Literal("holds"),
@@ -154,20 +179,28 @@ export const CheckReport = Schema.Struct({
     }),
     Schema.Struct({
       outcome: Schema.Literals(["gaps", "wrong"]),
-      objections: Schema.Array(
-        Schema.Struct({
-          where: text(400, "The place in the text."),
-          problem: text(2_000, "What is wrong or missing there, with the counterexample if any."),
-        }),
-      ).check(Schema.isMinLength(1)),
+      objections: Points.check(Schema.isMinLength(1)).annotate({
+        description: "Only what takes the main answer away or leaves it unproven.",
+      }),
     }),
   ]),
+  corrections: Schema.optionalKey(
+    Points.annotate({
+      description:
+        "Everything else that is wrong, missing or overstated, and leaves the main answer standing. The author corrects it before the result is written up.",
+    }),
+  ),
   headline: Headline,
   learned: Learned,
   size: Size,
   files: Files,
 });
 export type CheckReport = typeof CheckReport.Type;
+
+const Left = Size.annotate({
+  description:
+    "How much what is left of the claim matters beside the closest work, on the scale in the brief: only what it does that nobody else already does, not the question as a whole.",
+});
 
 export const PriorReport = Schema.Struct({
   verdict: Schema.Struct({ outcome: Schema.Literals(["new", "close", "known"]) }),
@@ -178,6 +211,7 @@ export const PriorReport = Schema.Struct({
     "The closest published work, with a link, and exactly how it differs or that it covers this.",
   ),
   sources: Schema.Array(Schema.String).annotate({ description: "Links, the closest first." }),
+  left: Schema.optionalKey(Left),
 });
 export type PriorReport = typeof PriorReport.Type;
 
@@ -224,10 +258,15 @@ const SortReport = Schema.Struct({
 });
 
 const schemas = {
-  // Reports from before researchers said how it goes are still read.
-  work: Schema.Struct({ ...WorkReport.fields, momentum: Momentum, outlook: Outlook }),
-  check: CheckReport,
-  prior: PriorReport,
+  // Asked for from now on. Reports from before without them are still read.
+  work: Schema.Struct({
+    ...WorkReport.fields,
+    verdict: Schema.Union([ShortResult, ...OtherVerdicts]),
+    momentum: Momentum,
+    outlook: Outlook,
+  }),
+  check: Schema.Struct({ ...CheckReport.fields, answer: Answer }),
+  prior: Schema.Struct({ ...PriorReport.fields, left: Left }),
   write: WriteReport,
   scout: ScoutReport,
   sort: SortReport,
@@ -295,6 +334,7 @@ export const reportForReader = (report: unknown): DiscoveryReport | undefined =>
   const tried = [
     ...pairs(raw["tried"], "approach", "result"),
     ...pairs(raw["objections"], "where", "problem"),
+    ...pairs(raw["corrections"], "where", "problem"),
   ];
   const files = strings(raw["files"]);
   const sources = strings(raw["sources"]);

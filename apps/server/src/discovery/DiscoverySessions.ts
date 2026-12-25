@@ -107,6 +107,7 @@ export const make = Effect.gen(function* () {
       reason: session.reason ?? "start",
       continues,
       about: session.about,
+      lane: session.lane,
       line: session.lane === undefined ? undefined : lanes.indexOf(session.lane) + 2,
       asked: (yield* store.needs(projectId)).filter((need) => need.ideaId === idea.id),
       now: Date.parse(session.startedAt),

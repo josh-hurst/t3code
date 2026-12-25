@@ -28,6 +28,9 @@ interface Past {
   readonly verdict?: Record<string, unknown>;
   readonly about?: string;
   readonly limitUntil?: string;
+  readonly failure?: string;
+  /** How much a search left of the claim. */
+  readonly left?: number;
   readonly running?: boolean;
   readonly lane?: string;
   /** Started together with the entry before it. */
@@ -43,6 +46,7 @@ const verdicts: Partial<Record<DiscoveryOutcome, Record<string, unknown>>> = {
   blocked: { who: "others", what: "A reply." },
   holds: { weakest: "Step 3." },
   gaps: { objections: [{ where: "Step 3", problem: "It does not follow." }] },
+  close: {},
 };
 
 /** Sessions one after another, each ending as it says. */
@@ -71,6 +75,7 @@ function history(...past: ReadonlyArray<Past>): {
       ...(entry.lane === undefined ? {} : { lane: entry.lane }),
       ...(entry.about === undefined ? {} : { about: entry.about }),
       ...(entry.limitUntil === undefined ? {} : { limitUntil: entry.limitUntil }),
+      ...(entry.failure === undefined ? {} : { failure: entry.failure }),
       ...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
       ...(verdict === undefined
         ? {}
@@ -80,6 +85,9 @@ function history(...past: ReadonlyArray<Past>): {
               headline: `headline ${index}`,
               learned: "Something.",
               ...(kind === "check" ? { size: size(4), files: [] } : { tried: [], files: [] }),
+              ...(entry.left === undefined
+                ? {}
+                : { closest: "A patent.", sources: [], left: size(entry.left) }),
             } as never,
           }),
     };
@@ -114,6 +122,8 @@ const claim = "Every graph has one.";
 const first = { outcome: "result" } as const;
 const read = { kind: "check", outcome: "holds", model: "model-b", thread: "reader" } as const;
 const searched = { kind: "prior", outcome: "new", model: "model-b", about: claim } as const;
+const close = { ...searched, outcome: "close" } as const;
+const cutOff = { outcome: "failed", failure: "Claude API rate limit reached." } as const;
 
 describe("DiscoveryPlan", () => {
   it.each<[string, ReadonlyArray<string>, Partial<StoredIdea>, ...ReadonlyArray<Past>]>([
@@ -187,10 +197,54 @@ describe("DiscoveryPlan", () => {
       { outcome: "progress", model: "model-b", thread: "two" },
     ],
     [
-      "a result is read by another model while published work is searched",
-      ["check · check · not model-a", "prior · prior · not model-a"],
+      "published work is searched before anyone reads a result",
+      ["prior · prior · not model-a"],
       {},
       first,
+    ],
+    [
+      "a result that is not published is read by another model",
+      ["check · check · not model-a"],
+      {},
+      first,
+      searched,
+    ],
+    [
+      "a result that published work leaves little of is set aside",
+      ["end · set_aside"],
+      {},
+      { ...first, minutes: 5 * HOUR },
+      { ...close, left: 2 },
+    ],
+    [
+      "an idea that had little time goes on past published work first",
+      ["work · narrow · in one · not model-a"],
+      {},
+      first,
+      { ...close, left: 2 },
+    ],
+    [
+      "a result that is still worth having beside published work is read",
+      ["check · check · not model-a"],
+      {},
+      first,
+      { ...close, left: 3 },
+    ],
+    [
+      "what the owner asked for goes on past published work",
+      ["work · narrow · in one · not model-a"],
+      { byOwner: true },
+      first,
+      { ...close, left: 2 },
+    ],
+    [
+      "what went on past published work is searched for again",
+      ["prior · prior · not model-a"],
+      { byOwner: true },
+      first,
+      { ...close, left: 2 },
+      { outcome: "failed", reason: "narrow" },
+      { ...first, reason: "retry", verdict: { ...verdicts["result"], statement: "All have two." } },
     ],
     [
       "the author repairs what the reader found",
@@ -201,13 +255,26 @@ describe("DiscoveryPlan", () => {
       { ...read, outcome: "gaps" },
     ],
     [
-      "a repaired claim is read again, and searched again only if it changed",
+      "a repaired claim is read again but not searched for again",
       ["check · check · not model-a"],
       {},
       first,
       searched,
       { ...read, outcome: "gaps" },
-      { ...first, reason: "repair" },
+      { ...first, reason: "repair", verdict: { ...verdicts["result"], statement: "Most have." } },
+    ],
+    [
+      "a repair that gives another answer is searched for again",
+      ["prior · prior · not model-a"],
+      {},
+      first,
+      searched,
+      { ...read, outcome: "gaps" },
+      {
+        ...first,
+        reason: "repair",
+        verdict: { ...verdicts["result"], statement: "None has.", newAnswer: true },
+      },
     ],
     [
       "the author's thread is left once its claims keep failing",
@@ -297,10 +364,18 @@ describe("DiscoveryPlan", () => {
       { outcome: "failed", minutes: 3 * HOUR, limitUntil: "2026-12-22T04:00:00.000Z" },
     ],
     [
-      "a usage limit days away moves on",
-      ["work · fresh · not model-a"],
+      "a usage limit days away leaves the thread to whoever is free",
+      ["work · retry · in one · not model-a"],
       {},
       { outcome: "failed", minutes: 3 * HOUR, limitUntil: "2026-12-26T00:00:00.000Z" },
+    ],
+    [
+      "however often a limit gets in the way, the thread that got furthest goes on",
+      ["work · retry · in one · not model-a"],
+      {},
+      { ...cutOff, minutes: 5 * HOUR },
+      { ...cutOff, minutes: 0, reason: "retry" },
+      ...["two", "three", "four"].map((thread) => ({ ...cutOff, minutes: 0, thread })),
     ],
     [
       "a session someone stopped is picked up in place once it may go on",
@@ -365,9 +440,9 @@ describe("DiscoveryPlan", () => {
       { ...second, outcome: "progress" },
     ],
     [
-      "a claim is checked while the other goes on, and nobody new joins",
+      "a claim is seen through while the other goes on, and nobody new joins",
       3,
-      ["check · check · not model-b", "prior · prior · not model-b"],
+      ["prior · prior · not model-b"],
       busy,
       { ...second, outcome: "result", beside: true },
     ],

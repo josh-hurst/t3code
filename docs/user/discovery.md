@@ -76,13 +76,14 @@ In the sidebar, a flame or a lightning bolt means a big moment you have not seen
 
 ## What happens to an idea
 
-A session keeps going until it has a result, or can say what it tried and why nothing is left. Its report decides the next step:
+The first session on an idea spends about an hour finding out who already does it, how far a simple method gets and who would want the answer. Then a session keeps going until it has a result, or can say what it tried and why nothing is left. Its report decides the next step:
 
-- **A result** goes to another session that tries to break it, and to one that searches for earlier work. If the check finds a gap, the author repairs it and it is checked again. Only then is it written up and listed as verified.
+- **A result** first goes to a session that searches for earlier work, then to one that tries to break it. If the main answer does not stand, the author repairs it and it is checked again. Smaller mistakes are corrected in the write-up without another check. Only then is it listed as verified.
+- **A result with little left beside published work** is set aside, and the board says why. An idea of your own, one set to **More** or **All in**, or one that has had only a few hours goes on past the published work instead.
 - **Progress** is continued in the same thread, and later in a fresh one that starts from the notes.
 - **Nothing left to try** is not believed right away. The same thread is asked to go on, then another model starts fresh with the full record. An idea with more at stake gets more hours before it is given up.
 - **Dead** has to survive another model that tries to overturn it.
-- **A failed session** is retried. If a model has reached its usage limit, another one takes over, or the session waits for the reset.
+- **A failed session** is retried. One that a usage limit cut off goes on in the same thread once the limit allows it. If hardly any work was done yet, another model can take over.
 
 None of these steps asks for your approval.
 

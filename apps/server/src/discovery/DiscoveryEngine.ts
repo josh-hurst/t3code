@@ -42,7 +42,9 @@ import { newIdea } from "./discoveryIdeas.ts";
 import { DiscoveryNotices } from "./DiscoveryNotices.ts";
 import {
   compareTurns,
+  hitLimit,
   type IdeaPlan,
+  isShort,
   minutesOf,
   pickResearcher,
   planIdea,
@@ -80,7 +82,10 @@ const LISTEN = Duration.minutes(1);
 const SAID_ALREADY_MS = 15 * MINUTE_MS;
 /** While the owner stays in the chat, moments that come soon after an explanation share the next. */
 const BETWEEN_EXPLANATIONS = Duration.minutes(10);
-const LIMIT_WORDS = /\b(usage|rate|session|weekly) limit|limit (reached|resets)|hit your limit/i;
+/** A usage limit is tried again at least this often, because one short session finds out. */
+const LIMIT_REST_MINUTES = 30;
+/** A session alive this long after a rest shows that its model answers again. */
+const ANSWERS_MS = 2 * MINUTE_MS;
 // Claude's generic 429, either from the linked thread or the workflow result.
 const CLAUDE_LIMIT = /^(?:failed: )?Claude API rate limit reached\. Try again later\.$/i;
 
@@ -132,9 +137,10 @@ interface Unavailable {
 
 interface Cooldown extends Unavailable {
   readonly since: number;
+  readonly until: number;
   readonly failures: number;
-  /** Only this failed session can resume early, through its existing provider. */
-  readonly retryFor?: string;
+  /** When the one session started that tries again before the others. */
+  readonly trying?: number;
 }
 
 /** What keeps a whole board from starting anything: whatever lifts first. */
@@ -646,24 +652,20 @@ const make = Effect.gen(function* () {
       return;
     }
     const failure = ended.failure ?? "";
-    const limited = ended.limitUntil !== undefined || LIMIT_WORDS.test(failure);
+    const limited = hitLimit(ended);
     if (started && !limited && (ended.minutes ?? 0) >= QUICK_MINUTES) return;
-    // A linked Claude router may have another subscription ready. Let the planner
-    // retry one thread while the others wait. Never shorten an explicit reset.
-    const retry =
+    // A linked Claude router may have another subscription ready, so one session tries right away.
+    const routed =
       previous === undefined &&
       started &&
-      ended.researcher.model.instanceId === "claude-hub" &&
+      ended.researcher.model.instanceId.startsWith("claude-hub") &&
       ended.environmentId !== undefined &&
-      ended.threadId !== undefined &&
-      ended.reason !== "retry" &&
-      ended.limitUntil === undefined &&
       CLAUDE_LIMIT.test(failure);
     const failures = (previous?.failures ?? 0) + 1;
-    const rest = Math.min(120, 5 * 2 ** (failures - 1)) * MINUTE_MS;
+    const longest = limited ? LIMIT_REST_MINUTES : 120;
+    const rest = routed ? 0 : Math.min(longest, 5 * 2 ** (failures - 1)) * MINUTE_MS;
     resting.set(key, {
       since: now,
-      ...(retry ? { retryFor: ended.id } : {}),
       failures,
       why: limited ? "limits" : "errors",
       until: Date.parse(timeOr(ended.limitUntil, now + rest)),
@@ -717,6 +719,11 @@ const make = Effect.gen(function* () {
       endedAt: undefined,
     };
     yield* store.saveSession(projectId, session);
+    const key = session.researcher && researcherKey(session.researcher);
+    const rest = key === undefined ? undefined : resting.get(key);
+    if (key !== undefined && rest !== undefined) {
+      resting.set(key, { ...rest, trying: Date.parse(session.startedAt) });
+    }
     yield* FiberMap.run(following, session.id, follow(projectId, session.id));
     yield* attend(projectId, [session]);
     return session;
@@ -725,9 +732,14 @@ const make = Effect.gen(function* () {
   const availability = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     const known = yield* providers.getProviders;
+    for (const [key, { trying }] of resting) {
+      if (trying !== undefined && trying + ANSWERS_MS <= now) resting.delete(key);
+    }
     return (researcher: DiscoveryResearcher): Unavailable | undefined => {
       const rest = resting.get(researcherKey(researcher));
-      if (rest?.until !== undefined && rest.until > now) return rest;
+      if (rest !== undefined && rest.until > now) return rest;
+      // One session goes first, or all of them would run into the same limit again.
+      if (rest?.trying !== undefined) return { ...rest, until: rest.trying + ANSWERS_MS };
       // A linked machine's accounts are its own. Its sessions say when they hit a limit.
       if (researcher.machine !== undefined) return undefined;
       const provider = known.find((entry) => entry.instanceId === researcher.model.instanceId);
@@ -820,14 +832,14 @@ const make = Effect.gen(function* () {
       return picked;
     };
     /** Whether a thread can go on: its researcher is still wanted, and free or free soon. */
-    const threadOf = (from: SessionRow | undefined, retry: boolean) => {
+    const threadOf = (from: SessionRow | undefined) => {
       if (from?.threadId === undefined || from.researcher === undefined) return "gone";
       const key = researcherKey(from.researcher);
       if (!researchers.some((one) => researcherKey(one) === key)) return "gone";
       // A provider can move a thread to another model by itself, which nobody chose for this.
       if (from.model !== undefined && from.model !== from.researcher.model.model) return "gone";
       const missing = unavailable(from.researcher);
-      if (missing === undefined || (retry && resting.get(key)?.retryFor === from.id)) return "free";
+      if (missing === undefined) return "free";
       if (missing.until === undefined || missing.until - now > WAIT_FOR_AUTHOR_MS) return "gone";
       held.push(missing);
       return "soon";
@@ -854,8 +866,10 @@ const make = Effect.gen(function* () {
     for (const { idea, move, claim } of turns) {
       if (free <= 0) break;
       const { continues: from } = move;
-      const thread = threadOf(from, move.reason === "retry");
-      if (thread === "soon") continue;
+      const thread = threadOf(from);
+      // Little is lost by starting over what had hardly begun, if another model is free for it.
+      const movable = move.reason === "retry" && from !== undefined && isShort(from, now);
+      if (thread === "soon" && !movable) continue;
       const goesOn = thread === "free";
       const machine = machineOf(idea, byIdea.get(idea.id) ?? []);
       const researcher = goesOn ? from?.researcher : pick(machine, move.avoid);

@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 
-import { coveringSearch, minutesOf, objectionsTo } from "./DiscoveryPlan.ts";
+import { isShort, minutesOf, objectionsTo, searchFor } from "./DiscoveryPlan.ts";
 import {
   checkReportOf,
   priorReportOf,
@@ -149,6 +149,17 @@ const HOW_TO_WORK = bullets([
   "Use the tools available in this project. Keep private inputs local and work within the research goal.",
 ]);
 
+/** Most ideas that came to nothing failed on one of these, usually found out after a day of work. */
+const FIRST_HOUR = paragraphs(
+  "Before you build anything large, spend about an hour on three questions:",
+  [
+    "1. Who already does this? Search papers, patents and what is on sale for anything that does the same job, also under other names.",
+    "2. How far does the simplest way get? Try a plain rule, an ordinary tool or the usual practice on a small real case. That is what your result has to beat.",
+    "3. Who would use the answer or pay for it, and is what is left after 1 and 2 worth enough to them?",
+  ].join("\n"),
+  "Put the answers at the top of `NOTES.md`, with links and numbers, and make them your first update. Then aim at what is left: where the others stop is where your work starts. Something similar or low odds are no reason to stop. Report `dead` this early only when a source or a measurement settles it: `known` when someone already does the whole job, `too_small` when the simple way gets nearly all of the gain.",
+);
+
 const FILES = (idea: IdeaRow, line: number | undefined) =>
   `Keep everything in \`${folder(idea, line)}/\`, and keep \`${folder(idea, line)}/NOTES.md\` current as you go: what was tried, where it broke, what is established, what to try next. A later session may start from that file alone. Other sessions work in this checkout at the same time, so change nothing outside that folder and don't switch branches.`;
 
@@ -160,7 +171,7 @@ const SHARE = bullets([
 
 const WORK_REPORT = [
   bullets([
-    "`result`: you have the complete answer, or a result that stands by itself and is ready for someone who will try to break it.",
+    "`result`: you have the complete answer, or a result that stands by itself and is ready for someone who will try to break it. Claim one main answer and only what it needs. Everything else you found belongs in the notes.",
     "`progress`: the work is moving and more time would help. You go on in this thread. If you are waiting for a long computation, set `resumeAt` and end the turn, and you are woken then.",
     "`nothing`: you worked through every approach you could think of.",
     "`dead`: something decisive ends it. That is a counterexample, a proof, a measurement, or a source that already has it. An argument that it is unlikely is not decisive.",
@@ -178,7 +189,8 @@ export interface BriefInput {
   readonly continues?: SessionRow | undefined;
   /** The claim a check, a search or a write-up is about. */
   readonly about?: string | undefined;
-  /** Which researcher on this idea it is, from 2, when there are several. The first has none. */
+  /** Its lane, and which researcher on this idea that is, from 2. The first has neither. */
+  readonly lane?: string | undefined;
   readonly line?: number | undefined;
   /** What the owner was asked for and has not answered. */
   readonly asked?: ReadonlyArray<DiscoveryNeed> | undefined;
@@ -197,6 +209,12 @@ const claimOf = ({ about, sessions }: BriefInput) => {
     ? undefined
     : { session, report, verdict: report.verdict };
 };
+
+const points = (list: ReturnType<typeof objectionsTo>["objections"]) =>
+  bullets(list.map(({ where, problem }) => `${where}: ${problem}`));
+
+const CUT_OFF =
+  "The last turn was cut off before you reported, by a usage limit or an error and not by anything in the work. Pick up where you left off. Your notes and files are still there.";
 
 const PUSH = (spent: string) =>
   paragraphs(
@@ -230,8 +248,8 @@ function goOn(input: BriefInput, from: SessionRow): string {
   const spent = hours(thread.reduce((sum, session) => sum + minutesOf(session, now), 0));
   const verdict = workReportOf(from)?.verdict;
   const notes = section("Updates since your last session began", notesOf(idea, from.startedAt));
-  const objections = objectionsTo(sessions, from);
-  const search = coveringSearch(sessions, from);
+  const { corrections, objections } = objectionsTo(sessions, from);
+  const search = priorReportOf(searchFor(sessions, from));
   const instructions: Partial<Record<DiscoveryNextReason, string>> = {
     continue: paragraphs(
       `Carry on. You have spent ${spent} in this thread.`,
@@ -240,15 +258,22 @@ function goOn(input: BriefInput, from: SessionRow): string {
     ),
     push: PUSH(spent),
     repair: paragraphs(
-      "An independent reader worked through your result and raised this:",
-      bullets(objections.map(({ where, problem }) => `${where}: ${problem}`)),
-      "Take each one seriously and check it yourself. Where the reader is right, repair it. Where the reader is wrong, make the text say plainly why. Keep the statement word for word unless it has to change. Then read the whole argument again from the top as a hostile reader would, and report again.",
+      "An independent reader worked through your result and found that its main answer does not stand yet:",
+      points(objections),
+      corrections.length === 0
+        ? undefined
+        : `These points leave the main answer standing and only need correcting:\n\n${points(corrections)}`,
+      "Take each one seriously and check it yourself. Where the reader is right, repair it. Where the reader is wrong, make the text say plainly why. Keep the main answer word for word unless it has to change. Add no new claims, and cut a side point you cannot defend instead of defending it. Then read the whole argument again from the top as a hostile reader would, and report again.",
     ),
     narrow: paragraphs(
-      "A search of published work says your result is already known:",
+      search?.verdict.outcome === "close"
+        ? "A search of published work found something so close to your result that little of it is left:"
+        : "A search of published work says your result is already known:",
       search?.closest,
       search?.sources.length ? bullets(search.sources) : undefined,
-      "Read it and decide for yourself whether it really covers yours. If part of yours goes beyond it, narrow the claim to that part, strengthen it if you can, and report `result`. If nothing is left, report `dead` with the cause `known`.",
+      search?.verdict.outcome === "close"
+        ? "Read it and decide for yourself. Don't polish what is left. The question itself still matters to the owner, so take the published work as your new starting point and look for what gets past it. Report `result` once you have something they don't, `progress` while it is moving, and `dead` with the cause `known` or `too_small` only when nothing worth having is left."
+        : "Read it and decide for yourself whether it really covers yours. If part of yours goes beyond it, narrow the claim to that part, strengthen it if you can, and report `result`. If nothing is left, report `dead` with the cause `known`.",
     ),
     salvage: paragraphs(
       "The full question is being put down for now. Your partial result would be worth having by itself:",
@@ -257,8 +282,7 @@ function goOn(input: BriefInput, from: SessionRow): string {
         : undefined,
       "Put it in its final form, try hard to break it, and report it as `result`.",
     ),
-    retry:
-      "The last turn ended with an error before you reported. Pick up where you left off. Your notes and files are still there.",
+    retry: CUT_OFF,
   };
   return paragraphs(
     instructions[input.reason],
@@ -282,12 +306,28 @@ const freshStart = (input: BriefInput): string | undefined => {
       "An idea here only dies when a second researcher fails to save it, and that is you. Try to overturn the verdict. Check the evidence itself, look for the assumption it rests on, and look for a version of the question it does not touch. If you find a way through, don't just report it: carry on and work it out. If the verdict stands, report `dead` with the evidence in your own words.",
     );
   }
-  const objections = input.reason === "repair" && last ? objectionsTo(input.sessions, last) : [];
+  const objections =
+    input.reason === "repair" && last ? objectionsTo(input.sessions, last).objections : [];
+  const raised =
+    objections.length === 0
+      ? undefined
+      : `An independent reader raised this against the last claimed result:\n\n${points(objections)}`;
+  const before = input.sessions.findLast(
+    (session) =>
+      session.kind === "work" &&
+      session.lane === input.lane &&
+      session.endedAt !== undefined &&
+      (session.report !== undefined || !isShort(session, input.now)),
+  );
+  if (before !== undefined && before.report === undefined) {
+    return paragraphs(
+      raised,
+      `The researcher before you was cut off after ${hours(minutesOf(before, input.now))}, by a usage limit, an error or a stop and not by anything in the work. Read \`${folder(input.idea, input.line)}/NOTES.md\` and the files beside it, and carry on from where that work broke off. Change direction only for a reason you find in the work itself.`,
+    );
+  }
   return input.sessions.some((session) => session.endedAt !== undefined)
     ? paragraphs(
-        objections.length === 0
-          ? undefined
-          : `An independent reader raised this against the last claimed result:\n\n${bullets(objections.map(({ where, problem }) => `${where}: ${problem}`))}`,
+        raised,
         `Earlier sessions did not get there. Read \`${folder(input.idea)}/NOTES.md\` if it exists, then think for yourself before you follow their line: what did they all assume, and which way in did none of them take? Start from that one.`,
       )
     : undefined;
@@ -311,6 +351,7 @@ const workBrief = (input: BriefInput) =>
         section("Notes", notesOf(input.idea)),
         section("The record so far", record(input.sessions, input.now)),
         section("Where you come in", freshStart(input)),
+        input.reason === "start" ? section("The first hour", FIRST_HOUR) : undefined,
         section("How to work", HOW_TO_WORK),
         section("Files", FILES(input.idea, input.line)),
         section(
@@ -328,7 +369,10 @@ const workBrief = (input: BriefInput) =>
 
 const checkBrief = (input: BriefInput) => {
   const claim = claimOf(input);
-  const round = input.sessions.filter((session) => session.kind === "check").length;
+  const checks = input.sessions.filter((session) => session.kind === "check");
+  // A reader that was cut off goes on in the file it started.
+  const own = checks.findIndex((session) => session.threadId === input.continues?.threadId);
+  const round = input.continues === undefined || own === -1 ? checks.length : own;
   return paragraphs(
     `# Is this true? ${input.idea.title}`,
     "You are the independent reader of a claimed result. You did not write it, and the author is not here to explain it. Find out whether it is true. A result that is wrong and passes does far more harm than one that is held up.",
@@ -337,10 +381,10 @@ const checkBrief = (input: BriefInput) => {
     section(
       "How to read it",
       [
-        `1. Work on the statement alone first, before you open any of the author's files. What would have to be true? Which small cases can you compute? Where would it break? Save your view in \`${folder(input.idea)}/check-${round}.md\`.`,
+        `1. Say to yourself what the main answer is: the one thing the claim tells the owner, and what it is better than. Work on the statement alone first, before you open any of the author's files. What would have to be true? Which small cases can you compute? Where would it break? Save your view in \`${folder(input.idea)}/check-${round}.md\`.`,
         `2. Then read ${claim?.report.files.length ? claim.report.files.map((file) => `\`${file}\``).join(", ") : `\`${folder(input.idea)}/\``}, all of it. For every step ask whether it follows and whether each condition of each cited result is met. Redo the numbers, measurements and small cases with your own code, not the author's.`,
         `3. Try to break it. The author thinks the weakest point is this: ${claim?.verdict.weakest ?? "not named"} Look there, and look harder where the author sounds sure.`,
-        "4. Don't repair anything silently. List each problem with its place.",
+        "4. Spend your time where the main answer rests. Don't repair anything silently. List each problem with its place.",
       ].join("\n"),
     ),
     section(
@@ -352,11 +396,13 @@ const checkBrief = (input: BriefInput) => {
     section(
       "The report",
       paragraphs(
+        "The verdict is about the main answer alone:",
         bullets([
-          "`holds`: you checked every step, and nothing that matters is left.",
-          "`gaps`: it may be true, but a step is missing, unclear or wrong.",
-          "`wrong`: the statement is false, or the argument cannot work.",
+          "`holds`: you checked every step the main answer rests on, and it stands.",
+          "`gaps`: the main answer may be true, but a step it rests on is missing, unclear or wrong.",
+          "`wrong`: the main answer is false, or the argument for it cannot work.",
         ]),
+        "To tell an objection from a correction, picture the owner acting on the main answer. A problem that would make them act differently is an objection, whatever the text calls its main point: the yes becomes a no, the gain or the main number shrinks so far that they would decide otherwise, a simple method they already have does about as well, or a proof the answer rests on fails. Everything else goes under `corrections`, however many there are: a side number that is off, a condition left out, a sentence that says too much, a weak example. The author corrects those before the result is written up, and nobody reads it again, so be exact. Don't fail a sound answer for its details, and don't pass one because its details are neat.",
         "Judge the size as if you had met the finished result in print. An honest 3 is more use than a hopeful 5.",
         PLAIN_WORDS,
         SIZE_SCALE,
@@ -376,6 +422,7 @@ const priorBrief = (input: BriefInput) => {
       "How to search",
       bullets([
         "Search for the statement in other words, its special cases, its generalizations and its consequences. Other fields may call it something else.",
+        `The researcher's own search is at the top of \`${folder(input.idea)}/NOTES.md\` if there was one. Look for what it missed.`,
         "Follow the closest papers forward through who cites them. Look at recent preprints, theses, talks and, for a method or a product, patents and what is on sale.",
         `Keep the queries and what they turned up in \`${folder(input.idea)}/PRIOR.md\`.`,
       ]),
@@ -389,8 +436,9 @@ const priorBrief = (input: BriefInput) => {
           "`close`: no source covers the claim, but published work already does the same job about as well, or takes away much of what the claim is worth. This is not good news, and the headline says what is left.",
           "`known`: a source covers the claim. Give the link and the place in it.",
         ]),
-        "Say in `closest` exactly how the closest work differs.",
+        "Say in `closest` exactly how the closest work differs. Then rate in `left` what the claim still adds beside it, as honestly as if you had to pay for it.",
         PLAIN_WORDS,
+        SIZE_SCALE,
       ),
     ),
   );
@@ -405,11 +453,9 @@ const writeBrief = (input: BriefInput) => {
       const report = checkReportOf(session);
       return report === undefined ? [] : [report];
     });
-  const search = priorReportOf(
-    input.sessions.findLast(
-      (session) => session.kind === "prior" && session.about === claim?.verdict.statement,
-    ),
-  );
+  const corrections = readings.flatMap((report) => report.corrections ?? []);
+  const search =
+    claim === undefined ? undefined : priorReportOf(searchFor(input.sessions, claim.session));
   return paragraphs(
     RESEARCH_SCOPE,
     "This result passed review. A search of published work found nothing that covers it.",
@@ -423,6 +469,9 @@ const writeBrief = (input: BriefInput) => {
       ? undefined
       : `What the readers said:\n\n${bullets(readings.map((report) => `${report.learned}${report.verdict.outcome === "holds" ? ` Least sure of: ${report.verdict.weakest}` : ""} Size: level ${report.size.level}, ${report.size.why}`))}`,
     search === undefined ? undefined : `The closest published work: ${search.closest}`,
+    corrections.length === 0
+      ? undefined
+      : `Correct these points first. The main answer stands, but here the text is wrong, incomplete or says too much:\n\n${points(corrections)}\n\nCheck each one yourself. Where the reader is right, correct your files and write the corrected version. Where the reader is wrong, say why in the write-up. If one of them takes the main answer away after all, say so plainly in \`headline\`, \`summary\` and \`doubts\`.`,
     `Write it up in \`${folder(input.idea)}/PAPER.md\`: the statement, why it matters, the complete argument or evidence, how it was checked, the closest published work, and what is still uncertain. It must be complete enough for an expert who knows nothing of this project.`,
     "Then work out the concrete next step outside this project: who would want this, where it should go, and what it could earn. Draft whatever would be sent and save it next to the write-up. Sending it is the owner's.",
     PLAIN_WORDS,
@@ -477,7 +526,7 @@ export const scoutBrief = ({ goal, ideas }: BoardBriefInput) => {
         "Look for important questions where many hours of patient work by a strong model could plausibly find the answer: long arguments, large searches, careful reading across fields, or building something nobody has bothered to build.",
         "Learn from the record. What kind of question worked here? Where exactly did the last failures break? The best next question often starts there.",
         "Don't choose a question because it is safe or easy to test, and don't shrink an important one until it is. Ask for the full thing.",
-        "Search first, so you know the question is still open, who came closest and where that is published. Put it in the question.",
+        "Search first, so you know the question is still open, who came closest and where that is published. Ask what the simplest existing way already gets and who would want more than that. Put it in the question.",
         "Spread over at least three fields unless the goal names one, and don't repeat anything from the record unless you say what has changed.",
       ]),
     ),
@@ -517,8 +566,14 @@ export const sortBrief = ({ goal, ideas }: BoardBriefInput) =>
 export const briefFor = (
   kind: Exclude<ReportingKind, "scout" | "sort">,
   input: BriefInput,
-): string =>
-  ({ work: workBrief, check: checkBrief, prior: priorBrief, write: writeBrief })[kind](input);
+): string => {
+  const brief = { work: workBrief, check: checkBrief, prior: priorBrief, write: writeBrief }[kind](
+    input,
+  );
+  return kind !== "work" && input.reason === "retry" && input.continues !== undefined
+    ? paragraphs(CUT_OFF, "This was the task:", brief)
+    : brief;
+};
 
 /** Said to a researcher at work when its idea gets less attention, and when it gets more again. */
 export const WIND_DOWN =
@@ -532,7 +587,8 @@ export const REMINDER =
 
 const KIND_OF_NEWS: Record<Exclude<DiscoveryNews["kind"], "update">, string> = {
   claim: "It claims a finished result. Nobody has checked it yet.",
-  passed: "An independent reader tried to break the result and could not.",
+  passed:
+    "An independent reader tried to break the main answer and could not. Smaller corrections may be left for the write-up.",
   objection: "An independent reader found a problem with the result.",
   new: "A search found nobody who published it before.",
   close:
@@ -587,6 +643,9 @@ export const explainBrief = (
               ? `Its outlook: ${idea.pulse.outlook}`
               : undefined,
             sizeLine(idea?.size),
+            idea?.ending?.how === "set_aside"
+              ? `It is set aside now: ${idea.ending.reason} It can be taken up again with \`t3_discovery_idea\`, action \`push\`.`
+              : undefined,
             idea === undefined || idea.ending !== undefined
               ? undefined
               : `Effort now: \`${attention}\`, which is up to ${DISCOVERY_LANES[attention]} working on it at once.`,
